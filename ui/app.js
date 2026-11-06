@@ -80,7 +80,7 @@ const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onl
 /* ---------- state ---------- */
 let lib = { version: 1, games: [], books: [] };
 const pref = (() => { try { return JSON.parse(localStorage.getItem("ma-ui") || "{}"); } catch (e) { return {}; } })();
-const ui = { col: pref.col || "games", view: pref.view || "grid", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
+const ui = { col: pref.col || "games", view: pref.view || "wall", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
              q: "", sel: null, isNew: false, draft: null };
 const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, sort: ui.sort, dir: ui.dir })); } catch (e) {} };
 const items = () => lib[ui.col];
@@ -163,9 +163,11 @@ function render() {
   $("empty-text").textContent = empty ? `Add your first ${col.one}: a title is enough, the rest can wait.` : `No ${col.label.toLowerCase()} match “${ui.q}”.`;
   $("empty-add").textContent = empty ? `Add a ${col.one}` : "Clear search"; $("empty-add").dataset.act = empty ? "add" : "clear";
 
-  const grid = ui.view === "grid";
-  $("grid").hidden = !grid || !list.length; $("list").hidden = grid || !list.length;
-  if (grid) {
+  const grid = ui.view === "grid", wall = ui.view === "wall";
+  document.body.classList.add("view-" + ui.view);
+  $("grid").hidden = !grid || !list.length; $("list").hidden = ui.view !== "list" || !list.length; $("wall").hidden = !wall || !list.length;
+  if (wall) Wall.set(list);
+  else if (grid) {
     $("grid").replaceChildren(...list.map(i => h("button", { type: "button", className: "card", dataset: { id: i.id } },
       coverEl(i), h("span", { className: "t", textContent: i.title || "Untitled" }), h("span", { className: "s", textContent: col.sub(i) || "" }))));
   } else {
@@ -184,6 +186,204 @@ function render() {
 function markCurrent() {
   for (const e of document.querySelectorAll("[data-id]")) e.setAttribute("aria-current", String(e.dataset.id === ui.sel));
 }
+
+/* ---------- Wall ----------
+   The collection laid out on an endless honeycomb (odd rows shifted half a cover), wrapped in both directions, so it can
+   be dragged or scrolled any way forever. Only the covers in view exist as elements (a small pool, reused every frame).
+   Covers are full size in the middle and shrink and fade toward the edges, like the Apple Watch home screen. A drag
+   follows the pointer 1:1 from where it was grabbed; letting go keeps the speed and slows down like a scroll view;
+   pressing during the glide only stops it. Reduced motion: no shrinking, no glide. */
+const Wall = (() => {
+  const root = $("wall"), label = $("wall-label");
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const TW = 150, GAP = 24, DECEL = 0.998;            // tile width (px), gap, scroll-view deceleration per ms
+  let list = [], ratio = 3 / 4, th = 200, px = 174, py = 224, C = 1, R = 1;
+  let vw = 0, vh = 0, cam = { x: 0, y: 0 }, vel = { x: 0, y: 0 }, target = null, raf = 0, last = 0;
+  let pool = [], drag = null, hoverEl = null, centerEl = null, pressEl = null, placed = false, key = "";
+  const mod = (a, n) => ((a % n) + n) % n;
+
+  function geometry() {
+    ratio = ui.col === "books" ? 2 / 3 : 3 / 4; th = Math.round(TW / ratio); px = TW + GAP; py = th + GAP;
+    const n = Math.max(1, list.length);
+    // as square as the window: columns ≈ √(n · (screen width / screen height) · (row pitch / column pitch))
+    C = Math.max(1, Math.round(Math.sqrt(n * ((vw || 1200) / (vh || 700)) * (py / px))));
+    R = Math.max(1, Math.ceil(n / C));
+  }
+  const cell = k => ({ x: (k % C) * px + (Math.floor(k / C) % 2 ? px / 2 : 0), y: Math.floor(k / C) * py });
+
+  function centerOn(k, animate) {
+    const c = cell(k);
+    // of all the wrapped copies of that cell, go to the one nearest the current view
+    const W = C * px, H = R * py, want = { x: c.x + TW / 2 - vw / 2, y: c.y + th / 2 - vh / 2 };
+    want.x += Math.round((cam.x - want.x) / W) * W; want.y += Math.round((cam.y - want.y) / H) * H;
+    if (animate && !still.matches) { target = want; vel = { x: 0, y: 0 }; kick(); } else { cam = want; target = null; draw(); }
+  }
+
+  function set(items) {
+    list = items;
+    const k2 = ui.col + "|" + items.map(i => i.id).join(",");
+    const same = k2 === key; key = k2;
+    measure(); geometry();
+    // a new list (other collection, search, re-sort after an edit) puts the open item, or else the first, in the middle
+    if (!placed || !same) { placed = true; if (list.length) centerOn(Math.max(0, list.findIndex(i => i.id === ui.sel)), false); }
+    draw();
+  }
+
+  function measure() { vw = root.clientWidth; vh = root.clientHeight; }
+
+  function tileFor(n) {
+    while (pool.length <= n) {
+      const t = h("div", { className: "tile" }, h("span", { className: "ph" }));
+      t.img = null; t.cover = null; root.append(t); pool.push(t);
+    }
+    return pool[n];
+  }
+
+  function fill(t, item) {
+    if (t.itemId === item.id && t.cover === (item.cover || null)) return;
+    t.itemId = item.id; t.dataset.id = item.id; t.cover = item.cover || null;
+    t.querySelector(".ph").textContent = initials(item.title);
+    if (t.img) { t.img.remove(); t.img = null; }
+    if (item.cover) {
+      const want = item.cover;
+      coverURL(want).then(u => {
+        if (!u || t.cover !== want) return;
+        const img = h("img", { alt: "", draggable: false, decoding: "async", src: u }); t.img = img; t.append(img);
+      });
+    }
+  }
+
+  function draw() {
+    if (root.hidden || !list.length) { for (const t of pool) t.style.display = "none"; label.hidden = true; return; }
+    const n = list.length, cx = vw / 2, cy = vh / 2, flat = still.matches;
+    const j0 = Math.floor((cam.y - py) / py), j1 = Math.ceil((cam.y + vh + py) / py);
+    const i0 = Math.floor((cam.x - px * 1.5) / px), i1 = Math.ceil((cam.x + vw + px) / px);
+    let used = 0, best = null, bestD = Infinity;
+    for (let j = j0; j <= j1; j++) {
+      const shift = mod(j, 2) ? px / 2 : 0;
+      for (let i = i0; i <= i1; i++) {
+        const k = mod(mod(j, R) * C + mod(i, C), C * R), item = list[k % n];
+        const x = i * px + shift - cam.x, y = j * py - cam.y;
+        const mx = x + TW / 2, my = y + th / 2;
+        const dx = (mx - cx) / (vw / 2), dy = (my - cy) / (vh / 2), d = Math.min(1.25, Math.hypot(dx, dy * .9));
+        const s = flat ? 1 : Math.max(.42, 1 - .42 * d * d);
+        const o = flat ? 1 : Math.max(0, Math.min(1, 1.35 - d * .7));
+        if (mx < -TW || mx > vw + TW || my < -th || my > vh + th) continue;
+        const t = tileFor(used++);
+        fill(t, item);
+        const sp = t === pressEl ? s * .95 : s;                 // pressed: shrinks the moment it's touched
+        t.style.display = ""; t.style.width = TW + "px"; t.style.height = th + "px";
+        // pull shrunken tiles a little toward the middle so the edges stay packed
+        const pull = flat ? 0 : (1 - s) * .35;
+        t.style.transform = `translate3d(${x + (cx - mx) * pull}px, ${y + (cy - my) * pull}px, 0) scale(${sp})`;
+        t.style.opacity = o; t.classList.toggle("current", item.id === ui.sel);
+        t.sx = mx + (cx - mx) * pull; t.sy = my + (cy - my) * pull; t.sc = s;
+        const dc = Math.hypot(mx - cx, my - cy); if (dc < bestD) { bestD = dc; best = t; }
+      }
+    }
+    for (let k = used; k < pool.length; k++) pool[k].style.display = "none";
+    if (centerEl !== best) { centerEl?.classList.remove("center"); best?.classList.add("center"); centerEl = best; }
+    if (hoverEl && hoverEl.style.display === "none") hoverEl = null;
+    showLabel();
+  }
+
+  function showLabel() {
+    const t = drag?.moved ? null : hoverEl;
+    if (!t) { label.hidden = true; return; }
+    const item = list.find(i => i.id === t.dataset.id); if (!item) { label.hidden = true; return; }
+    label.querySelector("b").textContent = item.title || "Untitled";
+    label.querySelector("span").textContent = COLLECTIONS[ui.col].sub(item) || "";
+    label.hidden = false;
+    const lw = label.offsetWidth, y = t.sy + (th / 2) * t.sc + 8;
+    label.style.transform = `translate(${Math.round(t.sx - lw / 2)}px, ${Math.round(Math.min(y, vh - label.offsetHeight - 8))}px)`;
+  }
+
+  function frame(now) {
+    raf = 0;
+    const dt = Math.min(48, now - (last || now)); last = now;
+    let moving = false;
+    if (target) {
+      // critically damped approach (no overshoot) to a cover picked with the keyboard or the side panel
+      const f = 1 - Math.exp(-dt / 90);
+      cam.x += (target.x - cam.x) * f; cam.y += (target.y - cam.y) * f;
+      if (Math.abs(target.x - cam.x) < .5 && Math.abs(target.y - cam.y) < .5) { cam = target; target = null; } else moving = true;
+    } else if (!drag && (Math.abs(vel.x) > .01 || Math.abs(vel.y) > .01)) {
+      cam.x += vel.x * dt; cam.y += vel.y * dt;
+      const k = Math.pow(DECEL, dt); vel.x *= k; vel.y *= k; moving = true;
+    } else vel = { x: 0, y: 0 };
+    draw();
+    if (moving) kick(); else last = 0;
+  }
+  const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
+
+  root.addEventListener("pointerdown", e => {
+    if (e.button !== 0) return;
+    const gliding = target || Math.abs(vel.x) > .05 || Math.abs(vel.y) > .05;
+    target = null; vel = { x: 0, y: 0 };
+    try { root.setPointerCapture(e.pointerId); } catch (_) {}
+    root.focus({ preventScroll: true });
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, cam: { ...cam }, moved: false, stop: gliding, touch: e.pointerType !== "mouse",
+             hist: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }] };
+    // feedback on the press itself, not on release; a touch has no hover, so the press also shows the title
+    if (!gliding) { pressEl = e.target.closest(".tile"); if (drag.touch) hoverEl = pressEl; }
+    draw();
+  });
+  root.addEventListener("pointermove", e => {
+    if (!drag || e.pointerId !== drag.id) {
+      const t = e.target.closest?.(".tile");
+      if (t !== hoverEl) { hoverEl = t; showLabel(); }
+      return;
+    }
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < (drag.touch ? 10 : 6)) return;   // hysteresis before it counts as a drag
+    if (!drag.moved) { drag.moved = true; root.classList.add("dragging"); label.hidden = true; pressEl = null; if (drag.touch) hoverEl = null; }
+    cam.x = drag.cam.x - dx; cam.y = drag.cam.y - dy;
+    drag.hist.push({ x: e.clientX, y: e.clientY, t: e.timeStamp }); if (drag.hist.length > 6) drag.hist.shift();
+    draw();
+  });
+  const end = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag, pressed = pressEl; drag = null; pressEl = null; root.classList.remove("dragging");
+    if (d.touch) hoverEl = null;
+    if (d.moved) {
+      // velocity over the last ~80 ms of the drag, handed straight to the glide
+      const now = e.timeStamp, h2 = d.hist.filter(p => now - p.t < 80), a = h2[0], b = h2[h2.length - 1];
+      if (!still.matches && a && b && b.t > a.t) { vel = { x: -(b.x - a.x) / (b.t - a.t), y: -(b.y - a.y) / (b.t - a.t) }; kick(); }
+    } else if (!d.stop && e.type === "pointerup") {
+      const t = document.elementFromPoint(e.clientX, e.clientY)?.closest(".tile") || pressed;
+      if (t) openPanel(t.dataset.id);
+    }
+    draw();
+  };
+  root.addEventListener("pointerup", end);
+  root.addEventListener("pointercancel", end);
+  root.addEventListener("pointerleave", () => { if (!drag) { hoverEl = null; showLabel(); } });
+  root.addEventListener("wheel", e => {
+    e.preventDefault(); target = null; vel = { x: 0, y: 0 };
+    const k = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? vh : 1;
+    cam.x += (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * k; cam.y += (e.shiftKey && !e.deltaX ? 0 : e.deltaY) * k;
+    hoverEl = null; draw();
+  }, { passive: false });
+  root.addEventListener("keydown", e => {
+    if (typing(e.target) && e.target !== root) return;
+    const step = { ArrowLeft: [-px, 0], ArrowRight: [px, 0], ArrowUp: [0, -py], ArrowDown: [0, py] }[e.key];
+    if (step && !(ui.sel || ui.isNew)) {
+      e.preventDefault(); const from = target || cam; target = { x: from.x + step[0], y: from.y + step[1] }; vel = { x: 0, y: 0 };
+      if (still.matches) { cam = target; target = null; draw(); } else kick();
+    } else if (e.key === "Enter" && centerEl) { e.preventDefault(); openPanel(centerEl.dataset.id); }
+  });
+  new ResizeObserver(() => {
+    const ow = vw, oh = vh; measure();
+    if (!ow) return;
+    cam.x -= (vw - ow) / 2; cam.y -= (vh - oh) / 2;              // keep the same cover in the middle
+    if (target) { target.x -= (vw - ow) / 2; target.y -= (vh - oh) / 2; }
+    draw();
+  }).observe(root);
+  still.addEventListener("change", draw);
+
+  return { set, draw, focus: id => { const k = list.findIndex(i => i.id === id); if (k >= 0) centerOn(k, true); },
+           reset: () => { placed = false; } };
+})();
 
 /* ---------- side panel ---------- */
 function fieldEl(f, item) {
@@ -213,6 +413,7 @@ function openPanel(id, isNew) {
   const p = $("panel"); p.inert = false; p.classList.add("open");
   render();
   if (isNew) setTimeout(() => $("form").elements.title.focus(), 60);
+  else if (ui.view === "wall") Wall.focus(id);
   else document.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 function closePanel() {
@@ -220,7 +421,8 @@ function closePanel() {
   ui.sel = null; ui.isNew = false; ui.draft = null;
   const p = $("panel"); p.classList.remove("open"); p.inert = true;
   render();
-  if (back) document.querySelector(`[data-id="${CSS.escape(back)}"]`)?.focus({ preventScroll: true });
+  if (back && ui.view === "wall") $("wall").focus({ preventScroll: true });
+  else if (back) document.querySelector(`[data-id="${CSS.escape(back)}"]`)?.focus({ preventScroll: true });
 }
 const current = () => ui.isNew ? ui.draft : items().find(i => i.id === ui.sel);
 
@@ -295,7 +497,7 @@ $("empty-add").addEventListener("click", e => { if (e.currentTarget.dataset.act 
 for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("click", () => {
   if (ui.col === b.dataset.col) return;
   if (ui.sel || ui.isNew) closePanel();
-  ui.col = b.dataset.col; $("q").value = ui.q = ""; keepUi(); render(); $("main").scrollTop = 0;
+  ui.col = b.dataset.col; $("q").value = ui.q = ""; keepUi(); Wall.reset(); render(); $("main").scrollTop = 0;
 });
 for (const b of document.querySelectorAll(".seg button")) b.addEventListener("click", () => { ui.view = b.dataset.view; keepUi(); render(); });
 $("q").addEventListener("input", e => { ui.q = e.target.value; render(); });
@@ -304,7 +506,7 @@ $("list-head").addEventListener("click", e => {
   const k = e.target.closest("th")?.dataset.k; if (!k) return;
   ui.dir[ui.col] = ui.sort[ui.col] === k ? -(ui.dir[ui.col] || 1) : 1; ui.sort[ui.col] = k; keepUi(); render();
 });
-$("main").addEventListener("click", e => { const t = e.target.closest("[data-id]"); if (t) openPanel(t.dataset.id); });
+$("main").addEventListener("click", e => { const t = e.target.closest("[data-id]"); if (t && !t.classList.contains("tile")) openPanel(t.dataset.id); });
 $("list-body").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.id) openPanel(e.target.dataset.id); });
 
 const typing = el => el && (el.matches("input, textarea, select") || el.isContentEditable);

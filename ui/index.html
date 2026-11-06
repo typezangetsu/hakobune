@@ -15,7 +15,8 @@
   </div>
   <input id="q" class="search" type="search" placeholder="Search" aria-label="Search this collection" autocomplete="off" spellcheck="false">
   <div class="seg" role="radiogroup" aria-label="View">
-    <button type="button" role="radio" data-view="grid" aria-checked="true" title="Grid">Grid</button>
+    <button type="button" role="radio" data-view="wall" aria-checked="true" title="Wall: covers only, drag in any direction">Wall</button>
+    <button type="button" role="radio" data-view="grid" aria-checked="false" title="Grid">Grid</button>
     <button type="button" role="radio" data-view="list" aria-checked="false" title="List">List</button>
   </div>
   <label class="sort">Sort
@@ -25,6 +26,9 @@
 </header>
 
 <main id="main">
+  <div class="wall" id="wall" hidden aria-label="Wall of covers: drag or scroll in any direction, arrow keys move, Enter opens the cover in the middle" tabindex="0">
+    <div class="wall-label" id="wall-label" hidden><b></b><span></span></div>
+  </div>
   <section class="grid" id="grid" aria-label="Collection"></section>
   <table class="list" id="list" hidden><thead><tr id="list-head"></tr></thead><tbody id="list-body"></tbody></table>
   <div class="empty" id="empty" hidden>

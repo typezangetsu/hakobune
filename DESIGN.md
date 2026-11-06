@@ -17,8 +17,8 @@ back up.
   built in. Offline: fill in by hand; everything stored locally.
 - **Physical-only fields.** Games: platform, edition, region, condition, completeness, bought from/on, price, notes, own
   photo. Books: author, series, format, edition, language, pages, ISBN, condition, bought from/on, price, notes, own photo.
-- **Main view:** cover grid by default, Grid | List switch (sortable table).
-- **Wall view** (idea 2026-11-06): a third view next to Grid | List. The whole window is covers only, no text, packed
+- **Main view:** the Wall (below) by default; Wall | Grid | List switch (List is a sortable table).
+- **Wall view** (2026-11-06, the default view): next to Grid | List. The whole window is covers only, no text, packed
   edge to edge like the Apple Watch app honeycomb: covers are full size in the middle and shrink toward the edges, and
   the field loops in both directions (scroll or drag up, down, left, right forever, the "360 carousel"), carrying
   momentum when flicked. Hovering a cover (or keyboard focus) shows its title and platform; clicking opens the side
@@ -37,5 +37,6 @@ back up.
 ## Status
 
 - 2026-11-06: first working version: Games | Books, Grid | List, search and sort, side panel with autosave, own cover
-  photos, portable data folder (Rust side in src-tauri/src/lib.rs). Next: online lookup (Open Library, Wikidata),
-  backup/restore and CSV, Lent to, Wishlist, Stats, barcode, the Wall view, the hollow.men themes.
+  photos, portable data folder (Rust side in src-tauri/src/lib.rs); the Wall as the default view; touch: press feedback,
+  tap to open, flick to glide. Next: online lookup (Open Library, Wikidata),
+  backup/restore and CSV, Lent to, Wishlist, Stats, barcode, the hollow.men themes.

@@ -5,8 +5,15 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 ## Unreleased
 
 ### Added
+- **Wall**, the main view and what the app opens on: covers only, packed edge to edge in a honeycomb, endless in every
+  direction. Drag (mouse or finger) or scroll any way; a flick keeps gliding and slows down; covers are full size in
+  the middle and smaller toward the edges; hovering (or pressing, on a touchscreen) shows title and platform; a click
+  or tap opens it, a tap during a glide only stops it. Arrow keys move one cover, Enter opens the one in the middle.
+  With reduced motion: no shrinking and no glide.
+- Touchscreens: covers react the moment they're pressed, no grey tap flash, no double-tap zoom delay, no hover effects
+  left stuck after a tap.
 - One app with two collections, Games and Books (tabs at the top), each with its own fields for physical copies.
-- Grid of covers and a sortable List; search; sort by any column or by recently added.
+- Grid of covers and a sortable List as the other two views; search; sort by any column or by recently added.
 - Side panel from the right to add and edit: changes save by themselves, Esc closes, arrow keys go to the next item;
   Delete asks a second time on the button itself.
 - Your own cover photo per item (scaled down to keep the folder small).
