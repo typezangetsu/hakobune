@@ -11,6 +11,10 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
   scrolls and every item opens at the top.
 
 ### Added
+- **Consoles**, a third collection next to Games and Books: maker, model number, edition/colour, region, serial
+  number, condition, completeness, modified, storage, purchase details.
+- Wall lighting: a soft spotlight on the cover in the middle and the edges falling into shadow; covers move through the
+  light as the Wall moves.
 - Appearance (◐ in the top bar): Match the system, Light or Dark; the window's title bar follows. The hollow.men
   Yellow and B&W themes will join this menu.
 - **Wall**, the main view and what the app opens on: covers only, endless in every direction. One cover always rests

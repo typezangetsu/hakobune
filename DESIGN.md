@@ -1,7 +1,7 @@
 # Memory Archive
 
-One portable desktop app, **Memory Archive**, for physical collections: Games and Books, each its own collection inside
-the app, switched with a tab at the top. Name from Kingdom Hearts (Castle Oblivion / Re:coded).
+One portable desktop app, **Memory Archive**, for physical collections: Games, Consoles and Books, each its own
+collection inside the app, switched with a tab at the top. Name from Kingdom Hearts (Castle Oblivion / Re:coded).
 Changed 2026-11-06 (evening): one app instead of two (Games and Books apps), so there is one thing to install, move and
 back up.
 
@@ -9,7 +9,9 @@ back up.
 
 - **Shell:** Tauri 2 (Rust). Private GitHub repo; GitHub Actions builds Windows, macOS and Linux (portable builds +
   installers). The changelog lives in the repo.
-- **Collections:** Games | Books tab; search, filters, Wishlist, Lent and Stats work per collection, plus a combined
+- **Collections:** Games | Consoles | Books tabs (Consoles added 2026-11-06: maker, model number, edition/colour,
+  region, serial, condition, completeness, modified, storage); in Settings each can be hidden, at least one stays, so
+  someone who only has books sees only Books; search, filters, Wishlist, Lent and Stats work per collection, plus a combined
   Stats view.
 - **Data:** inside the app's own folder (library.json holding both collections + covers/), so it moves, backs up and can be given away as one
   folder. Backup = one file with everything (covers included); restore merges; CSV export for spreadsheets.
@@ -28,6 +30,18 @@ back up.
 - **Item detail:** side panel from the right; Esc closes, arrow keys go to the next item; editing in the same panel.
 - **Extras:** Lent to… (who, since when, "lent out" filter), Wishlist (kept apart from owned), Barcode scan (webcam or
   typed/pasted on desktop), Stats (per platform/format, money spent, growth over time).
+
+## Planned (2026-11-06)
+
+- **PriceCharting.** Free for everyone: an "Open on PriceCharting" link per item (a search for title + platform), no
+  account needed. Optional, for people with a paid PriceCharting subscription: paste their own API token in Settings;
+  each item can then be matched to a PriceCharting product (by title + platform, or by barcode/UPC), and its current
+  loose / complete / new price is shown, picked by the item's completeness, with the collection's total value in
+  Stats and a "Refresh values" action. The API only has current prices (no history) and its terms require stored
+  prices to be deleted when the subscription ends: prices live apart from the user's own data and are cleared when the
+  token is removed. Never a built-in token.
+- **Library import.** CSV with a column-matching step (spreadsheets, other apps' exports, PriceCharting collection
+  CSVs), plus the app's own backup file. Duplicates (same title + platform) are offered for skipping.
 
 ## Later
 

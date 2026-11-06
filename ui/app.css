@@ -212,3 +212,17 @@ body.view-wall.panel-open main { padding-right: var(--panel-w); }
 @media (hover: hover) { .menu button:hover { background: var(--accent); color: var(--on-accent); } .menu button:hover::before { color: inherit; } }
 .icon.appear { width: 2rem; height: 2rem; font-size: 1rem; background: var(--fill); color: var(--ink); }
 @media (prefers-reduced-transparency: reduce) { .menu { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--surface); } }
+
+/* ---- Wall lighting: a soft spotlight fixed in the middle (covers pass under it as the Wall moves) and the edges
+   falling into shadow. Neither catches clicks; the hover label stays above both. ---- */
+:root { --spot: rgba(255, 255, 255, .55); --vig: rgba(0, 0, 0, .14); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --spot: rgba(255, 255, 255, .42); --vig: rgba(0, 0, 0, .62); } }
+:root[data-theme="dark"] { --spot: rgba(255, 255, 255, .42); --vig: rgba(0, 0, 0, .62); }
+.wall::before, .wall::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
+/* the light lies on top of the covers and brightens what's under it (soft light keeps the colours of a cover photo) */
+.wall::before { z-index: 1800; mix-blend-mode: soft-light; background: radial-gradient(ellipse 24% 40% at 50% 50%, var(--spot), transparent 75%); }
+.wall::after { z-index: 1900; background: radial-gradient(ellipse 72% 78% at 50% 50%, transparent 38%, var(--vig) 100%); }
+.tile { transition: box-shadow .3s ease; }
+.tile.center { box-shadow: 0 2px 4px rgba(0, 0, 0, .18), 0 24px 64px rgba(0, 0, 0, .38); }
+@media (prefers-contrast: more) { .wall::before, .wall::after { display: none; } }
+.consoles .cover { --ratio: 1 / 1; }

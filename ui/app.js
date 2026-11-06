@@ -35,6 +35,26 @@ const COLLECTIONS = {
     ],
     columns: ["title", "platform", "edition", "region", "condition", "completeness", "price"],
   },
+  consoles: {
+    label: "Consoles", one: "console", sub: i => [i.manufacturer, i.edition].filter(Boolean).join(" · "),
+    fields: [
+      { k: "title", label: "Name", wide: true, required: true },
+      { k: "manufacturer", label: "Maker", list: "makers" },
+      { k: "model", label: "Model number" },
+      { k: "edition", label: "Edition / colour" },
+      { k: "region", label: "Region", options: ["", "PAL", "NTSC-U", "NTSC-J", "Region free"] },
+      { k: "serial", label: "Serial number" },
+      { k: "condition", label: "Condition", options: CONDITION },
+      { k: "completeness", label: "Completeness", options: ["", "Complete in box", "Boxed, missing parts", "Console and cables", "Console only"] },
+      { k: "modded", label: "Modified", options: ["", "No", "Yes"] },
+      { k: "storage", label: "Storage" },
+      { k: "boughtFrom", label: "Bought from" },
+      { k: "boughtOn", label: "Bought on", type: "date" },
+      { k: "price", label: "Price", type: "number" },
+      { k: "notes", label: "Notes", type: "textarea", wide: true },
+    ],
+    columns: ["title", "manufacturer", "model", "edition", "region", "condition", "completeness", "price"],
+  },
   books: {
     label: "Books", one: "book", sub: i => i.author,
     fields: [
@@ -55,6 +75,7 @@ const COLLECTIONS = {
     columns: ["title", "author", "series", "format", "language", "condition", "price"],
   },
 };
+const MAKERS = ["Sony", "Nintendo", "Microsoft", "Sega", "Atari", "NEC", "SNK", "Valve", "Panasonic", "Philips", "Bandai", "Analogue"];
 const label = (col, k) => (COLLECTIONS[col].fields.find(f => f.k === k) || { label: k === "added" ? "Recently added" : k }).label;
 const NUMERIC = new Set(["price", "pages"]);
 
@@ -78,7 +99,7 @@ const Store = T ? {
 const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
 
 /* ---------- state ---------- */
-let lib = { version: 1, games: [], books: [] };
+let lib = { version: 1, games: [], consoles: [], books: [] };
 const pref = (() => { try { return JSON.parse(localStorage.getItem("ma-ui") || "{}"); } catch (e) { return {}; } })();
 const ui = { col: pref.col || "games", view: pref.view || "wall", theme: pref.theme || "system", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
              q: "", sel: null, isNew: false, draft: null };
@@ -151,7 +172,7 @@ function render() {
   document.body.className = ui.col + (ui.sel || ui.isNew ? " panel-open" : "");
   for (const b of document.querySelectorAll(".tabs button")) b.setAttribute("aria-selected", String(b.dataset.col === ui.col));
   for (const b of document.querySelectorAll(".seg button")) b.setAttribute("aria-checked", String(b.dataset.view === ui.view));
-  $("n-games").textContent = lib.games.length || ""; $("n-books").textContent = lib.books.length || "";
+  for (const c of Object.keys(COLLECTIONS)) $("n-" + c).textContent = lib[c].length || "";
   $("q").placeholder = "Search " + col.label.toLowerCase();
 
   const sortKeys = ["title", ...col.columns.filter(k => k !== "title"), "added"];
@@ -160,7 +181,7 @@ function render() {
   const empty = !items().length, none = !empty && !list.length;
   $("empty").hidden = !(empty || none);
   $("empty-title").textContent = empty ? `No ${col.label.toLowerCase()} yet` : "Nothing matches";
-  $("empty-text").textContent = empty ? `Add your first ${col.one}: a title is enough, the rest can wait.` : `No ${col.label.toLowerCase()} match “${ui.q}”.`;
+  $("empty-text").textContent = empty ? `Add your first ${col.one}: a ${col.fields[0].label.toLowerCase()} is enough, the rest can wait.` : `No ${col.label.toLowerCase()} match “${ui.q}”.`;
   $("empty-add").textContent = empty ? `Add a ${col.one}` : "Clear search"; $("empty-add").dataset.act = empty ? "add" : "clear";
 
   const grid = ui.view === "grid", wall = ui.view === "wall";
@@ -208,7 +229,7 @@ const Wall = (() => {
   const mod = (a, n) => ((a % n) + n) % n;
 
   function geometry() {
-    const ratio = ui.col === "books" ? 2 / 3 : 3 / 4;
+    const ratio = { books: 2 / 3, consoles: 1 }[ui.col] || 3 / 4;
     th = Math.round(Math.max(220, Math.min(560, vh * .44))); TW = Math.round(th * ratio);
     const gap = Math.round(TW * .1); px = TW + gap; py = th + gap;
     const n = Math.max(1, list.length);
@@ -579,9 +600,10 @@ appear.menu.addEventListener("keydown", e => {
 (async () => {
   applyTheme();
   $("platforms").replaceChildren(...PLATFORMS.map(p => h("option", { value: p })));
+  $("makers").replaceChildren(...MAKERS.map(p => h("option", { value: p })));
   try {
     const saved = await Store.load();
-    if (saved && typeof saved === "object") lib = { version: 1, games: [], books: [], ...saved };
+    if (saved && typeof saved === "object") lib = { version: 1, games: [], consoles: [], books: [], ...saved };
   } catch (e) { toast("Couldn't read the library: " + e, true); }
   try { $("where").textContent = "Saved in " + await Store.where(); } catch (e) {}
   if (!COLLECTIONS[ui.col]) ui.col = "games";
