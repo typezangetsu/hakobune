@@ -4,6 +4,10 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 
 ## Unreleased
 
+### Fixed
+- The side panel scrolled only its fields and kept the previous item's position, hiding the Title: now the whole panel
+  scrolls and every item opens at the top.
+
 ### Added
 - **Wall**, the main view and what the app opens on: covers only, packed edge to edge in a honeycomb, endless in every
   direction. Drag (mouse or finger) or scroll any way; a flick keeps gliding and slows down; covers are full size in

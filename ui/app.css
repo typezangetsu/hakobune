@@ -117,7 +117,8 @@ body.panel-open main { padding-right: calc(var(--panel-w) + 1.25rem); }
 .cover-edit { display: flex; gap: 1rem; align-items: flex-end; padding: .5rem 1.25rem 1rem; }
 .cover-edit .cover { width: 7.5rem; flex: none; }
 .cover-actions { display: flex; flex-direction: column; align-items: flex-start; gap: .375rem; }
-.fields { flex: 1; overflow: auto; padding: 0 1.25rem 1rem; display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; align-content: start; }
+.panel-body { flex: 1; overflow: auto; overscroll-behavior: contain; }
+.fields { padding: 0 1.25rem 1rem; display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; align-content: start; }
 .field { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
 .field.wide { grid-column: 1 / -1; }
 .field span { font-size: .75rem; font-weight: 500; color: var(--ink2); letter-spacing: .01em; }

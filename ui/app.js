@@ -410,6 +410,8 @@ function openPanel(id, isNew) {
   $("delete").hidden = isNew; $("delete").classList.remove("armed"); $("delete").textContent = "Delete";
   $("create").hidden = !isNew; $("create").textContent = `Add ${col.one}`;
   $("saved").textContent = "";
+  if (id !== openPanel.last) $("panel-body").scrollTop = 0;   // each item starts at the top (title first)
+  openPanel.last = isNew ? null : id;
   const p = $("panel"); p.inert = false; p.classList.add("open");
   render();
   if (isNew) setTimeout(() => $("form").elements.title.focus(), 60);
