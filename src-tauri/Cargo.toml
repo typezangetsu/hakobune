@@ -1,0 +1,23 @@
+[package]
+name = "memory-archive"
+version = "0.1.0"
+description = "Memory Archive: a portable catalogue for physical game and book collections"
+edition = "2021"
+publish = false
+
+[lib]
+# The _lib suffix keeps the library name apart from the binary's (a Cargo limitation on Windows)
+name = "memory_archive_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
