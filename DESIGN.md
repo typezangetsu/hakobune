@@ -44,6 +44,10 @@ back up.
 
 ## Later
 
+- Self-hosting (asked for 2026-11-06): the same app as a web app on a server, with Docker Compose or bare metal. Plan:
+  the Store layer gets a third backend (HTTP to a small server, likely the same Rust code built as a standalone
+  binary serving ui/ and the data folder), so desktop, Docker and bare metal share one data format and a library can
+  move between them. Needs a login once it's reachable by more than one person.
 - Phone: Tauri 2 Android build with the official barcode-scanner plugin (companion scanner or full app; undecided).
   iOS would need a Mac and an Apple developer account.
 
