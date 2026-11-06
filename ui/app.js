@@ -80,9 +80,9 @@ const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onl
 /* ---------- state ---------- */
 let lib = { version: 1, games: [], books: [] };
 const pref = (() => { try { return JSON.parse(localStorage.getItem("ma-ui") || "{}"); } catch (e) { return {}; } })();
-const ui = { col: pref.col || "games", view: pref.view || "wall", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
+const ui = { col: pref.col || "games", view: pref.view || "wall", theme: pref.theme || "system", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
              q: "", sel: null, isNew: false, draft: null };
-const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, sort: ui.sort, dir: ui.dir })); } catch (e) {} };
+const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, sort: ui.sort, dir: ui.dir })); } catch (e) {} };
 const items = () => lib[ui.col];
 
 function toast(msg, err) {
@@ -551,8 +551,33 @@ document.addEventListener("keydown", e => {
   }
 });
 
+/* ---------- appearance: Match the system, Light or Dark (the window's title bar follows) ---------- */
+function applyTheme() {
+  const t = ui.theme;
+  if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  for (const b of document.querySelectorAll("#appear-menu [data-theme]")) b.setAttribute("aria-checked", String(b.dataset.theme === t));
+  try { T?.window.getCurrentWindow().setTheme(t === "system" ? null : t); } catch (e) {}
+}
+const appear = { btn: $("appear-btn"), menu: $("appear-menu") };
+function menuOpen(open) {
+  appear.menu.classList.toggle("open", open); appear.menu.inert = !open; appear.btn.setAttribute("aria-expanded", String(open));
+  if (open) appear.menu.querySelector('[aria-checked="true"]')?.focus();
+}
+appear.btn.addEventListener("click", () => menuOpen(!appear.menu.classList.contains("open")));
+appear.menu.addEventListener("click", e => {
+  const b = e.target.closest("[data-theme]"); if (!b) return;
+  ui.theme = b.dataset.theme; keepUi(); applyTheme(); menuOpen(false); appear.btn.focus();
+});
+document.addEventListener("pointerdown", e => { if (appear.menu.classList.contains("open") && !e.target.closest(".menu-wrap")) menuOpen(false); });
+appear.menu.addEventListener("keydown", e => {
+  const items = [...appear.menu.querySelectorAll("button")], i = items.indexOf(document.activeElement);
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus(); }
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); menuOpen(false); appear.btn.focus(); }
+});
+
 /* ---------- start ---------- */
 (async () => {
+  applyTheme();
   $("platforms").replaceChildren(...PLATFORMS.map(p => h("option", { value: p })));
   try {
     const saved = await Store.load();

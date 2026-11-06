@@ -11,6 +11,8 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
   scrolls and every item opens at the top.
 
 ### Added
+- Appearance (◐ in the top bar): Match the system, Light or Dark; the window's title bar follows. The hollow.men
+  Yellow and B&W themes will join this menu.
 - **Wall**, the main view and what the app opens on: covers only, endless in every direction. One cover always rests
   in the middle at full size; the others get smaller and fade out the further they are, packed closer toward the
   edges so the screen stays full. Cover size follows the window height (big on large and ultrawide screens). Drag

@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>Memory Archive</title>
 <link rel="stylesheet" href="app.css">
+<script src="theme.js"></script>
 </head>
 <body>
 <header class="bar">
@@ -22,6 +23,15 @@
   <label class="sort">Sort
     <select id="sort" aria-label="Sort by"></select>
   </label>
+  <div class="menu-wrap">
+    <button type="button" class="icon appear" id="appear-btn" aria-label="Appearance" aria-haspopup="menu" aria-expanded="false" title="Appearance">◐</button>
+    <div class="menu" id="appear-menu" role="menu" aria-label="Appearance" inert>
+      <div class="hd">Appearance</div>
+      <button type="button" role="menuitemradio" data-theme="system" aria-checked="true">Match the system</button>
+      <button type="button" role="menuitemradio" data-theme="light" aria-checked="false">Light</button>
+      <button type="button" role="menuitemradio" data-theme="dark" aria-checked="false">Dark</button>
+    </div>
+  </div>
   <button type="button" class="btn primary" id="add">Add</button>
 </header>
 
