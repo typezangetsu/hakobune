@@ -1,57 +1,63 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https:; connect-src 'self' ws://127.0.0.1:* ws://localhost:* https://openlibrary.org https://covers.openlibrary.org https://query.wikidata.org https://en.wikipedia.org https://upload.wikimedia.org; font-src 'self'">
-<title>Shelf</title>
+<meta name="color-scheme" content="light dark">
+<title>Memory Archive</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header class="top">
-  <div class="brand"><span class="logo" aria-hidden="true">▣</span><h1 id="app-title">Shelf</h1><span class="count" id="count"></span></div>
-  <div class="search"><input id="q" type="search" placeholder="Search" aria-label="Search your collection" autocomplete="off" spellcheck="false"></div>
-  <div class="actions">
-    <button class="btn primary" id="add-btn" type="button">+ Add</button>
-    <button class="btn icon" id="menu-btn" type="button" aria-label="More" aria-haspopup="menu" aria-expanded="false">⋯</button>
-    <div class="menu" id="menu" role="menu" hidden>
-      <button role="menuitem" type="button" data-act="backup">Back up (one file)…</button>
-      <button role="menuitem" type="button" data-act="restore">Restore from backup…</button>
-      <button role="menuitem" type="button" data-act="csv">Export spreadsheet (CSV)…</button>
-      <hr>
-      <button role="menuitem" type="button" data-act="theme">Light / dark</button>
-      <button role="menuitem" type="button" data-act="folder">Show data folder</button>
-    </div>
+<header class="bar">
+  <div class="tabs" role="tablist" aria-label="Collection">
+    <button role="tab" type="button" data-col="games" aria-selected="true">Games <span class="n" id="n-games"></span></button>
+    <button role="tab" type="button" data-col="books" aria-selected="false">Books <span class="n" id="n-books"></span></button>
   </div>
+  <input id="q" class="search" type="search" placeholder="Search" aria-label="Search this collection" autocomplete="off" spellcheck="false">
+  <div class="seg" role="radiogroup" aria-label="View">
+    <button type="button" role="radio" data-view="grid" aria-checked="true" title="Grid">Grid</button>
+    <button type="button" role="radio" data-view="list" aria-checked="false" title="List">List</button>
+  </div>
+  <label class="sort">Sort
+    <select id="sort" aria-label="Sort by"></select>
+  </label>
+  <button type="button" class="btn primary" id="add">Add</button>
 </header>
-<nav class="filters" id="filters" aria-label="Filter"></nav>
-<main>
-  <div class="toolbar"><span class="stats" id="stats"></span>
-    <label class="sort">Sort <select id="sort"><option value="title">Title</option><option value="added">Recently added</option><option value="year">Year</option><option value="group">Group</option><option value="price">Price</option></select></label></div>
-  <section class="grid" id="grid" aria-live="polite"></section>
-  <div class="empty" id="empty" hidden><p class="big">Your shelf is empty.</p><p>Press <b>+ Add</b> and type a title. When you're online the cover and details fill in by themselves.</p></div>
+
+<main id="main">
+  <section class="grid" id="grid" aria-label="Collection"></section>
+  <table class="list" id="list" hidden><thead><tr id="list-head"></tr></thead><tbody id="list-body"></tbody></table>
+  <div class="empty" id="empty" hidden>
+    <p class="big" id="empty-title"></p>
+    <p id="empty-text"></p>
+    <button type="button" class="btn primary" id="empty-add"></button>
+  </div>
 </main>
 
-<dialog class="sheet" id="edit">
-  <form id="edit-form" method="dialog" autocomplete="off">
-    <header><h2 id="edit-title">Add</h2><button class="btn icon" type="button" data-close aria-label="Close">✕</button></header>
-    <div class="lookup" id="lookup">
-      <label class="field wide"><span id="lookup-label">Look it up</span>
-        <div class="row"><input id="lookup-q" type="search" placeholder="Title" spellcheck="false"><button class="btn" type="button" id="lookup-go">Search</button></div></label>
-      <p class="hint" id="lookup-hint"></p>
-      <ul class="results" id="results"></ul>
+<aside class="panel" id="panel" aria-label="Details" inert>
+  <form id="form" autocomplete="off" novalidate>
+    <div class="panel-head">
+      <h2 id="panel-title"></h2>
+      <button type="button" class="icon" id="close" aria-label="Close (Esc)">✕</button>
     </div>
-    <div class="form-body">
-      <div class="cover-edit"><div class="cover-box" id="cover-preview"><span>No cover</span></div>
-        <button class="btn small" type="button" id="photo-btn">Use my own photo…</button>
-        <button class="btn small ghost" type="button" id="photo-clear">Remove cover</button></div>
-      <div class="fields" id="fields"></div>
+    <div class="cover-edit">
+      <div class="cover big" id="cover-preview"></div>
+      <div class="cover-actions">
+        <label class="btn small">Choose photo…<input type="file" id="photo" accept="image/*" hidden></label>
+        <button type="button" class="btn small quiet" id="photo-clear">Remove</button>
+      </div>
     </div>
-    <footer><button class="btn danger ghost" type="button" id="delete-btn" hidden>Delete</button><span class="grow"></span>
-      <button class="btn ghost" type="button" data-close>Cancel</button><button class="btn primary" type="submit" id="save-btn">Save</button></footer>
+    <div class="fields" id="fields"></div>
+    <div class="panel-foot">
+      <button type="button" class="btn quiet danger" id="delete">Delete</button>
+      <span class="saved" id="saved" aria-live="polite"></span>
+      <button type="submit" class="btn primary" id="create">Add</button>
+    </div>
   </form>
-</dialog>
+</aside>
 
+<footer class="status"><span id="count"></span><span class="where" id="where"></span></footer>
+<datalist id="platforms"></datalist>
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="app.js"></script>
 </body>

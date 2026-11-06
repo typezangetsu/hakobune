@@ -36,6 +36,6 @@ back up.
 
 ## Status
 
-- ui/ holds a first interface draft (HTML/CSS/JS with all file access behind one Store layer) written before the GUI
-  talk (for Neutralino; it runs on browser storage until the Tauri data layer exists); it gets reworked to the decisions
-  above. src-tauri/ is the Tauri 2 shell; builds run on GitHub Actions (xehanort has no Rust and too little disk).
+- 2026-11-06: first working version: Games | Books, Grid | List, search and sort, side panel with autosave, own cover
+  photos, portable data folder (Rust side in src-tauri/src/lib.rs). Next: online lookup (Open Library, Wikidata),
+  backup/restore and CSV, Lent to, Wishlist, Stats, barcode, the Wall view, the hollow.men themes.
