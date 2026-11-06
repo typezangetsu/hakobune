@@ -5,6 +5,7 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 ## Unreleased
 
 ### Fixed
+- The empty-collection message sat higher in Wall than in Grid and List.
 - Dropdown lists were white with light text in dark mode.
 - The side panel scrolled only its fields and kept the previous item's position, hiding the Title: now the whole panel
   scrolls and every item opens at the top.

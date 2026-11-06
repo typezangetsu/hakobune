@@ -164,8 +164,10 @@ function render() {
   $("empty-add").textContent = empty ? `Add a ${col.one}` : "Clear search"; $("empty-add").dataset.act = empty ? "add" : "clear";
 
   const grid = ui.view === "grid", wall = ui.view === "wall";
-  document.body.classList.add("view-" + ui.view);
   $("grid").hidden = !grid || !list.length; $("list").hidden = ui.view !== "list" || !list.length; $("wall").hidden = !wall || !list.length;
+  // the Wall fills the page edge to edge, but only when it's showing: an empty collection keeps the normal page, so
+  // the "No games yet" message sits in the same place in every view
+  document.body.classList.toggle("view-wall", !$("wall").hidden);
   if (wall) Wall.set(list);
   else if (grid) {
     $("grid").replaceChildren(...list.map(i => h("button", { type: "button", className: "card", dataset: { id: i.id } },
