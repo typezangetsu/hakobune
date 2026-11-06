@@ -25,6 +25,8 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+/* dropdown lists: the open list must follow light/dark too (Windows draws it with the options' own colours) */
+select option { background: var(--surface); color: var(--ink); }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); }
 body { overflow: hidden; display: flex; flex-direction: column; -webkit-font-smoothing: antialiased;
   touch-action: manipulation; -webkit-tap-highlight-color: transparent; }   /* no double-tap zoom delay, no grey tap flash */
@@ -168,8 +170,7 @@ body.view-wall.panel-open main { padding-right: var(--panel-w); }
 }
 .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; -webkit-user-drag: none; }
 .tile .ph { padding: .75rem; text-align: center; font-size: 1.5rem; line-height: 1.1; font-weight: 600; letter-spacing: -.02em; color: var(--ink3); }
-.tile.current { box-shadow: 0 0 0 3px var(--accent), var(--shadow); }
-.wall:focus-visible .tile.center { box-shadow: 0 0 0 3px var(--accent), var(--shadow); }
+.wall.kbd:focus .tile.center { box-shadow: 0 0 0 3px var(--accent), var(--shadow); }   /* only after arrow keys */
 .wall-label {
   position: absolute; z-index: 1; left: 0; top: 0; pointer-events: none; max-width: 16rem; padding: .375rem .625rem; border-radius: .5rem;
   background: var(--glass); -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%);

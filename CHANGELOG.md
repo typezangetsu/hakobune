@@ -5,15 +5,18 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 ## Unreleased
 
 ### Fixed
+- Dropdown lists were white with light text in dark mode.
 - The side panel scrolled only its fields and kept the previous item's position, hiding the Title: now the whole panel
   scrolls and every item opens at the top.
 
 ### Added
-- **Wall**, the main view and what the app opens on: covers only, packed edge to edge in a honeycomb, endless in every
-  direction. Drag (mouse or finger) or scroll any way; a flick keeps gliding and slows down; covers are full size in
-  the middle and smaller toward the edges; hovering (or pressing, on a touchscreen) shows title and platform; a click
-  or tap opens it, a tap during a glide only stops it. Arrow keys move one cover, Enter opens the one in the middle.
-  With reduced motion: no shrinking and no glide.
+- **Wall**, the main view and what the app opens on: covers only, endless in every direction. One cover always rests
+  in the middle at full size; the others get smaller and fade out the further they are, packed closer toward the
+  edges so the screen stays full. Cover size follows the window height (big on large and ultrawide screens). Drag
+  (mouse or finger) or scroll any way; a flick settles on the cover it was heading for, a slow drag or the scroll
+  wheel on the nearest one. Hovering (or pressing, on a touchscreen) shows title and platform; a click or tap opens it,
+  a tap while it moves only stops it. Arrow keys move one cover, Enter opens the one in the middle. Reduced motion: no
+  shrinking, and it jumps instead of gliding.
 - Touchscreens: covers react the moment they're pressed, no grey tap flash, no double-tap zoom delay, no hover effects
   left stuck after a tap.
 - One app with two collections, Games and Books (tabs at the top), each with its own fields for physical copies.

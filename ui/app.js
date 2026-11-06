@@ -188,57 +188,76 @@ function markCurrent() {
 }
 
 /* ---------- Wall ----------
-   The collection laid out on an endless honeycomb (odd rows shifted half a cover), wrapped in both directions, so it can
-   be dragged or scrolled any way forever. Only the covers in view exist as elements (a small pool, reused every frame).
-   Covers are full size in the middle and shrink and fade toward the edges, like the Apple Watch home screen. A drag
-   follows the pointer 1:1 from where it was grabbed; letting go keeps the speed and slows down like a scroll view;
-   pressing during the glide only stops it. Reduced motion: no shrinking, no glide. */
+   The collection on an endless honeycomb (odd rows shifted half a cover), wrapped both ways, so it can be dragged or
+   scrolled any direction forever. One cover always rests in the middle at full size; the rest shrink and fade with
+   their distance from it, and the smaller ones are packed closer (like the Apple Watch home screen), so the edges stay
+   full. A drag follows the pointer 1:1; on release the Wall projects where the flick was heading, picks the cover
+   nearest that point and springs there carrying the release speed. A press while it's moving only stops it. Only the
+   covers on screen exist as elements (a reused pool). Reduced motion: no distortion, and it jumps instead of gliding. */
 const Wall = (() => {
   const root = $("wall"), label = $("wall-label");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
-  const TW = 150, GAP = 24, DECEL = 0.998;            // tile width (px), gap, scroll-view deceleration per ms
-  let list = [], ratio = 3 / 4, th = 200, px = 174, py = 224, C = 1, R = 1;
-  let vw = 0, vh = 0, cam = { x: 0, y: 0 }, vel = { x: 0, y: 0 }, target = null, raf = 0, last = 0;
+  const K = .28;                 // how fast covers shrink with distance (in covers from the middle)
+  const DECEL = .998;            // scroll-view deceleration per ms, used to project a flick
+  const RESPONSE = 420;          // spring response (ms), critically damped: no overshoot
+  let list = [], TW = 300, th = 400, px = 340, py = 440, C = 1, R = 1, vw = 0, vh = 0;
+  let cam = { x: 0, y: 0 }, vel = { x: 0, y: 0 }, target = null, raf = 0, last = 0, wheelT = 0;
   let pool = [], drag = null, hoverEl = null, centerEl = null, pressEl = null, placed = false, key = "";
   const mod = (a, n) => ((a % n) + n) % n;
 
   function geometry() {
-    ratio = ui.col === "books" ? 2 / 3 : 3 / 4; th = Math.round(TW / ratio); px = TW + GAP; py = th + GAP;
+    const ratio = ui.col === "books" ? 2 / 3 : 3 / 4;
+    th = Math.round(Math.max(220, Math.min(560, vh * .44))); TW = Math.round(th * ratio);
+    const gap = Math.round(TW * .1); px = TW + gap; py = th + gap;
     const n = Math.max(1, list.length);
-    // as square as the window: columns ≈ √(n · (screen width / screen height) · (row pitch / column pitch))
-    C = Math.max(1, Math.round(Math.sqrt(n * ((vw || 1200) / (vh || 700)) * (py / px))));
+    // a fixed wide shape, so resizing the window or opening the panel never re-arranges the covers
+    C = Math.max(1, Math.round(Math.sqrt(n * 1.8 * py / px)));
     R = Math.max(1, Math.ceil(n / C));
   }
-  const cell = k => ({ x: (k % C) * px + (Math.floor(k / C) % 2 ? px / 2 : 0), y: Math.floor(k / C) * py });
+  // centre of cell (i, j) in world coordinates; odd rows sit half a cover to the right
+  const cellXY = (i, j) => ({ x: i * px + (mod(j, 2) ? px / 2 : 0) + TW / 2, y: j * py + th / 2 });
+  const camFor = p => ({ x: p.x - vw / 2, y: p.y - vh / 2 });
+  // the cell whose centre is nearest a world point
+  function nearest(wx, wy) {
+    const j0 = Math.round((wy - th / 2) / py); let best = null, bd = Infinity;
+    for (const j of [j0 - 1, j0, j0 + 1]) {
+      const i = Math.round((wx - TW / 2 - (mod(j, 2) ? px / 2 : 0)) / px), c = cellXY(i, j);
+      const d = Math.hypot(c.x - wx, c.y - wy); if (d < bd) { bd = d; best = c; }
+    }
+    return best;
+  }
+  const snapTarget = (from) => camFor(nearest(from.x + vw / 2, from.y + vh / 2));
 
+  function moveTo(t, keepVel) {
+    if (still.matches) { cam = t; target = null; vel = { x: 0, y: 0 }; draw(); return; }
+    target = t; if (!keepVel) vel = { x: 0, y: 0 }; kick();
+  }
   function centerOn(k, animate) {
-    const c = cell(k);
-    // of all the wrapped copies of that cell, go to the one nearest the current view
-    const W = C * px, H = R * py, want = { x: c.x + TW / 2 - vw / 2, y: c.y + th / 2 - vh / 2 };
-    want.x += Math.round((cam.x - want.x) / W) * W; want.y += Math.round((cam.y - want.y) / H) * H;
-    if (animate && !still.matches) { target = want; vel = { x: 0, y: 0 }; kick(); } else { cam = want; target = null; draw(); }
+    const i = k % C, j = Math.floor(k / C), c = cellXY(i, j), W = C * px, H = R * py;
+    const want = camFor(c);
+    // of all the wrapped copies of that cover, go to the one nearest the current view (rows wrap in pairs: keep the
+    // half-cover shift the same)
+    const H2 = R % 2 ? 2 * H : H;
+    want.x += Math.round((cam.x - want.x) / W) * W; want.y += Math.round((cam.y - want.y) / H2) * H2;
+    if (animate) moveTo(want); else { cam = want; target = null; vel = { x: 0, y: 0 }; draw(); }
   }
 
+  function measure() { vw = root.clientWidth; vh = root.clientHeight; }
   function set(items) {
     list = items;
     const k2 = ui.col + "|" + items.map(i => i.id).join(",");
     const same = k2 === key; key = k2;
-    measure(); geometry();
-    // a new list (other collection, search, re-sort after an edit) puts the open item, or else the first, in the middle
-    if (!placed || !same) { placed = true; if (list.length) centerOn(Math.max(0, list.findIndex(i => i.id === ui.sel)), false); }
+    const ow = TW; measure(); geometry();
+    // a new list (other collection, search, re-sort after an edit) or a new cover size: the open item, or else the
+    // first, goes in the middle
+    if (!placed || !same || ow !== TW) { placed = true; if (list.length) centerOn(Math.max(0, list.findIndex(i => i.id === ui.sel)), false); }
     draw();
   }
 
-  function measure() { vw = root.clientWidth; vh = root.clientHeight; }
-
   function tileFor(n) {
-    while (pool.length <= n) {
-      const t = h("div", { className: "tile" }, h("span", { className: "ph" }));
-      t.img = null; t.cover = null; root.append(t); pool.push(t);
-    }
+    while (pool.length <= n) { const t = h("div", { className: "tile" }, h("span", { className: "ph" })); t.img = null; t.cover = null; root.append(t); pool.push(t); }
     return pool[n];
   }
-
   function fill(t, item) {
     if (t.itemId === item.id && t.cover === (item.cover || null)) return;
     t.itemId = item.id; t.dataset.id = item.id; t.cover = item.cover || null;
@@ -246,40 +265,36 @@ const Wall = (() => {
     if (t.img) { t.img.remove(); t.img = null; }
     if (item.cover) {
       const want = item.cover;
-      coverURL(want).then(u => {
-        if (!u || t.cover !== want) return;
-        const img = h("img", { alt: "", draggable: false, decoding: "async", src: u }); t.img = img; t.append(img);
-      });
+      coverURL(want).then(u => { if (!u || t.cover !== want) return; const img = h("img", { alt: "", draggable: false, decoding: "async", src: u }); t.img = img; t.append(img); });
     }
   }
 
   function draw() {
     if (root.hidden || !list.length) { for (const t of pool) t.style.display = "none"; label.hidden = true; return; }
     const n = list.length, cx = vw / 2, cy = vh / 2, flat = still.matches;
-    const j0 = Math.floor((cam.y - py) / py), j1 = Math.ceil((cam.y + vh + py) / py);
-    const i0 = Math.floor((cam.x - px * 1.5) / px), i1 = Math.ceil((cam.x + vw + px) / px);
+    // how far out (in covers) something can still land on screen once the edges are packed in
+    const reach = u => flat ? u + 1 : (Math.exp(K * (u + 1)) - 1) / K + 1;
+    const rx = reach(vw / 2 / px), ry = reach(vh / 2 / py);
+    const wc = { x: cam.x + cx, y: cam.y + cy };
+    const j0 = Math.floor((wc.y - th / 2) / py - ry), j1 = Math.ceil((wc.y - th / 2) / py + ry);
+    const i0 = Math.floor((wc.x - TW / 2) / px - rx - 1), i1 = Math.ceil((wc.x - TW / 2) / px + rx);
     let used = 0, best = null, bestD = Infinity;
-    for (let j = j0; j <= j1; j++) {
-      const shift = mod(j, 2) ? px / 2 : 0;
-      for (let i = i0; i <= i1; i++) {
-        const k = mod(mod(j, R) * C + mod(i, C), C * R), item = list[k % n];
-        const x = i * px + shift - cam.x, y = j * py - cam.y;
-        const mx = x + TW / 2, my = y + th / 2;
-        const dx = (mx - cx) / (vw / 2), dy = (my - cy) / (vh / 2), d = Math.min(1.25, Math.hypot(dx, dy * .9));
-        const s = flat ? 1 : Math.max(.42, 1 - .42 * d * d);
-        const o = flat ? 1 : Math.max(0, Math.min(1, 1.35 - d * .7));
-        if (mx < -TW || mx > vw + TW || my < -th || my > vh + th) continue;
-        const t = tileFor(used++);
-        fill(t, item);
-        const sp = t === pressEl ? s * .95 : s;                 // pressed: shrinks the moment it's touched
-        t.style.display = ""; t.style.width = TW + "px"; t.style.height = th + "px";
-        // pull shrunken tiles a little toward the middle so the edges stay packed
-        const pull = flat ? 0 : (1 - s) * .35;
-        t.style.transform = `translate3d(${x + (cx - mx) * pull}px, ${y + (cy - my) * pull}px, 0) scale(${sp})`;
-        t.style.opacity = o; t.classList.toggle("current", item.id === ui.sel);
-        t.sx = mx + (cx - mx) * pull; t.sy = my + (cy - my) * pull; t.sc = s;
-        const dc = Math.hypot(mx - cx, my - cy); if (dc < bestD) { bestD = dc; best = t; }
-      }
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const c = cellXY(i, j), dx = c.x - wc.x, dy = c.y - wc.y;
+      const d = Math.hypot(dx / px, dy / py);                       // distance from the middle, in covers
+      const s = flat ? 1 : 1 / (1 + K * d);                          // size
+      const pack = flat || d < 1e-4 ? 1 : Math.log(1 + K * d) / (K * d);   // positions follow the shrinking sizes
+      const sx = cx + dx * pack, sy = cy + dy * pack, hw = TW * s / 2, hh = th * s / 2;
+      if (sx + hw < 0 || sx - hw > vw || sy + hh < 0 || sy - hh > vh) continue;
+      const o = Math.max(.14, 1 / (1 + .95 * Math.pow(d, 1.35)));   // the middle one bright, the rest fading out
+      const k = mod(mod(j, R) * C + mod(i, C), C * R), item = list[k % n];
+      const t = tileFor(used++); fill(t, item);
+      const sp = t === pressEl ? s * .95 : s;                          // pressed: shrinks the moment it's touched
+      t.style.display = ""; t.style.width = TW + "px"; t.style.height = th + "px";
+      t.style.transform = `translate3d(${sx - TW / 2}px, ${sy - th / 2}px, 0) scale(${sp})`;
+      t.style.opacity = o; t.style.zIndex = Math.round(1000 - d * 10);
+      t.sx = sx; t.sy = sy; t.sc = s;
+      if (d < bestD) { bestD = d; best = t; }
     }
     for (let k = used; k < pool.length; k++) pool[k].style.display = "none";
     if (centerEl !== best) { centerEl?.classList.remove("center"); best?.classList.add("center"); centerEl = best; }
@@ -294,46 +309,42 @@ const Wall = (() => {
     label.querySelector("b").textContent = item.title || "Untitled";
     label.querySelector("span").textContent = COLLECTIONS[ui.col].sub(item) || "";
     label.hidden = false;
-    const lw = label.offsetWidth, y = t.sy + (th / 2) * t.sc + 8;
+    const lw = label.offsetWidth, y = t.sy + (th / 2) * t.sc + 10;
     label.style.transform = `translate(${Math.round(t.sx - lw / 2)}px, ${Math.round(Math.min(y, vh - label.offsetHeight - 8))}px)`;
   }
 
   function frame(now) {
     raf = 0;
     const dt = Math.min(48, now - (last || now)); last = now;
-    let moving = false;
     if (target) {
-      // critically damped approach (no overshoot) to a cover picked with the keyboard or the side panel
-      const f = 1 - Math.exp(-dt / 90);
-      cam.x += (target.x - cam.x) * f; cam.y += (target.y - cam.y) * f;
-      if (Math.abs(target.x - cam.x) < .5 && Math.abs(target.y - cam.y) < .5) { cam = target; target = null; } else moving = true;
-    } else if (!drag && (Math.abs(vel.x) > .01 || Math.abs(vel.y) > .01)) {
-      cam.x += vel.x * dt; cam.y += vel.y * dt;
-      const k = Math.pow(DECEL, dt); vel.x *= k; vel.y *= k; moving = true;
-    } else vel = { x: 0, y: 0 };
+      // critically damped spring toward the target, starting with whatever speed the flick had
+      const w = 2 * Math.PI / RESPONSE;
+      for (let left = dt; left > 0; left -= 8) {
+        const h2 = Math.min(8, left);
+        for (const a of ["x", "y"]) { vel[a] += (-w * w * (cam[a] - target[a]) - 2 * w * vel[a]) * h2; cam[a] += vel[a] * h2; }
+      }
+      if (Math.hypot(cam.x - target.x, cam.y - target.y) < .3 && Math.hypot(vel.x, vel.y) < .01) { cam = target; target = null; vel = { x: 0, y: 0 }; }
+    }
     draw();
-    if (moving) kick(); else last = 0;
+    if (target) kick(); else last = 0;
   }
   const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
+  const moving = () => !!target;
 
   root.addEventListener("pointerdown", e => {
     if (e.button !== 0) return;
-    const gliding = target || Math.abs(vel.x) > .05 || Math.abs(vel.y) > .05;
-    target = null; vel = { x: 0, y: 0 };
+    const wasMoving = moving();
+    target = null; vel = { x: 0, y: 0 }; clearTimeout(wheelT);
     try { root.setPointerCapture(e.pointerId); } catch (_) {}
-    root.focus({ preventScroll: true });
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, cam: { ...cam }, moved: false, stop: gliding, touch: e.pointerType !== "mouse",
+    root.focus({ preventScroll: true }); root.classList.remove("kbd");
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, cam: { ...cam }, moved: false, stop: wasMoving, touch: e.pointerType !== "mouse",
              hist: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }] };
-    // feedback on the press itself, not on release; a touch has no hover, so the press also shows the title
-    if (!gliding) { pressEl = e.target.closest(".tile"); if (drag.touch) hoverEl = pressEl; }
+    // feedback on the press itself; a touch has no hover, so the press also shows the title
+    if (!wasMoving) { pressEl = e.target.closest(".tile"); if (drag.touch) hoverEl = pressEl; }
     draw();
   });
   root.addEventListener("pointermove", e => {
-    if (!drag || e.pointerId !== drag.id) {
-      const t = e.target.closest?.(".tile");
-      if (t !== hoverEl) { hoverEl = t; showLabel(); }
-      return;
-    }
+    if (!drag || e.pointerId !== drag.id) { const t = e.target.closest?.(".tile"); if (t !== hoverEl) { hoverEl = t; showLabel(); } return; }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < (drag.touch ? 10 : 6)) return;   // hysteresis before it counts as a drag
     if (!drag.moved) { drag.moved = true; root.classList.add("dragging"); label.hidden = true; pressEl = null; if (drag.touch) hoverEl = null; }
@@ -346,10 +357,14 @@ const Wall = (() => {
     const d = drag, pressed = pressEl; drag = null; pressEl = null; root.classList.remove("dragging");
     if (d.touch) hoverEl = null;
     if (d.moved) {
-      // velocity over the last ~80 ms of the drag, handed straight to the glide
-      const now = e.timeStamp, h2 = d.hist.filter(p => now - p.t < 80), a = h2[0], b = h2[h2.length - 1];
-      if (!still.matches && a && b && b.t > a.t) { vel = { x: -(b.x - a.x) / (b.t - a.t), y: -(b.y - a.y) / (b.t - a.t) }; kick(); }
-    } else if (!d.stop && e.type === "pointerup") {
+      // release speed over the last ~80 ms; project where it would coast to, settle on the cover nearest that point
+      const now = e.timeStamp, hs = d.hist.filter(p => now - p.t < 80), a = hs[0], b = hs[hs.length - 1];
+      const v = a && b && b.t > a.t ? { x: -(b.x - a.x) / (b.t - a.t), y: -(b.y - a.y) / (b.t - a.t) } : { x: 0, y: 0 };
+      const f = DECEL / (1 - DECEL);
+      vel = v; moveTo(snapTarget({ x: cam.x + v.x * f, y: cam.y + v.y * f }), true);
+    } else if (d.stop) {
+      moveTo(snapTarget(cam));                                      // stopped mid-glide: settle where it is
+    } else if (e.type === "pointerup") {
       const t = document.elementFromPoint(e.clientX, e.clientY)?.closest(".tile") || pressed;
       if (t) openPanel(t.dataset.id);
     }
@@ -363,18 +378,21 @@ const Wall = (() => {
     const k = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? vh : 1;
     cam.x += (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * k; cam.y += (e.shiftKey && !e.deltaX ? 0 : e.deltaY) * k;
     hoverEl = null; draw();
+    clearTimeout(wheelT); wheelT = setTimeout(() => moveTo(snapTarget(cam)), 140);   // when the wheel stops, settle
   }, { passive: false });
   root.addEventListener("keydown", e => {
     if (typing(e.target) && e.target !== root) return;
-    const step = { ArrowLeft: [-px, 0], ArrowRight: [px, 0], ArrowUp: [0, -py], ArrowDown: [0, py] }[e.key];
+    const step = { ArrowLeft: [-px, 0], ArrowRight: [px, 0], ArrowUp: [-px / 2, -py], ArrowDown: [px / 2, py] }[e.key];
     if (step && !(ui.sel || ui.isNew)) {
-      e.preventDefault(); const from = target || cam; target = { x: from.x + step[0], y: from.y + step[1] }; vel = { x: 0, y: 0 };
-      if (still.matches) { cam = target; target = null; draw(); } else kick();
+      e.preventDefault(); root.classList.add("kbd"); const from = target || cam;
+      moveTo(snapTarget({ x: from.x + step[0], y: from.y + step[1] }), true);
     } else if (e.key === "Enter" && centerEl) { e.preventDefault(); openPanel(centerEl.dataset.id); }
   });
   new ResizeObserver(() => {
-    const ow = vw, oh = vh; measure();
+    const ow = vw, oh = vh, otw = TW; measure();
     if (!ow) return;
+    geometry();
+    if (TW !== otw) { if (list.length) centerOn(Math.max(0, list.findIndex(i => i.id === (ui.sel || centerEl?.dataset.id))), false); return; }
     cam.x -= (vw - ow) / 2; cam.y -= (vh - oh) / 2;              // keep the same cover in the middle
     if (target) { target.x -= (vw - ow) / 2; target.y -= (vh - oh) / 2; }
     draw();
