@@ -33,15 +33,14 @@ back up.
 
 ## Planned (2026-11-06)
 
-- **PriceCharting.** Free for everyone: an "Open on PriceCharting" link per item (a search for title + platform), no
-  account needed. Optional, for people with a paid PriceCharting subscription: paste their own API token in Settings;
-  each item can then be matched to a PriceCharting product (by title + platform, or by barcode/UPC), and its current
-  loose / complete / new price is shown, picked by the item's completeness, with the collection's total value in
-  Stats and a "Refresh values" action. The API only has current prices (no history) and its terms require stored
-  prices to be deleted when the subscription ends: prices live apart from the user's own data and are cleared when the
-  token is removed. Never a built-in token.
-- **Library import.** CSV with a column-matching step (spreadsheets, other apps' exports, PriceCharting collection
-  CSVs), plus the app's own backup file. Duplicates (same title + platform) are offered for skipping.
+- **PriceCharting** (decided 2026-11-06: the user has no subscription). An "Open on PriceCharting" link per item (a
+  search for title + platform), free, no account. The paid-API price lookup (user's own token, current prices only,
+  prices deleted when the subscription ends) stays a maybe for other users, not built now.
+- **Library import**, in this order: spreadsheets (CSV, with a column-matching step), PriceCharting (its free
+  collection tracker exports the collection from account settings → "export collection"), GAMEYE (its export to a
+  spreadsheet; owned / wishlist / for-sale lists, regions since v5). Plus the app's own backup file. Duplicates (same
+  title + platform) are offered for skipping. Before building each importer: a real export file from the user, since
+  neither PriceCharting nor GAMEYE documents its columns.
 
 ## Later
 
