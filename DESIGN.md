@@ -50,8 +50,11 @@ back up.
   move between them. Login, once it's reachable by more than one person: built-in accounts, or single sign-on with
   Authentik or any other OpenID Connect provider (Authelia, Keycloak, Pocket ID…), or a reverse proxy's forward auth
   (trusted user header, like the hollow.men apps behind NPM + Authentik).
-- Phone: Tauri 2 Android build with the official barcode-scanner plugin (companion scanner or full app; undecided).
-  iOS would need a Mac and an Apple developer account.
+- Phone and tablet (changed 2026-11-06): a PWA instead of a native app. The self-hosted version is installable from the
+  browser ("Add to Home Screen") on Android and iOS, with no app store, Mac or developer account; the camera scans
+  barcodes in the browser (needs HTTPS, which the self-hosted setup has anyway). Same touch-first Wall.
+- Movies (asked for 2026-11-06): a fourth collection for physical DVD, Blu-ray and 4K UHD: format, edition (steelbook,
+  collector's), region, discs, studio/distributor, condition, purchase details; 2:3 cases. Hideable like the others.
 
 ## Status
 
