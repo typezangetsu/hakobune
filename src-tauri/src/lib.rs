@@ -203,6 +203,46 @@ fn show_exports(dir: State<'_, DataDir>) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// "Search on…" buttons: open a store's search for an item in the default browser. The page names the site and the
+/// words; the address is built here, so nothing but these searches can be opened.
+#[tauri::command]
+fn open_search(site: String, query: String) -> Result<(), String> {
+    let q: String = query
+        .trim()
+        .bytes()
+        .take(200)
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            b' ' => "+".to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect();
+    if q.is_empty() {
+        return Err("nothing to search for".into());
+    }
+    let url = match site.as_str() {
+        "ebay-sold-com" => format!("https://www.ebay.com/sch/i.html?_nkw={q}&LH_Sold=1&LH_Complete=1"),
+        "ebay-sold-de" => format!("https://www.ebay.de/sch/i.html?_nkw={q}&LH_Sold=1&LH_Complete=1"),
+        "ebay-com" => format!("https://www.ebay.com/sch/i.html?_nkw={q}"),
+        "ebay-de" => format!("https://www.ebay.de/sch/i.html?_nkw={q}"),
+        "amazon-com" => format!("https://www.amazon.com/s?k={q}"),
+        "amazon-de" => format!("https://www.amazon.de/s?k={q}"),
+        "amazon-jp" => format!("https://www.amazon.co.jp/s?k={q}"),
+        "pricecharting" => format!("https://www.pricecharting.com/search-products?q={q}&type=prices"),
+        _ => return Err(format!("unknown site: {site}")),
+    };
+    let mut cmd = if cfg!(windows) {
+        let mut c = std::process::Command::new("rundll32");
+        c.arg("url.dll,FileProtocolHandler");
+        c
+    } else if cfg!(target_os = "macos") {
+        std::process::Command::new("open")
+    } else {
+        std::process::Command::new("xdg-open")
+    };
+    cmd.arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// Cover pictures found by the online lookup are downloaded here rather than in the page, because those sites don't
 /// all let a web page read their images. Only https, only the lookup's own hosts (redirects to their file servers are
 /// followed), at most 15 MB.
@@ -309,7 +349,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             info, covers_dir, load, save, put_cover, get_cover, del_cover, export_file, show_exports, fetch_image,
-            open_import, fetch_text
+            open_import, fetch_text, open_search
         ])
         .run(tauri::generate_context!())
         .expect("Memory Archive failed to start");

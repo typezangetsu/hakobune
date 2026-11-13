@@ -1475,6 +1475,29 @@ $("scan-cam").addEventListener("click", async () => {
   } catch (e) { stopCamera(); $("scan-note").textContent = "The camera didn't start: " + (e.message || e) + ". A barcode scanner, or typing the digits, works too."; }
 });
 
+/* ---------- search the stores by title: opens the browser on eBay (sold listings or for sale), Amazon or
+   PriceCharting, searching the title plus what tells copies apart (platform, maker, format or author). The store
+   follows the currency in Settings: euro → .de, yen → amazon.co.jp, otherwise .com. ---------- */
+function searchWords(item) {
+  const extra = { games: item.platform, consoles: item.manufacturer && !String(item.title).toLowerCase().includes(String(item.manufacturer).toLowerCase()) ? item.manufacturer : "",
+    movies: item.format, books: item.author }[ui.col];
+  return [item.title, item.edition, extra && extra !== "Unknown" ? extra : ""].filter(Boolean).join(" ");
+}
+$("search-on").addEventListener("click", async e => {
+  const b = e.target.closest("[data-site]"), item = current(); if (!b || !item) return;
+  if (!(item.title || "").trim()) { $("lookup-note").textContent = "Type a title first."; return; }
+  const cur = ui.money.cur, base = b.dataset.site;
+  const site = base === "pricecharting" ? base : base === "amazon" ? (cur === "EUR" ? "amazon-de" : cur === "JPY" ? "amazon-jp" : "amazon-com") : `${base}-${cur === "EUR" ? "de" : "com"}`;
+  const q = searchWords(item);
+  if (T) { try { await T.core.invoke("open_search", { site, query: q }); } catch (err) { toast("Couldn't open the browser: " + err, true); } }
+  else {
+    const enc = encodeURIComponent(q).replace(/%20/g, "+"), urls = { "ebay-sold-de": `https://www.ebay.de/sch/i.html?_nkw=${enc}&LH_Sold=1&LH_Complete=1`, "ebay-sold-com": `https://www.ebay.com/sch/i.html?_nkw=${enc}&LH_Sold=1&LH_Complete=1`,
+      "ebay-de": `https://www.ebay.de/sch/i.html?_nkw=${enc}`, "ebay-com": `https://www.ebay.com/sch/i.html?_nkw=${enc}`, "amazon-de": `https://www.amazon.de/s?k=${enc}`,
+      "amazon-com": `https://www.amazon.com/s?k=${enc}`, "amazon-jp": `https://www.amazon.co.jp/s?k=${enc}`, pricecharting: `https://www.pricecharting.com/search-products?q=${enc}&type=prices` };
+    window.open(urls[site], "_blank", "noopener");
+  }
+});
+
 /* ---------- online lookup: Open Library for books, Wikidata for games, consoles, movies and series. Search by the
    title typed in; pick a result to fill the empty fields (your own entries are never overwritten) and, when the item
    has no cover yet, the picture. ---------- */
