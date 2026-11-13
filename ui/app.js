@@ -320,15 +320,18 @@ const Wall = (() => {
   function draw() {
     if (root.hidden || !list.length) { for (const t of pool) t.style.display = "none"; label.hidden = true; return; }
     const n = list.length, cx = vw / 2, cy = vh / 2, flat = still.matches;
-    // zooming in flattens the Wall (one cover, no shrinking); zooming out bends it onto a globe: covers slide round
-    // the edge, foreshorten and fade, and the ones past the horizon are gone
+    // zooming in flattens the Wall (one cover, no shrinking); zooming out wraps it round a real sphere: every cover
+    // sits on the surface and turns away from you toward the edge, the far side is hidden, and dragging spins it
     const zin = z > 1 ? Math.min(1, (z - 1) / (ZMAX - 1)) : 0;
     const Kz = flat ? 0 : K * (1 - zin);
     const g0 = z < 1 && !flat ? (1 - z) / (1 - ZMIN) : 0, g = g0 * g0 * (3 - 2 * g0);   // how much globe (eased)
-    const Rg = Math.min(vw, vh) * (.46 + 1.6 * (1 - g));                                     // globe radius on screen
+    // globe radius on screen: huge (so, flat) as the zoom-out starts, a ball filling most of the height at the end
+    const Rg = g > 0 ? Math.min(4e4, Math.min(vw, vh) * .44 / Math.pow(g, 1.5)) : Infinity, P = Rg * 2.6;  // P: camera distance
+    root.style.perspective = g > 0 ? P + "px" : "";
     const reach = u => Kz < 1e-3 ? u + 1 : (Math.exp(Kz * (u + 1)) - 1) / Kz + 1;
-    const gReach = g > 0 ? Rg * Math.PI / 2 / z : 0;                                         // world px to the horizon
-    const rx = Math.max(reach(vw / 2 / (px * z)), gReach / px) + 1, ry = Math.max(reach(vh / 2 / (py * z)), gReach / py) + 1;
+    const arc = half => Rg * Math.asin(Math.min(1, (half + TW * z) / Rg)) / z;            // world px to the visible edge
+    let rx = reach(vw / 2 / (px * z)) + 1, ry = reach(vh / 2 / (py * z)) + 1;
+    if (g > 0) { rx = Math.min(80, Math.max(rx * (1 - g), arc(vw / 2) / px / (g > .5 ? .5 : 1)) + 2); ry = Math.min(60, Math.max(ry * (1 - g), arc(vh / 2) / py) + 2); }
     const wc = { x: cam.x + cx, y: cam.y + cy };
     const j0 = Math.floor((wc.y - th / 2) / py - ry), j1 = Math.ceil((wc.y - th / 2) / py + ry);
     const i0 = Math.floor((wc.x - TW / 2) / px - rx - 1), i1 = Math.ceil((wc.x - TW / 2) / px + rx);
@@ -338,23 +341,32 @@ const Wall = (() => {
       const d = Math.hypot(dx / (px * z), dy / (py * z));                     // distance from the middle, in covers
       // the Wall: smaller with distance, positions packed to follow the sizes (Apple Watch home screen)
       const s1 = 1 / (1 + Kz * d), pack = Kz < 1e-3 || d < 1e-4 ? 1 : Math.log(1 + Kz * d) / (Kz * d);
-      let sx = dx * pack, sy = dy * pack, s = s1, o = Math.max(.14, 1 / (1 + .95 * Math.pow(d, 1.35)) + zin * .5);
+      let sx, sy, s, o = Math.max(.14, 1 / (1 + .95 * Math.pow(d, 1.35)) + zin * .5), tf = "", sbase = 1, zi = Math.round(1000 - d * 10);
       if (g > 0) {
-        // the globe: a cover at flat distance r sits at angle r / Rg round the sphere
-        const r = Math.hypot(dx, dy), th2 = Math.min(Math.PI / 2, r / Rg), k = r > 1e-4 ? Rg * Math.sin(th2) / r : 1, cs = Math.cos(th2);
-        sx += (dx * k - sx) * g; sy += (dy * k - sy) * g; s += (cs - s) * g;
-        o += (Math.pow(cs, .7) - o) * g;
+        // on the sphere: rows are latitudes; along a row the spacing stays even, so rows near the poles hold fewer
+        // covers (lon is divided by cos(lat)), just like tiles on a real ball
+        const bx = dx * (pack + (1 - pack) * g), by = dy * (pack + (1 - pack) * g), sb = (s1 + (1 - s1) * g) * z;
+        const lat = by / Rg; if (Math.abs(lat) > Math.PI / 2 - .05) continue;
+        const cl = Math.cos(lat), lon = bx / (Rg * cl); if (Math.abs(lon) > Math.PI / 2) continue;   // far side
+        const facing = cl * Math.cos(lon);
+        const X = Rg * cl * Math.sin(lon), Y = Rg * Math.sin(lat), Zr = Rg * (facing - 1), f = P / (P - Zr);
+        sx = cx + X * f; sy = cy + Y * f; s = sb * f;
+        o += (.12 + .88 * Math.pow(facing, .8) - o) * g;
+        zi = Math.round(1000 * facing);
+        tf = `translate3d(${cx - TW / 2}px, ${cy - th / 2}px, ${-Rg}px) rotateY(${lon}rad) rotateX(${-lat}rad) translateZ(${Rg}px) scale(`;
+        sbase = sb;
+      } else {
+        sx = cx + dx * pack; sy = cy + dy * pack; s = s1 * z;
       }
-      s *= z; o = Math.min(1, o);
-      sx += cx; sy += cy;
+      o = Math.min(1, o);
       const hw = TW * s / 2, hh = th * s / 2;
       if (s < .02 || o < .03 || sx + hw < 0 || sx - hw > vw || sy + hh < 0 || sy - hh > vh) continue;
       const k = mod(mod(j, R) * C + mod(i, C), C * R), item = list[k % n];
       const t = tileFor(used++); fill(t, item);
-      const sp = t === pressEl ? s * .95 : s;                          // pressed: shrinks the moment it's touched
+      const press = t === pressEl ? .95 : 1;                            // pressed: shrinks the moment it's touched
       t.style.display = ""; t.style.width = TW + "px"; t.style.height = th + "px";
-      t.style.transform = `translate3d(${sx - TW / 2}px, ${sy - th / 2}px, 0) scale(${sp})`;
-      t.style.opacity = o; t.style.zIndex = Math.round(1000 - d * 10);
+      t.style.transform = tf ? tf + (sbase * press) + ")" : `translate3d(${sx - TW / 2}px, ${sy - th / 2}px, 0) scale(${s * press})`;
+      t.style.opacity = o; t.style.zIndex = zi;
       t.sx = sx; t.sy = sy; t.sc = s; t.ci = i; t.cj = j;
       if (d < bestD) { bestD = d; best = t; }
     }
@@ -372,7 +384,7 @@ const Wall = (() => {
     label.querySelector("span").textContent = COLLECTIONS[ui.col].sub(item) || "";
     label.hidden = false;
     const lw = label.offsetWidth, y = t.sy + (th / 2) * t.sc + 10;
-    label.style.transform = `translate(${Math.round(t.sx - lw / 2)}px, ${Math.round(Math.min(y, vh - label.offsetHeight - 8))}px)`;
+    label.style.transform = `translate(${Math.round(Math.max(8, Math.min(vw - lw - 8, t.sx - lw / 2)))}px, ${Math.round(Math.min(y, vh - label.offsetHeight - 8))}px)`;
   }
 
   function frame(now) {
@@ -451,6 +463,7 @@ const Wall = (() => {
       clearTimeout(wheelT); wheelT = setTimeout(() => moveTo(snapTarget(cam)), 140);
       return;
     }
+    hoverEl = null; label.hidden = true;   // covers move under the pointer: the old label would point at the wrong one
     zoomTo(zt * Math.exp(-e.deltaY * k * (e.ctrlKey ? .01 : .0015)));   // ctrlKey = trackpad pinch
   }, { passive: false });
   root.addEventListener("keydown", e => {

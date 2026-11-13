@@ -7,6 +7,7 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 ### Fixed
 - Wall: clicking a cover away from the middle could glide to a different cover (another copy of the same title, or a
   neighbour): it now glides to the exact cover clicked.
+- Wall: the hover label could stay on a cover that had moved away, or hang off the side of the window.
 - The empty-collection message sat higher in Wall than in Grid and List.
 - Dropdown lists were white with light text in dark mode.
 - The side panel scrolled only its fields and kept the previous item's position, hiding the Title: now the whole panel
@@ -20,7 +21,8 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 - **Movies & TV**, a fourth collection (DVD, Blu-ray, 4K UHD, VHS, LaserDisc): movie or series / season / box set,
   season(s), year, format, edition (steelbook, collector's, Criterion…), Blu-ray and DVD regions, discs,
   studio/distributor, director/creator, condition, purchase details; 2:3 poster covers.
-- Wall zoom: scroll in until one cover fills the view, scroll out and the Wall curves into a globe (also `+`, `-`, `0`;
+- Wall zoom: scroll in until one cover fills the view, scroll out and the Wall bends into a real 3D globe (covers sit
+  on the sphere and turn away toward its edge, the far side is hidden, dragging spins it) (also `+`, `-`, `0`;
   trackpad pinch). Sideways scroll and Shift+scroll still pan.
 - Changing view or collection cross-fades the content instead of switching at once (header stays put).
 - **Consoles**, a third collection next to Games and Books: maker, model number, edition/colour, region, serial
