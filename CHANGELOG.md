@@ -28,13 +28,15 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 ### Added
 - **Settings** (⚙ in the top bar, replaces the ◐ menu): Appearance, VHS effects, which collections are shown, the Wall's
   title label, import/export, examples, and About (version and where the data lives).
-- **Import from PriceCharting or GAMEYE** (Settings → Import and export): a PriceCharting collection export
-  (collection.zip or its CSV) or a GAMEYE backup (.ged). Games and consoles go to their own collections; platform,
-  region (PAL / JP), edition (from "[…]" in the title), completeness, condition, price paid, purchase date and notes
-  carry over. Items already in the library are matched (accents, punctuation, "Version", roman numerals and regions
-  taken into account) and filled in instead of added twice; nothing typed by hand is overwritten.
-- **Market value (US$)** on games and consoles, from PriceCharting's export; importing a newer export refreshes it.
-  The status bar shows the total next to what was spent.
+- **Import from other collection apps**: the Import button in Settings also takes exports from other collection
+  apps (a zipped or plain CSV export, or a backup file). Games and consoles go to their own collections; platform,
+  region, edition, completeness, condition, price paid, purchase date and notes carry over. Items already in the
+  library are matched and filled in instead of added twice; nothing typed by hand is overwritten. An item whose
+  platform (or a console's maker) couldn't be read comes in as "Unknown" and is marked ⚠ until it's set.
+- **Current value and profit** on games and consoles. Imported current values are kept in US dollars and shown in
+  your currency (euro, US dollar or yen, Settings → Prices) at the European Central Bank's rate of the day; the panel
+  shows the value in all three. A Profit column (current value minus what you paid), and the status bar adds up
+  spent, worth now and profit. Importing a newer export refreshes the values.
 - **VHS** appearance: an old file-sharing client from around 1999 under a camcorder recording. Grey bevelled windows,
   an icon toolbar (Wall, Grid, List, Add, Settings), a search row, tabbed collections, a dense table with a navy
   selection, a segmented status bar, and the side panel and Settings as windows with navy title strips. Over it all:

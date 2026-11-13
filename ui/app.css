@@ -104,7 +104,12 @@ body.panel-open main { padding-right: calc(var(--panel-w) + 1.25rem); }
 .list th { position: sticky; top: -1.25rem; background: var(--bg); text-align: left; font-weight: 600; font-size: .75rem; color: var(--ink2); padding: .5rem .75rem; border-bottom: 1px solid var(--line); cursor: pointer; user-select: none; white-space: nowrap; }
 .list th[aria-sort="ascending"]::after { content: " ↑"; } .list th[aria-sort="descending"]::after { content: " ↓"; }
 .list td { padding: .5rem .75rem; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 18rem; }
-.list td.num { font-variant-numeric: tabular-nums; text-align: right; } .list th.num { text-align: right; }
+.list td.num { font-variant-numeric: tabular-nums; text-align: right; }
+.list td.gain { color: #1a7f37; } .list td.loss { color: var(--danger); } .list td.check { color: #b26a00; }
+.list tbody tr[aria-current="true"] td.gain, .list tbody tr[aria-current="true"] td.loss, .list tbody tr[aria-current="true"] td.check { color: inherit; }
+.field .note { font-size: .75rem; color: var(--ink2); }
+.field .note.warn { color: #b26a00; }
+.field .check { border-color: #e0a030; } .list th.num { text-align: right; }
 .list tbody tr { cursor: pointer; } @media (hover: hover) { .list tbody tr:hover { background: var(--fill); } }
 .list tbody tr:active { background: var(--fill2); }
 .list tbody tr[aria-current="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); }

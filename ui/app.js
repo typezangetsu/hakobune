@@ -31,10 +31,10 @@ const COLLECTIONS = {
       { k: "boughtFrom", label: "Bought from" },
       { k: "boughtOn", label: "Bought on", type: "date" },
       { k: "price", label: "Price", type: "number" },
-      { k: "value", label: "Market value (US$)", type: "number" },
+      { k: "value", label: "Current value", type: "number" },
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
-    columns: ["title", "platform", "edition", "region", "condition", "completeness", "price", "value"],
+    columns: ["title", "platform", "edition", "region", "condition", "completeness", "price", "value", "profit"],
   },
   consoles: {
     label: "Consoles", one: "console", sub: i => [i.manufacturer, i.edition].filter(Boolean).join(" · "),
@@ -52,10 +52,10 @@ const COLLECTIONS = {
       { k: "boughtFrom", label: "Bought from" },
       { k: "boughtOn", label: "Bought on", type: "date" },
       { k: "price", label: "Price", type: "number" },
-      { k: "value", label: "Market value (US$)", type: "number" },
+      { k: "value", label: "Current value", type: "number" },
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
-    columns: ["title", "manufacturer", "model", "edition", "region", "condition", "completeness", "price", "value"],
+    columns: ["title", "manufacturer", "model", "edition", "region", "condition", "completeness", "price", "value", "profit"],
   },
   movies: {
     label: "Movies & TV", one: "title", many: "movies and shows", sub: i => [i.format, i.kind === "Movie" || !i.kind ? i.year : [i.kind, i.season].filter(Boolean).join(" ")].filter(Boolean).join(" · "),
@@ -100,8 +100,16 @@ const COLLECTIONS = {
 };
 const EDITIONS = ["Standard", "Steelbook", "Collector's edition", "Limited edition", "Special edition", "Director's cut", "Extended edition", "Criterion Collection", "Arrow Video", "Slipcover"];
 const MAKERS = ["Sony", "Nintendo", "Microsoft", "Sega", "Atari", "NEC", "SNK", "Valve", "Panasonic", "Philips", "Bandai", "Analogue"];
-const label = (col, k) => (COLLECTIONS[col].fields.find(f => f.k === k) || { label: k === "added" ? "Recently added" : k }).label;
-const NUMERIC = new Set(["price", "value", "pages", "year", "discs"]);
+const label = (col, k) => (COLLECTIONS[col].fields.find(f => f.k === k) || { label: k === "added" ? "Recently added" : k === "profit" ? "Profit" : k }).label;
+const NUMERIC = new Set(["price", "value", "profit", "pages", "year", "discs"]);
+// profit: what a copy is worth now against what was paid for it, when both are known
+const known = v => v !== "" && v != null && !isNaN(v);
+const profitOf = i => known(i.value) && known(i.price) ? Math.round((i.value - i.price) * 100) / 100 : undefined;
+const valueOf = (i, k) => k === "profit" ? profitOf(i) : i[k];
+const signed = n => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toFixed(2);
+const money = (n, cur) => { try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur }).format(n); } catch (e) { return `${n.toFixed(2)} ${cur}`; } };
+// an import that couldn't tell an item's platform (or a console's maker) marks it, so it can be found and fixed
+const CHECK_TEXT = { platform: "Platform unknown: the import couldn't tell which. Choose the right one.", manufacturer: "Maker unknown: the import couldn't tell which. Choose the right one." };
 
 /* ---------- Store ---------- */
 const T = window.__TAURI__;
@@ -135,9 +143,10 @@ const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onl
 let lib = { version: 1, games: [], consoles: [], movies: [], books: [] };
 const pref = (() => { try { return JSON.parse(localStorage.getItem("ma-ui") || "{}"); } catch (e) { return {}; } })();
 const ui = { col: pref.col || "games", view: pref.view || "wall", theme: pref.theme || "system", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
+             money: { cur: "EUR", rates: {}, ratesOn: "", ...(pref.money || {}) },
              vhs: { fx: "full", noise: true, hs: true, scan: true, stamp: false, ...(pref.vhs || {}) }, hiddenCols: pref.hiddenCols || [],
              wallLabel: pref.wallLabel !== false, q: "", sel: null, isNew: false, draft: null };
-const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, sort: ui.sort, dir: ui.dir, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel })); } catch (e) {} };
+const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, sort: ui.sort, dir: ui.dir, money: ui.money, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel })); } catch (e) {} };
 const items = () => lib[ui.col];
 
 function toast(msg, err) {
@@ -192,7 +201,7 @@ function visible() {
   let out = items().filter(i => !q || col.fields.some(f => String(i[f.k] ?? "").toLowerCase().includes(q)));
   const k = ui.sort[ui.col] || "title", dir = ui.dir[ui.col] || (k === "added" ? -1 : 1);
   out.sort((a, b) => {
-    const x = a[k], y = b[k];
+    const x = valueOf(a, k), y = valueOf(b, k);
     if (x === y || (x == null && y == null)) return (a.title || "").localeCompare(b.title || "", undefined, { sensitivity: "base", numeric: true });
     if (x == null || x === "") return 1; if (y == null || y === "") return -1;
     return (NUMERIC.has(k) ? x - y : String(x).localeCompare(String(y), undefined, { sensitivity: "base", numeric: true })) * dir;
@@ -226,7 +235,7 @@ function render() {
   if (wall) Wall.set(list);
   else if (grid) {
     $("grid").replaceChildren(...list.map(i => h("button", { type: "button", className: "card", dataset: { id: i.id } },
-      coverEl(i), h("span", { className: "t", textContent: i.title || "Untitled" }), h("span", { className: "s", textContent: col.sub(i) || "" }))));
+      coverEl(i), h("span", { className: "t", textContent: i.title || "Untitled" }), h("span", { className: "s", textContent: (i.check ? "⚠ " : "") + (col.sub(i) || ""), title: i.check ? CHECK_TEXT[i.check] : "" }))));
   } else {
     const k = ui.sort[ui.col] || "title", dir = ui.dir[ui.col] || 1;
     $("list-head").replaceChildren(h("th", { className: "thumb" }), ...col.columns.map(c => h("th", {
@@ -234,11 +243,20 @@ function render() {
       ariaSort: c === k ? (dir > 0 ? "ascending" : "descending") : "none" })));
     $("list-body").replaceChildren(...list.map(i => h("tr", { dataset: { id: i.id }, tabIndex: 0 },
       h("td", { className: "thumb" }, coverEl(i)),
-      ...col.columns.map(c => h("td", { className: NUMERIC.has(c) ? "num" : "", textContent: (c === "price" || c === "value") && i[c] != null && i[c] !== "" ? Number(i[c]).toFixed(2) : (i[c] ?? ""), title: i[c] ?? "" })))));
+      ...col.columns.map(c => {
+        const v = valueOf(i, c), cash = c === "price" || c === "value" || c === "profit";
+        let text = cash && known(v) ? (c === "profit" ? signed(v) : Number(v).toFixed(2)) : (v ?? "");
+        if (c === i.check) text = "⚠ " + text;
+        return h("td", { className: [NUMERIC.has(c) ? "num" : "", c === "profit" && v ? (v > 0 ? "gain" : "loss") : "", c === i.check ? "check" : ""].join(" ").trim(),
+          textContent: text, title: c === i.check ? CHECK_TEXT[i.check] : String(text) });
+      }))));
   }
   markCurrent();
-  const total = items().length, sum = k => items().reduce((s, i) => s + (Number(i[k]) || 0), 0), spent = sum("price"), worth = sum("value");
-  $("count").textContent = total ? `${total} ${total === 1 ? col.one : col.many || col.label.toLowerCase()}` + (spent ? ` · ${spent.toFixed(2)} spent` : "") + (worth ? ` · worth US$${worth.toFixed(2)}` : "") : "";
+  const total = items().length, cur = ui.money.cur, sum = f => items().reduce((s, i) => s + (Number(f(i)) || 0), 0);
+  const spent = sum(i => i.price), worth = sum(i => i.value), both = items().filter(i => profitOf(i) !== undefined), profit = both.reduce((s, i) => s + profitOf(i), 0);
+  const unsure = items().filter(i => i.check).length;
+  $("count").textContent = total ? [`${total} ${total === 1 ? col.one : col.many || col.label.toLowerCase()}`, spent && `${money(spent, cur)} spent`, worth && `worth ${money(worth, cur)} now`,
+    both.length && `${profit >= 0 ? "profit" : "loss"} ${money(Math.abs(profit), cur)} on ${both.length} with both prices`, unsure && `⚠ ${unsure} to check`].filter(Boolean).join(" · ") : "";
 }
 function markCurrent() {
   for (const e of document.querySelectorAll("[data-id]")) e.setAttribute("aria-current", String(e.dataset.id === ui.sel));
@@ -550,7 +568,10 @@ function fieldEl(f, item) {
   else input = h("input", { name: f.k, value: v, type: f.type || "text", step: f.k === "price" ? "0.01" : undefined, min: f.type === "number" ? "0" : undefined });
   if (f.list) input.setAttribute("list", f.list);
   if (f.k === "title") input.placeholder = "Required";
-  return h("label", { className: "field" + (f.wide ? " wide" : "") }, h("span", { textContent: f.label }), input);
+  const extra = [];
+  if (f.k === "value" && item.valueUsd) extra.push(h("small", { className: "note", textContent: valueNote(item) }));
+  if (f.k === item.check) { input.classList.add("check"); extra.push(h("small", { className: "note warn", textContent: "⚠ " + CHECK_TEXT[item.check] })); }
+  return h("label", { className: "field" + (f.wide ? " wide" : "") }, h("span", { textContent: f.label + (f.k === "value" || f.k === "price" ? ` (${ui.money.cur})` : "") }), input, ...extra);
 }
 
 function openPanel(id, isNew) {
@@ -596,6 +617,8 @@ $("form").addEventListener("input", e => {
   if (!f || !item) return;
   const v = readField(f, e.target);
   if (v === undefined) delete item[f.k]; else item[f.k] = v;
+  if (f.k === "value") delete item.valueUsd;                         // typed by hand: no longer follows the imported price
+  if (f.k === item.check && v && v !== "Unknown") { delete item.check; e.target.classList.remove("check"); e.target.closest(".field").querySelector(".warn")?.remove(); }
   e.target.closest(".field").classList.toggle("invalid", f.required && !v);
   if (f.k === "title") $("panel-title").textContent = v || (ui.isNew ? `New ${COLLECTIONS[ui.col].one}` : "Untitled");
   if (ui.isNew) return;                      // a new item is kept only once it's added
@@ -743,7 +766,9 @@ function syncSettings() {
   const col = COLLECTIONS[ui.col];
   $("examples-add").textContent = `Add 100 examples to ${col.label}`;
   $("csv-export").textContent = `Export ${col.label} as CSV`;
-  $("csv-import-label").firstChild.textContent = `Import CSV into ${col.label}…`;
+  $("csv-import-label").firstChild.textContent = `Import into ${col.label}…`;
+  $("money-cur").value = ui.money.cur;
+  $("money-rate").textContent = ui.money.ratesOn ? `Rates of ${ui.money.ratesOn}: 1 US$ = ${ui.money.rates.EUR} € = ${ui.money.rates.JPY} ¥.` : "";
   $("csv-example").textContent = `Save an example ${col.label} CSV`;
   $("csv-folder").hidden = !T;
 }
@@ -755,6 +780,12 @@ document.querySelector(".theme-pick").addEventListener("click", e => {
   ui.theme = b.dataset.theme; keepUi(); applyTheme();
 });
 $("vhs-opts").addEventListener("change", e => { const k = e.target.dataset.vhs; if (!k) return; ui.vhs[k] = e.target.type === "checkbox" ? e.target.checked : e.target.value; keepUi(); applyTheme(); });
+$("money-cur").addEventListener("change", async e => {
+  ui.money.cur = e.target.value; keepUi();
+  if (!rateOf(ui.money.cur)) await refreshRates();
+  applyRates(); await persist(); render(); syncSettings();
+  if (ui.sel) openPanel(ui.sel);
+});
 $("wall-label-on").addEventListener("change", e => { ui.wallLabel = e.target.checked; keepUi(); Wall.draw(); });
 $("col-toggles").addEventListener("change", e => {
   const k = e.target.dataset.col; if (!k) return;
@@ -927,7 +958,7 @@ async function importCSV(file) {
 $("csv-export").addEventListener("click", () => { settings.close(); exportCSV(); });
 $("csv-example").addEventListener("click", () => { settings.close(); exampleCSV(); });
 $("csv-folder").addEventListener("click", () => Store.showExports().catch(e => toast("Couldn't open the folder: " + e, true)));
-$("csv-import").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) { settings.close(); importCSV(f); } });
+$("csv-import").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) { settings.close(); importOther(f); } });
 
 /* ---------- moving in from another app: a PriceCharting collection export (collection.zip, or the CSV inside it) or
    a GAMEYE restore point (.ged). Games and consoles go to their own collections whichever tab is open. An item that
@@ -958,7 +989,8 @@ function boxed(colKey, { box, manual, sealed }) {
   return g ? "Game only" : "Console only";
 }
 function placeItem(colKey, platform, item) {
-  if (colKey === "games") item.platform = platform; else item.manufacturer = makerOf(platform);
+  const k = colKey === "games" ? "platform" : "manufacturer", v = colKey === "games" ? platform : makerOf(platform);
+  item[k] = v || "Unknown"; if (!v) item.check = k;
   return { colKey, item };
 }
 const PC_CONDITION = { "normal wear": "Good", "like new": "Like new", mint: "Like new", new: "New", sealed: "Sealed", "heavy wear": "Fair", damaged: "Poor" };
@@ -971,7 +1003,7 @@ function fromPriceCharting(r) {
     title, edition, region,
     condition: PC_CONDITION[String(r["condition-string"] || "").toLowerCase()] || r["condition-string"] || "",
     completeness: boxed(colKey, { box: inc.includes("box"), manual: inc.includes("manual"), sealed: /\b(new|sealed)\b/.test(inc) && !inc.includes("item") }),
-    price: cents("cost-basis-in-pennies"), value: cents("price-in-pennies"), valueOn: today(),
+    price: cents("cost-basis-in-pennies"), valueUsd: cents("price-in-pennies"), valueOn: today(),
     boughtOn: /^\d{4}-\d\d-\d\d$/.test(r["date-purchased"] || "") ? r["date-purchased"] : "",
     added: /^\d{4}-\d\d-\d\d$/.test(r["date-entered"] || "") ? r["date-entered"] : "",
     notes: r.notes || "", pcId: r.id || "",
@@ -985,7 +1017,7 @@ function fromGameye(r) {
   const [title, edition] = splitEdition(r.title);
   const platform = GE_PLATFORM[r.platform] || "", mask = Number(r.mask) || 0;
   const colKey = r.category === 1 || /\bconsole\b/i.test(title) ? "consoles" : "games";
-  const notes = [r.note || "", platform || r.platform == null ? "" : `GAMEYE platform ${r.platform}`].filter(Boolean).join("\n");
+  const notes = r.note || "";
   return placeItem(colKey, platform, {
     title, edition, region: GE_REGION[r.country] || "",
     completeness: boxed(colKey, { box: !!(mask & 2), manual: !!(mask & 4) }),
@@ -1016,24 +1048,41 @@ function findSame(colKey, item, addedNow) {
   const lk = looseKey(colKey, item), loose = list.filter(i => looseKey(colKey, i) === lk && sameEdition(i, item));
   return loose.length === 1 ? loose[0] : null;
 }
-const KEEP_FRESH = new Set(["value", "valueOn", "pcId"]);
+const KEEP_FRESH = new Set(["valueUsd", "valueOn", "pcId"]);
+/* Current values from imports are in US dollars. They are kept in dollars and shown in your currency (euro, US
+   dollar or yen) at the European Central Bank's rate of the day, fetched from Frankfurter (frankfurter.dev) on each import; the panel
+   shows all three. Without a connection the last rates are used. */
+const CURRENCIES = ["EUR", "USD", "JPY"];
+async function refreshRates() {
+  try {
+    const r = await getJSON("https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,JPY");
+    if (r.rates?.EUR) { ui.money.rates = { USD: 1, ...r.rates }; ui.money.ratesOn = r.date || today(); keepUi(); return true; }
+  } catch (e) {}
+  return false;
+}
+const rateOf = cur => cur === "USD" ? 1 : ui.money.rates?.[cur];
+function applyRates() {                     // every imported value, in your currency
+  const rate = rateOf(ui.money.cur); if (!rate) return;
+  for (const k of ["games", "consoles"]) for (const i of lib[k]) if (i.valueUsd) i.value = Math.round(i.valueUsd * rate * (ui.money.cur === "JPY" ? 1 : 100)) / (ui.money.cur === "JPY" ? 1 : 100);
+}
+const valueNote = i => CURRENCIES.filter(c => rateOf(c)).map(c => money(i.valueUsd * rateOf(c), c)).join(" · ") + (ui.money.ratesOn ? ` (rates of ${ui.money.ratesOn})` : "");
 async function importOther(file) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const binary = (bytes[0] === 0x50 && bytes[1] === 0x4b) || new TextDecoder().decode(bytes.slice(0, 15)) === "SQLite format 3";
-  let source, rows;
+  let rows;
   try {
     let text = binary ? null : new TextDecoder().decode(bytes);
     if (binary) {
       const r = await Store.openImport(bytes);
-      if (r.kind === "gameye") { source = "GAMEYE"; rows = r.rows.filter(x => x.title).map(fromGameye); } else text = r.text;
+      if (r.kind === "gameye") { rows = r.rows.filter(x => x.title).map(fromGameye); } else text = r.text;
     }
     if (text != null) {
       const t = parseCSV(text), head = t[0]?.map(x => x.trim().toLowerCase()) || [];
-      if (!head.includes("product-name") || !head.includes("console-name")) { toast("That CSV isn't a PriceCharting collection export. For your own spreadsheets, use Import CSV.", true); return; }
-      source = "PriceCharting";
+      if (!head.includes("product-name") || !head.includes("console-name")) return importCSV(file);
       rows = t.slice(1).filter(r => r.some(Boolean)).map(r => fromPriceCharting(Object.fromEntries(head.map((k, i) => [k, (r[i] ?? "").trim()]))));
     }
   } catch (e) { toast("Couldn't read that file: " + (e.message || e), true); return; }
+  const valued = rows.some(r => r.item.valueUsd), fresh = valued && await refreshRates();
   const counts = { games: 0, consoles: 0 }; let updated = 0, same = 0;
   const addedNow = new Set();
   for (const { colKey, item } of rows) {
@@ -1051,12 +1100,15 @@ async function importOther(file) {
       item.id = uid(); item.added ||= today(); lib[colKey].push(item); addedNow.add(item.id); counts[colKey]++;
     }
   }
-  if (counts.games || counts.consoles || updated) { await persist(); render(); }
+  if (valued) applyRates();
+  if (counts.games || counts.consoles || updated || valued) { await persist(); render(); }
+  const unsure = rows.filter(r => r.item.check && lib[r.colKey].includes(r.item)).length;
   const added = [counts.games && `${counts.games} ${counts.games === 1 ? "game" : "games"}`, counts.consoles && `${counts.consoles} ${counts.consoles === 1 ? "console" : "consoles"}`].filter(Boolean).join(" and ");
-  toast([`From ${source}: ${added ? "added " + added : "nothing new"}`, updated && `${updated} already here, filled in${source === "PriceCharting" ? " and values updated" : ""}`, same && `${same} unchanged`].filter(Boolean).join(" · "));
+  toast([added ? `Imported ${added}` : "Nothing new to import", updated && `${updated} already here, filled in`, same && `${same} unchanged`,
+    unsure && `⚠ ${unsure} with an unknown platform, marked to check`, valued && !rateOf(ui.money.cur) && "current values are in US$ until today's exchange rate can be fetched (try again online)",
+    valued && !fresh && rateOf(ui.money.cur) && `current values use the rates of ${ui.money.ratesOn}`].filter(Boolean).join(" · "), valued && !rateOf(ui.money.cur));
   return { added: counts, updated, same };
 }
-$("other-import").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) { settings.close(); importOther(f); } });
 
 /* ---------- online lookup: Open Library for books, Wikidata for games, consoles, movies and series. Search by the
    title typed in; pick a result to fill the empty fields (your own entries are never overwritten) and, when the item

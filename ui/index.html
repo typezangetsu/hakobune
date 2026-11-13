@@ -104,20 +104,23 @@
         <div class="opts" id="col-toggles"></div>
       </section>
       <section>
+        <h3>Prices</h3>
+        <div class="opts"><label class="check">Currency you pay in <select id="money-cur"><option value="EUR">Euro (€)</option><option value="USD">US dollar ($)</option><option value="JPY">Japanese yen (¥)</option></select></label></div>
+        <p class="hint">Prices you paid are in this currency. Current values are kept in all three and shown in this one, at the European Central Bank's rate of the day, fetched on each import. Profit is the current value minus what you paid. <span id="money-rate"></span></p>
+      </section>
+      <section>
         <h3>Wall</h3>
         <div class="opts"><label class="check"><input type="checkbox" id="wall-label-on"> Show the title under the cover in the spotlight</label></div>
       </section>
       <section>
         <h3>Import and export</h3>
-        <p class="hint" id="csv-hint">CSV files open in Excel, Numbers, LibreOffice and Google Sheets. The first row names the columns; Title is the only one needed. Rows already in the collection (same title and the same platform, author or format) are skipped.</p>
+        <p class="hint" id="csv-hint">CSV files open in Excel, Numbers, LibreOffice and Google Sheets. The first row names the columns; Title is the only one needed. Rows already in the collection (same title and the same platform, author or format) are skipped. Exports from other collection apps can be imported too: games and consoles go to their own collections, items already here are filled in rather than added twice, and importing a newer export updates current values.</p>
         <div class="row">
           <button type="button" class="btn small" id="csv-export">Export as CSV</button>
-          <label class="btn small" id="csv-import-label">Import CSV…<input type="file" id="csv-import" accept=".csv,text/csv" hidden></label>
+          <label class="btn small" id="csv-import-label">Import…<input type="file" id="csv-import" accept=".csv,text/csv,.zip,.ged,.db" hidden></label>
           <button type="button" class="btn small quiet" id="csv-example">Save an example CSV</button>
           <button type="button" class="btn small quiet" id="csv-folder" hidden>Open the Exports folder</button>
         </div>
-        <p class="hint">Moving from another app? Choose a PriceCharting collection export (collection.zip or the CSV in it) or a GAMEYE backup (.ged). Games and consoles go to their own collections. Items already here are filled in rather than added twice, and a newer PriceCharting export updates the market values.</p>
-        <div class="row"><label class="btn small" id="other-import-label">Import from PriceCharting or GAMEYE…<input type="file" id="other-import" accept=".csv,.zip,.ged,.db" hidden></label></div>
       </section>
       <section>
         <h3>Examples</h3>
