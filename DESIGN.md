@@ -59,6 +59,11 @@ back up.
   Playing / Reading, Finished, Abandoned, plus On hold), with start and finish dates; an "Up next" list the user
   orders by hand; Backlog filters on the Wall, Grid and List; Stats for backlog size over time, finished per year and
   how long items sit in the backlog. Applies to Games and Books (and Movies once it exists); wishlist items stay out.
+  Ideas from similar tools (2026-11-13; no Steam or other account linking, everything typed or looked up per item):
+  a "Playing now" board, a short Kanban-style column so only a few things are in progress at once; time to beat
+  (hours, typed in or looked up from HowLongToBeat, which has no official API) with "shortest first" sorting and the
+  backlog's total hours; a score (critic or own rating) to help choose; combined filters (length, score, platform,
+  status) to plan what's next; "Pick for me", a random pick from the backlog within the current filters.
 
 ## Status
 
