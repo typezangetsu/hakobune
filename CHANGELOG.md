@@ -5,6 +5,8 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 ## Unreleased
 
 ### Fixed
+- Globe: covers no longer blink out as grey squares while it spins; the zoomed-out Wall and the globe use small
+  copies of the covers, and the title label no longer shows on the globe.
 - Switching collection is instant (no fade); switching view is a short plain fade. In VHS, covers waiting for
   their picture are dark, so nothing flashes white.
 - Wall: no white flicker while spinning the globe or moving across the Wall, and a cover that fails to load shows
@@ -53,8 +55,10 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 - **Wishlist**: Collection / Wishlist next to the tabs, in every collection. A wished-for item has a target price;
   when its current value is at or below it, it's marked ✓ in the list, on its cover and in its panel, and the app
   says so once. "I bought it" moves it into the collection.
-- **Stats** view: totals (count, spent, worth now, profit), and bars for platform or format, region, completeness,
-  condition, the most valuable items, the biggest gains and losses, and purchases by year.
+- **Stats** view: headline totals (count, spent, worth now, profit), the collection's value over time against what
+  was spent, donut charts of platform or format, region, condition and completeness, histograms of what was paid,
+  what it's worth and the profit per item, paid against worth item by item, purchases by year, and the most
+  valuable items and biggest gains and losses. Every mark has a tooltip; colours follow the theme.
 - **Lighter on memory and disk**: covers are read by the window straight from the covers folder instead of being
   copied into the app's memory, and new covers are saved as WebP (about half the size of the JPEGs before; older
   covers stay as they are). A replaced cover's old file is deleted. The Windows build no longer makes a second (MSI)
@@ -67,6 +71,10 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
   wished-for items on the wishlist both ways. The example CSV now shows all four collections.
 - **VHS static** is fainter, fades in, and stays at the edges of the picture; a Static switch on the toolbar turns
   it off and on.
+- **Examples for every collection**: "Add 100 examples" now fills all four collections, with every field set
+  (prices and current values, some bought in yen or dollars, dates, regions, conditions, editions, barcodes, notes)
+  and 12 wishlist items each, so the Wall, the globe and Stats can be tried with full collections.
+- Switching view eases more gently: the old view settles back and fades while the new one rises into place.
 - **Bulk edit** in the List view: tick items (shift-click ticks a run, the header box ticks everything shown), then
   set region and edition on all of them at once, or remove the edition. Undo puts each item back as it was.
 - **VHS** appearance: an old file-sharing client from around 1999 under a camcorder recording. Grey bevelled windows,

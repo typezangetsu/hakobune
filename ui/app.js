@@ -220,6 +220,24 @@ async function coverURL(name) {
     urls.set(name, url); return url;
   } catch (e) { return null; }
 }
+// Small copies (300 px tall) for the Wall when it's zoomed out or a globe: hundreds of covers are on screen then, and
+// full-size pictures made the window drop and redraw them while spinning (covers blinking out as grey squares).
+// Made once per cover from the full picture and kept for the session (about 15 KB each).
+const thumbs = new Map();
+function thumbURL(name) {
+  if (thumbs.has(name)) return thumbs.get(name);
+  const p = coverURL(name).then(async u => {
+    if (!u) return null;
+    try {
+      const img = new Image(); img.src = u; await img.decode();
+      const s = Math.min(1, 300 / img.naturalHeight), c = h("canvas", { width: Math.max(1, Math.round(img.naturalWidth * s)), height: Math.max(1, Math.round(img.naturalHeight * s)) });
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      const blob = await new Promise(r => c.toBlob(r, "image/jpeg", .82));
+      return blob ? URL.createObjectURL(blob) : u;
+    } catch (e) { return u; }
+  });
+  thumbs.set(name, p); return p;
+}
 function coverEl(item) {
   const box = h("div", { className: "cover" }, h("span", { className: "ph" }, initials(item.title)));
   if (item.cover) coverURL(item.cover).then(u => {
@@ -406,8 +424,9 @@ const Wall = (() => {
   function newTile() {
     const t = h("div", { className: "tile" }, h("span", { className: "ph" })); t.img = null; t.cover = null; root.append(t); return t;
   }
-  function fill(t, item) {
-    if (t.itemId === item.id && t.cover === (item.cover || null)) return;
+  function fill(t, item, small) {
+    if (t.itemId === item.id && t.cover === (item.cover || null) && t.small === small) return;
+    t.small = small;
     t.itemId = item.id; t.dataset.id = item.id; t.cover = item.cover || null;
     t.querySelector(".ph").textContent = initials(item.title);
     if (!item.cover) { t.img?.remove(); t.img = null; t.classList.remove("wait"); return; }
@@ -416,12 +435,12 @@ const Wall = (() => {
     const want = item.cover;
     if (!t.img) t.classList.add("wait");
     const drop = () => { if (t.cover !== want) return; t.img?.remove(); t.img = null; t.classList.remove("wait"); };   // no picture: show the title, never the last cover
-    coverURL(want).then(async u => {
-      if (t.cover !== want) return;
+    (small ? thumbURL(want) : coverURL(want)).then(async u => {
+      if (t.cover !== want || t.small !== small) return;
       if (!u) return drop();
       const img = h("img", { alt: "", draggable: false, src: u });
       try { await img.decode(); } catch (_) { return drop(); }
-      if (t.cover !== want) return;
+      if (t.cover !== want || t.small !== small) return;
       t.img?.remove(); t.img = img; t.append(img); t.classList.remove("wait");
     });
   }
@@ -449,6 +468,7 @@ const Wall = (() => {
     const arc = half => Rg * Math.asin(Math.min(1, (half + TW * z) / Rg)) / z;            // world px to the visible edge
     let rx = reach(vw / 2 / (px * z)) + 1, ry = reach(vh / 2 / (py * z)) + 1;
     if (g > 0) { rx = Math.min(80, Math.max(rx * (1 - g), arc(vw / 2) / px / (g > .5 ? .5 : 1)) + 2); ry = Math.min(60, Math.max(ry * (1 - g), arc(vh / 2) / py) + 2); }
+    const small = zt < .95 || g > 0;                // zoomed out or a globe: thumbnails (see thumbURL)
     const wc = { x: cam.x + cx, y: cam.y + cy };
     const j0 = Math.floor((wc.y - th / 2) / py - ry), j1 = Math.ceil((wc.y - th / 2) / py + ry);
     const i0 = Math.floor((wc.x - TW / 2) / px - rx - 1), i1 = Math.ceil((wc.x - TW / 2) / px + rx);
@@ -489,7 +509,7 @@ const Wall = (() => {
     for (const t of live.values()) spare.push(t);
     let best = null, bestD = Infinity;
     for (const c of shown) {
-      const t = c.t || spare.pop() || newTile(); next.set(c.key, t); fill(t, c.item);
+      const t = c.t || spare.pop() || newTile(); next.set(c.key, t); fill(t, c.item, small);
       const press = t === pressEl ? .95 : 1;                            // pressed: shrinks the moment it's touched
       if (t.style.display) t.style.display = "";
       t.style.width = TW + "px"; t.style.height = th + "px";
@@ -513,7 +533,7 @@ const Wall = (() => {
   function showLabel() {
     // the title shows only for the cover resting in the spotlight: not on hover, not while the Wall moves or zooms,
     // and not while the side panel already shows it
-    const t = !ui.wallLabel || drag || target || z !== zt || ui.sel || ui.isNew ? null : centerEl;
+    const t = !ui.wallLabel || drag || target || z !== zt || z < .95 || ui.sel || ui.isNew ? null : centerEl;   // none on the globe
     if (!t) { label.hidden = true; return; }
     const item = list.find(i => i.id === t.dataset.id); if (!item) { label.hidden = true; return; }
     label.querySelector("b").textContent = item.title || "Untitled";
@@ -837,7 +857,7 @@ function syncSettings() {
     return h("label", { className: "check" }, box, ` ${COLLECTIONS[k].label}`, h("span", { className: "n", textContent: n ? ` ${n}` : "" }));
   }));
   const col = COLLECTIONS[ui.col];
-  $("examples-add").textContent = `Add 100 examples to ${col.label}`;
+  $("examples-add").textContent = "Add 100 examples to every collection";
   $("csv-export").textContent = `Export ${col.label} as CSV`;
   $("csv-import-label").firstChild.textContent = "Import…";
   $("money-cur").value = ui.money.cur;
@@ -937,26 +957,66 @@ async function exPoster(title, ratio, rnd) {
   const blob = await new Promise(r => c.toBlob(r, "image/jpeg", .85));
   return new Uint8Array(await blob.arrayBuffer());
 }
+// 100 examples in every collection, with every field filled the way a real collection would be: prices and current
+// values (some bought in yen or dollars), purchase dates over the last years, regions, conditions, editions,
+// barcodes, notes, and 12 wishlist items each with target prices (some already reached).
+const EX_SHOPS = ["Flea market", "eBay", "Local game shop", "Amazon", "Gift", "Car boot sale", "Retro fair", "Facebook Marketplace", "Vinted", "Charity shop"];
+const EX_NOTES = ["Small crease on the cover", "Bought with the strategy guide", "Manual has a coffee stain", "Still smells like the shop", "Spine faded", "Signed by a friend", "Disc like new", "Price sticker on the back"];
+const EX_EDITIONS = { games: ["Platinum", "Collector's Edition", "Limited Edition", "Greatest Hits", "Game of the Year", "Steelbook"], consoles: ["Black", "White", "Crystal", "Limited colour", "Bundle"],
+  movies: EDITIONS, books: ["First edition", "Second printing", "Anniversary edition", "Illustrated", "Book club"] };
+const EX_MONEY = { games: [6, 70], consoles: [45, 420], movies: [3, 45], books: [4, 35] };
 async function addExamples() {
-  const colKey = ui.col, rnd = exRand(Date.now()), ratio = { books: 2 / 3, movies: 2 / 3, consoles: 1 }[colKey] || 3 / 4;
-  const btn = $("examples-add"); btn.disabled = true;
+  const rnd = exRand(Date.now()), btn = $("examples-add"); btn.disabled = true;
+  const pick = a => a[Math.floor(rnd() * a.length)], between = (a, b) => a + rnd() * (b - a);
+  const dateBack = years => { const d = new Date(Date.now() - rnd() * years * 365 * 864e5); return d.toISOString().slice(0, 10); };
+  const digits = n => Array.from({ length: n }, () => Math.floor(rnd() * 10)).join("");
+  let made = 0;
   try {
-    for (let n = 0; n < 100; n++) {
-      const title = EX_A[Math.floor(rnd() * EX_A.length)] + " " + EX_B[Math.floor(rnd() * EX_B.length)];
-      const pick = a => a[Math.floor(rnd() * a.length)];
-      const item = { id: uid(), title, added: today(), example: true };
-      if (colKey === "games") item.platform = pick(PLATFORMS);
-      if (colKey === "consoles") item.manufacturer = pick(MAKERS);
-      if (colKey === "books") item.author = pick(EX_PEOPLE);
-      if (colKey === "movies") { item.kind = rnd() < .75 ? "Movie" : "Season"; item.format = pick(["4K UHD", "Blu-ray", "DVD"]); if (item.kind === "Movie") item.year = String(1970 + Math.floor(rnd() * 56)); else item.season = String(1 + Math.floor(rnd() * 5)); }
-      const name = item.id + ".jpg";
-      await Store.putCover(name, await exPoster(title, ratio, rnd));
-      item.cover = name; lib[colKey].push(item);
-      btn.textContent = `Adding examples… ${n + 1}/100`;
+    for (const colKey of Object.keys(COLLECTIONS)) {
+      const col = COLLECTIONS[colKey], ratio = { books: 2 / 3, movies: 2 / 3, consoles: 1 }[colKey] || 3 / 4, [lo, hi] = EX_MONEY[colKey];
+      for (let n = 0; n < 100; n++) {
+        const title = pick(EX_A) + " " + pick(EX_B), wish = n >= 88;
+        const item = { id: uid(), title, example: true };
+        for (const f of col.fields) {
+          if (f.k === "title" || f.k === "keepCur" || (wish ? f.owned : f.wish)) continue;
+          if (f.options) { const opts = f.options.filter(Boolean); if (opts.length && rnd() < .93) item[f.k] = opts[Math.floor(Math.pow(rnd(), 1.6) * opts.length)]; continue; }
+          if (f.k === "platform") item.platform = pick(PLATFORMS.slice(0, 20));
+          else if (f.k === "manufacturer") item.manufacturer = pick(MAKERS.slice(0, 5));
+          else if (f.k === "edition") { if (rnd() < .45) item.edition = pick(EX_EDITIONS[colKey]); }
+          else if (f.k === "barcode") item.barcode = "0" + digits(11);
+          else if (f.k === "isbn") item.isbn = "978" + digits(10);
+          else if (f.k === "boughtFrom") item.boughtFrom = pick(EX_SHOPS);
+          else if (f.k === "boughtOn") item.boughtOn = dateBack(9);
+          else if (f.k === "notes") { if (rnd() < .3) item.notes = pick(EX_NOTES); }
+          else if (f.k === "author" || f.k === "director") item[f.k] = pick(EX_PEOPLE);
+          else if (f.k === "studio") item.studio = pick(["Criterion", "Arrow Video", "Warner Bros.", "Studio Ghibli", "Second Sight", "Eureka"]);
+          else if (f.k === "series") { if (rnd() < .5) item.series = pick(EX_B) + " Cycle"; }
+          else if (f.k === "language") item.language = pick(["English", "English", "Greek", "Japanese", "French"]);
+          else if (f.k === "model") item.model = pick(["SCPH", "DOL", "AGS", "CUH", "HAC", "NUS"]) + "-" + digits(4);
+          else if (f.k === "serial") item.serial = digits(2) + pick(["A", "B", "K", "X"]) + digits(7);
+          else if (f.k === "storage") item.storage = pick(["8 MB memory card", "120 GB", "500 GB", "1 TB", "2 TB", "None"]);
+          else if (f.k === "season") item.season = String(1 + Math.floor(rnd() * 6));
+          else if (f.k === "year") item.year = 1975 + Math.floor(rnd() * 51);
+          else if (f.k === "pages") item.pages = 120 + Math.floor(rnd() * 780);
+          else if (f.k === "discs") item.discs = 1 + Math.floor(Math.pow(rnd(), 3) * 8);
+        }
+        // money: what it cost, and what it's worth now (most hold or grow, some lose); a few bought abroad
+        const paid = Math.round(Math.exp(between(Math.log(lo), Math.log(hi))) * 100) / 100;
+        const worth = Math.round(paid * Math.exp((rnd() + rnd() + rnd()) / 3 * 2.2 - .75) * 100) / 100;
+        const cur = rnd() < .08 ? "JPY" : rnd() < .1 ? "USD" : ui.money.cur, conv = c => convert(1, ui.money.cur, c) || 1;
+        if (!wish) { item.price = cur === "JPY" ? Math.round(paid * conv("JPY")) : Math.round(paid * conv(cur) * 100) / 100; item.priceCur = cur; if (cur !== ui.money.cur && rnd() < .5) item.keepCur = cur; }
+        if (rnd() < .92 || wish) { item.value = worth; item.valueCur = ui.money.cur; item.valueOn = today(); }
+        if (wish) { item.wish = true; item.target = Math.round(worth * between(.75, 1.25) * 100) / 100; item.targetCur = ui.money.cur; }
+        item.added = item.boughtOn || dateBack(2);
+        const name = `${item.id}.jpg`;
+        await Store.putCover(name, await exPoster(title, ratio, rnd));
+        item.cover = name; lib[colKey].push(item); made++;
+        btn.textContent = `Adding examples… ${made}/400`;
+      }
     }
-    await persist(); render(); toast(`Added 100 example ${COLLECTIONS[colKey].many || COLLECTIONS[colKey].label.toLowerCase()}`);
-  } catch (err) { toast("Couldn't add the examples: " + err, true); }
-  finally { btn.disabled = false; btn.textContent = `Add 100 examples to ${COLLECTIONS[ui.col].label}`; }
+    await persist(); render(); toast("Added 100 examples to every collection, 12 of each on the wishlist");
+  } catch (err) { await persist(); render(); toast("Couldn't add all the examples: " + err, true); }
+  finally { btn.disabled = false; btn.textContent = "Add 100 examples to every collection"; }
 }
 async function removeExamples() {
   let gone = 0;
@@ -1248,45 +1308,129 @@ function announceTargets() {
   toast(hits.length === 1 ? `✓ ${hits[0].title} is at or below your target price` : `✓ ${hits.length} wishlist items are at or below your target price`);
 }
 
-/* ---------- stats: one collection at a time (owned items only): totals, what it's made of, the most valuable,
-   the biggest gains and losses, and when things were bought. Bars are plain HTML, scaled to the largest. ---------- */
+/* ---------- stats: one collection at a time (owned items only). Headline tiles, then charts drawn as inline SVG:
+   donuts for what the collection is made of (8 colours in a fixed order, the rest folded into "Other"), histograms
+   of what was paid, what it's worth and the profit on each item, the collection's value over time, paid against
+   worth item by item, and purchases by year. Every mark has a tooltip; colours come from CSS tokens per theme. ---------- */
+const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const niceStep = (span, n) => { const raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw || 1))); return [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= raw) || p * 10; };
+function donut(title, rows) {          // rows: [[label, count]] sorted desc
+  const total = rows.reduce((a, r) => a + r[1], 0); if (!total) return "";
+  const top = rows.slice(0, 7), rest = rows.slice(7).reduce((a, r) => a + r[1], 0);
+  if (rest) top.push(["Other", rest]);
+  const R = 70, r = 46, C = 90; let a0 = -Math.PI / 2, segs = "";
+  top.forEach(([k, n], idx) => {
+    const a1 = a0 + n / total * Math.PI * 2, large = a1 - a0 > Math.PI ? 1 : 0, gap = top.length > 1 ? .012 : 0;
+    const s0 = a0 + gap, s1 = a1 - gap, pt = (rad, a) => `${(C + rad * Math.cos(a)).toFixed(2)},${(C + rad * Math.sin(a)).toFixed(2)}`;
+    const d = top.length === 1 ? `M${C},${C - R}A${R},${R} 0 1 1 ${C - .01},${C - R}L${C - .01},${C - r}A${r},${r} 0 1 0 ${C},${C - r}Z`
+      : `M${pt(R, s0)}A${R},${R} 0 ${large} 1 ${pt(R, s1)}L${pt(r, s1)}A${r},${r} 0 ${large} 0 ${pt(r, s0)}Z`;
+    const cls = k === "Other" || k === "Not set" ? "c-other" : `c${idx + 1}`;
+    segs += `<path class="${cls}" d="${d}" data-tip="${esc(k)}: ${n} (${Math.round(n / total * 100)}%)"/>`;
+    a0 = a1;
+  });
+  const legend = top.map(([k, n], idx) => `<li><i class="${k === "Other" || k === "Not set" ? "c-other" : `c${idx + 1}`}"></i><span>${esc(k)}</span><b>${Math.round(n / total * 100)}%</b></li>`).join("");
+  return `<section class="st-card st-donut"><h3>${esc(title)}</h3><div class="st-donut-body"><svg viewBox="0 0 180 180" role="img" aria-label="${esc(title)}">${segs}
+    <text x="90" y="88" class="st-c-big">${total}</text><text x="90" y="106" class="st-c-small">items</text></svg><ul class="st-legend">${legend}</ul></div></section>`;
+}
+function histogram(title, values, fmt, diverging) {
+  if (values.length < 2) return "";
+  let lo = Math.min(...values), hi = Math.max(...values); if (!diverging) lo = Math.min(0, lo);
+  const step = niceStep(hi - lo || 1, 10), start = Math.floor(lo / step) * step, nb = Math.max(1, Math.ceil((hi - start) / step + 1e-9));
+  const bins = Array.from({ length: nb }, (_, b) => ({ a: start + b * step, n: 0 }));
+  for (const v of values) bins[Math.min(nb - 1, Math.floor((v - start) / step))].n++;
+  const W = 340, H = 150, L = 30, B = 22, max = Math.max(...bins.map(b => b.n)), bw = (W - L) / nb;
+  const yStep = niceStep(max, 4); let grid = "";
+  for (let y = 0; y <= max; y += yStep) { const yy = H - B - y / max * (H - B - 10); grid += `<line x1="${L}" x2="${W}" y1="${yy}" y2="${yy}" class="st-grid-l"/><text x="${L - 6}" y="${yy + 3}" class="st-ax" text-anchor="end">${y}</text>`; }
+  const bars = bins.map((b, k) => {
+    const h0 = b.n / max * (H - B - 10), x = L + k * bw + 1, cls = diverging ? (b.a + step / 2 < 0 ? "c-neg" : "c-pos") : "c1";
+    return `<rect class="${cls}" x="${x.toFixed(1)}" y="${(H - B - h0).toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${Math.max(0, h0).toFixed(1)}" rx="2" data-tip="${esc(fmt(b.a))} to ${esc(fmt(b.a + step))}: ${b.n} item${b.n === 1 ? "" : "s"}"/>`;
+  }).join("");
+  const ticks = [0, Math.floor(nb / 2), nb].map(k => `<text x="${L + k * bw}" y="${H - 6}" class="st-ax" text-anchor="${k === 0 ? "start" : k === nb ? "end" : "middle"}">${esc(fmt(start + k * step))}</text>`).join("");
+  const zero = diverging && start < 0 && start + nb * step > 0 ? `<line class="st-zero" x1="${L + (-start / step) * bw}" x2="${L + (-start / step) * bw}" y1="6" y2="${H - B}"/>` : "";
+  return `<section class="st-card"><h3>${esc(title)}</h3><svg viewBox="0 0 ${W} ${H}" class="st-svg" role="img" aria-label="${esc(title)}">${grid}${bars}${zero}${ticks}</svg></section>`;
+}
+function valueOverTime(all, cur) {
+  // month by month: what had been spent so far, and what the items owned by then are worth now
+  const dated = all.filter(i => /^\d{4}-\d\d/.test(i.boughtOn || i.added || "")).map(i => ({ m: (i.boughtOn || i.added).slice(0, 7), p: amountIn(i, "price", cur) || 0, v: amountIn(i, "value", cur) || 0 }));
+  if (dated.length < 3) return "";
+  const months = [...new Set(dated.map(d => d.m))].sort(); const first = months[0], last = months[months.length - 1];
+  const seq = []; for (let [y, m] = first.split("-").map(Number); `${y}-${String(m).padStart(2, "0")}` <= last; m === 12 ? (y++, m = 1) : m++) seq.push(`${y}-${String(m).padStart(2, "0")}`);
+  let sp = 0, wv = 0; const pts = seq.map(m => { for (const d of dated) if (d.m === m) { sp += d.p; wv += d.v; } return { m, sp, wv }; });
+  const W = 1200, H = 260, L = 64, B = 24, T = 12, max = Math.max(...pts.map(p => Math.max(p.sp, p.wv))) || 1, n = pts.length;
+  const x = k => L + (n === 1 ? 0 : k / (n - 1) * (W - L - 8)), y = v => H - B - v / max * (H - B - T);
+  const line = key => pts.map((p, k) => `${k ? "L" : "M"}${x(k).toFixed(1)},${y(p[key]).toFixed(1)}`).join("");
+  const yStep = niceStep(max, 4); let grid = "";
+  for (let v = 0; v <= max; v += yStep) grid += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="st-grid-l"/><text x="${L - 6}" y="${y(v) + 3}" class="st-ax" text-anchor="end">${esc(money(v, cur).replace(/[.,]00$/, ""))}</text>`;
+  const years = seq.map((m, k) => [m, k]).filter(([m]) => m.endsWith("-01")).map(([m, k]) => `<text x="${x(k)}" y="${H - 6}" class="st-ax" text-anchor="middle">${m.slice(0, 4)}</text>`).join("");
+  const area = `${line("wv")}L${x(n - 1)},${H - B}L${x(0)},${H - B}Z`;
+  const hit = pts.map((p, k) => `<rect class="st-hit" x="${(x(k) - (W - L) / n / 2).toFixed(1)}" y="${T}" width="${Math.max(2, (W - L) / n).toFixed(1)}" height="${H - B - T}" data-x="${x(k).toFixed(1)}" data-tip="${p.m}: spent ${esc(money(p.sp, cur))} · worth now ${esc(money(p.wv, cur))}"/>`).join("");
+  const lp = pts[n - 1];
+  return `<section class="st-card st-wide"><h3>Value over time</h3><ul class="st-legend st-legend-row"><li><i class="c1"></i><span>Worth now, of what you owned by then</span></li><li><i class="c2"></i><span>Spent so far</span></li></ul>
+    <svg viewBox="0 0 ${W} ${H}" class="st-svg" role="img" aria-label="Value over time">${grid}<path class="st-area" d="${area}"/><path class="st-line l1" d="${line("wv")}"/><path class="st-line l2" d="${line("sp")}"/>
+    <circle class="st-dot c1" cx="${x(n - 1)}" cy="${y(lp.wv)}" r="4"/><circle class="st-dot c2" cx="${x(n - 1)}" cy="${y(lp.sp)}" r="4"/>${years}<line class="st-cross" x1="0" x2="0" y1="${T}" y2="${H - B}" visibility="hidden"/>${hit}</svg></section>`;
+}
+function scatter(all, cur) {
+  const pts = all.map(i => [i, amountIn(i, "price", cur), amountIn(i, "value", cur)]).filter(p => p[1] !== undefined && p[2] !== undefined);
+  if (pts.length < 3) return "";
+  const W = 340, H = 220, L = 40, B = 24, T = 10, max = Math.max(...pts.flatMap(p => [p[1], p[2]])) || 1;
+  const x = v => L + v / max * (W - L - 8), y = v => H - B - v / max * (H - B - T);
+  const st = niceStep(max, 4); let grid = "";
+  for (let v = 0; v <= max; v += st) grid += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="st-grid-l"/><text x="${L - 6}" y="${y(v) + 3}" class="st-ax" text-anchor="end">${Math.round(v)}</text><text x="${x(v)}" y="${H - 6}" class="st-ax" text-anchor="middle">${Math.round(v)}</text>`;
+  const dots = pts.map(([i, pd, wv]) => `<circle class="st-pt ${wv >= pd ? "c-pos" : "c-neg"}" cx="${x(pd).toFixed(1)}" cy="${y(wv).toFixed(1)}" r="4.5" data-tip="${esc(i.title)}: paid ${esc(money(pd, cur))}, worth ${esc(money(wv, cur))}"/>`).join("");
+  return `<section class="st-card"><h3>Paid against worth now</h3><svg viewBox="0 0 ${W} ${H}" class="st-svg" role="img" aria-label="Paid against worth now">${grid}
+    <line class="st-even" x1="${x(0)}" y1="${y(0)}" x2="${x(max)}" y2="${y(max)}"/><text x="${x(max) - 4}" y="${y(max) + 14}" class="st-ax" text-anchor="end">break-even</text>${dots}</svg>
+    <p class="st-note">Above the line: worth more than you paid. Across: what you paid; up: what it's worth.</p></section>`;
+}
+function columns(title, rows) {
+  if (!rows.length) return "";
+  const W = 340, H = 150, L = 26, B = 22, max = Math.max(...rows.map(r => r[1])), bw = (W - L) / rows.length;
+  const st = niceStep(max, 4); let grid = "";
+  for (let v = 0; v <= max; v += st) { const yy = H - B - v / max * (H - B - 10); grid += `<line x1="${L}" x2="${W}" y1="${yy}" y2="${yy}" class="st-grid-l"/><text x="${L - 6}" y="${yy + 3}" class="st-ax" text-anchor="end">${v}</text>`; }
+  const every = Math.ceil(rows.length / 8);
+  const bars = rows.map(([k, n], idx) => { const h0 = n / max * (H - B - 10), xx = L + idx * bw + 1;
+    return `<rect class="c1" x="${xx.toFixed(1)}" y="${(H - B - h0).toFixed(1)}" width="${Math.max(1, bw - 3).toFixed(1)}" height="${h0.toFixed(1)}" rx="2" data-tip="${esc(k)}: ${n}"/>` +
+      (idx % every === 0 ? `<text x="${(xx + bw / 2).toFixed(1)}" y="${H - 6}" class="st-ax" text-anchor="middle">${esc(k)}</text>` : ""); }).join("");
+  return `<section class="st-card"><h3>${esc(title)}</h3><svg viewBox="0 0 ${W} ${H}" class="st-svg" role="img" aria-label="${esc(title)}">${grid}${bars}</svg></section>`;
+}
+function rankBars(title, rows, fmt, signedCls) {
+  if (!rows.length) return "";
+  const top = Math.max(...rows.map(r => Math.abs(r[1]))) || 1;
+  return `<section class="st-card"><h3>${esc(title)}</h3><div class="st-bars">${rows.map(([k, n]) => `<div class="st-row" data-tip="${esc(k)}: ${esc(fmt(n))}"><span class="st-k">${esc(k)}</span><span class="st-bar"><i class="${signedCls ? (n < 0 ? "c-neg" : "c-pos") : "c1"}" style="width:${Math.max(2, Math.abs(n) / top * 100)}%"></i></span><span class="st-n">${esc(fmt(n))}</span></div>`).join("")}</div></section>`;
+}
 function renderStats() {
-  const col = COLLECTIONS[ui.col], all = owned(ui.col), cur = ui.money.cur;
-  const by = (f, max = 12) => { const m = new Map(); for (const i of all) { const k = f(i) || "Not set"; m.set(k, (m.get(k) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]).slice(0, max); };
-  const bars = (title, rows, fmt = n => String(n)) => {
-    if (!rows.length) return null;
-    const top = Math.max(...rows.map(r => Math.abs(r[1]))) || 1;
-    return h("section", { className: "st-card" }, h("h3", { textContent: title }), h("div", { className: "st-bars" }, ...rows.map(([k, n]) =>
-      h("div", { className: "st-row" + (n < 0 ? " neg" : "") }, h("span", { className: "st-k", textContent: k, title: k }),
-        h("span", { className: "st-bar" }, h("i", { style: `width:${Math.max(2, Math.abs(n) / top * 100)}%` })), h("span", { className: "st-n", textContent: fmt(n) })))));
-  };
+  const col = COLLECTIONS[ui.col], all = owned(ui.col), cur = ui.money.cur, m = n => money(n, cur);
+  const count = f => { const mp = new Map(); for (const i of all) { const k = f(i) || "Not set"; mp.set(k, (mp.get(k) || 0) + 1); } return [...mp].sort((a, b) => (a[0] === "Not set") - (b[0] === "Not set") || b[1] - a[1]); };
   const sumIn = k => all.reduce((s, i) => s + (amountIn(i, k, cur) || 0), 0);
   const withBoth = all.filter(i => profitOf(i) !== undefined), profit = withBoth.reduce((s, i) => s + profitOf(i), 0);
   const wish = lib[ui.col].filter(isWish), hit = wish.filter(reached).length;
-  const tile = (k, v, sub) => h("div", { className: "st-tile" }, h("span", { className: "st-tk", textContent: k }), h("b", { textContent: v }), sub ? h("small", { textContent: sub }) : null);
-  const groupKey = { games: i => i.platform, consoles: i => i.manufacturer, movies: i => i.format, books: i => i.format }[ui.col];
+  const tile = (k, v, sub, cls = "") => `<div class="st-tile ${cls}"><span class="st-tk">${esc(k)}</span><b>${esc(v)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>`;
+  const groupKey = { games: "platform", consoles: "manufacturer", movies: "format", books: "format" }[ui.col];
   const byValue = all.filter(i => amountIn(i, "value", cur) !== undefined).sort((a, b) => amountIn(b, "value", cur) - amountIn(a, "value", cur));
   const gains = withBoth.slice().sort((a, b) => profitOf(b) - profitOf(a));
-  const year = i => (i.boughtOn || i.added || "").slice(0, 4);
-  const years = by(year, 40).filter(([y]) => /^\d{4}$/.test(y)).sort((a, b) => a[0].localeCompare(b[0]));
-  const m = n => money(n, cur);
-  $("stats").replaceChildren(
-    h("div", { className: "st-tiles" },
-      tile(col.label, String(all.length), wish.length ? `${wish.length} on the wishlist${hit ? `, ${hit} at target` : ""}` : ""),
-      tile("Spent", m(sumIn("price")), `${all.filter(i => known(i.price)).length} with a price`),
-      tile("Worth now", m(sumIn("value")), `${all.filter(i => known(i.value)).length} with a current value`),
-      tile(profit >= 0 ? "Profit" : "Loss", m(Math.abs(profit)), `on ${withBoth.length} with both prices`)),
-    h("div", { className: "st-grid" }, ...[
-      bars(label(ui.col, { games: "platform", consoles: "manufacturer", movies: "format", books: "format" }[ui.col]), by(groupKey)),
-      col.fields.some(f => f.k === "region") && bars("Region", by(i => i.region)),
-      col.fields.some(f => f.k === "completeness") && bars("Completeness", by(i => i.completeness)),
-      bars("Condition", by(i => i.condition)),
-      bars("Most valuable", byValue.slice(0, 10).map(i => [i.title, amountIn(i, "value", cur)]), m),
-      bars("Biggest gains", gains.filter(i => profitOf(i) > 0).slice(0, 8).map(i => [i.title, profitOf(i)]), n => signed(n)),
-      bars("Biggest losses", gains.filter(i => profitOf(i) < 0).slice(-8).reverse().map(i => [i.title, profitOf(i)]), n => signed(n)),
-      bars("Bought or added, by year", years),
-    ].filter(Boolean)));
+  const years = count(i => (i.boughtOn || i.added || "").slice(0, 4)).filter(([y]) => /^\d{4}$/.test(y)).sort((a, b) => a[0].localeCompare(b[0]));
+  const has = k => col.fields.some(f => f.k === k);
+  const short = n => money(n, cur).replace(/[.,]00(?=\D*$)/, "");
+  if (!all.length) { $("stats").innerHTML = `<p class="st-empty">Stats appear once ${esc(col.many || col.label.toLowerCase())} are in the collection.</p>`; return; }
+  $("stats").innerHTML = `<div class="st-tiles">${tile(col.label, String(all.length), wish.length ? `${wish.length} on the wishlist${hit ? `, ${hit} at target` : ""}` : "")}${tile("Spent", m(sumIn("price")), `${all.filter(i => known(i.price)).length} with a price`)}${tile("Worth now", m(sumIn("value")), `${all.filter(i => known(i.value)).length} with a current value`)}${tile(profit >= 0 ? "Profit" : "Loss", (profit >= 0 ? "+" : "−") + m(Math.abs(profit)), `on ${withBoth.length} with both prices`, profit >= 0 ? "pos" : "neg")}</div>
+    <div class="st-grid">${valueOverTime(all, cur)}
+    ${donut(label(ui.col, groupKey), count(i => i[groupKey]))}${has("region") ? donut("Region", count(i => i.region)) : ""}${has("condition") ? donut("Condition", count(i => i.condition)) : ""}${has("completeness") ? donut("Completeness", count(i => i.completeness)) : ""}${ui.col === "movies" ? donut("Type", count(i => i.kind)) : ""}${ui.col === "books" ? donut("Language", count(i => i.language)) : ""}
+    ${histogram("What you paid", all.map(i => amountIn(i, "price", cur)).filter(v => v !== undefined), short)}${histogram("What it's worth now", all.map(i => amountIn(i, "value", cur)).filter(v => v !== undefined), short)}${histogram("Profit per item", withBoth.map(profitOf), n => (n > 0 ? "+" : "") + short(n), true)}
+    ${scatter(all, cur)}${columns("Bought or added, by year", years)}
+    ${rankBars("Most valuable", byValue.slice(0, 10).map(i => [i.title, amountIn(i, "value", cur)]), m)}${rankBars("Biggest gains", gains.filter(i => profitOf(i) > 0).slice(0, 8).map(i => [i.title, profitOf(i)]), n => signed(n), true)}${rankBars("Biggest losses", gains.filter(i => profitOf(i) < 0).slice(-8).reverse().map(i => [i.title, profitOf(i)]), n => signed(n), true)}</div>
+    <div class="st-tip" id="st-tip" hidden></div>`;
 }
+// one tooltip for every chart: follows the pointer over anything with data-tip; the value-over-time chart also
+// draws a crosshair at the hovered month
+$("stats").addEventListener("pointermove", e => {
+  const tip = $("st-tip"); if (!tip) return;
+  const t = e.target.closest("[data-tip]"), svg = e.target.closest("svg"), cross = svg?.querySelector(".st-cross");
+  if (cross) { if (t?.dataset.x) { cross.setAttribute("x1", t.dataset.x); cross.setAttribute("x2", t.dataset.x); cross.setAttribute("visibility", "visible"); } else cross.setAttribute("visibility", "hidden"); }
+  if (!t) { tip.hidden = true; return; }
+  tip.textContent = t.dataset.tip; tip.hidden = false;
+  const box = $("stats").getBoundingClientRect(), x = e.clientX - box.left + $("stats").scrollLeft, y = e.clientY - box.top;
+  tip.style.transform = `translate(${Math.min(x + 14, box.width - tip.offsetWidth - 8)}px, ${y + 16}px)`;
+});
+$("stats").addEventListener("pointerleave", () => { const tip = $("st-tip"); if (tip) tip.hidden = true; for (const c of document.querySelectorAll(".st-cross")) c.setAttribute("visibility", "hidden"); });
 
 /* ---------- bulk edit: in the List view, tick items (shift-click ticks a run), then set region and edition on all
    of them at once. Undo puts back exactly what each item had. ---------- */
