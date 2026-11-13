@@ -11,6 +11,8 @@ use tauri::{
     AppHandle, Manager, State,
 };
 
+mod imports;
+
 const DATA_FOLDER: &str = "Memory Archive Data";
 
 struct DataDir(PathBuf);
@@ -233,6 +235,15 @@ async fn fetch_image(url: String) -> Result<Response, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// Another app's export (a zipped CSV or a GAMEYE backup) arrives as raw bytes; see imports.rs.
+#[tauri::command]
+fn open_import(request: Request) -> Result<String, String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected the file as raw bytes".into());
+    };
+    imports::open_import(bytes)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -242,7 +253,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            info, load, save, put_cover, get_cover, del_cover, export_file, show_exports, fetch_image
+            info, load, save, put_cover, get_cover, del_cover, export_file, show_exports, fetch_image,
+            open_import
         ])
         .run(tauri::generate_context!())
         .expect("Memory Archive failed to start");

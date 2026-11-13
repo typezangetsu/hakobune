@@ -31,9 +31,10 @@ const COLLECTIONS = {
       { k: "boughtFrom", label: "Bought from" },
       { k: "boughtOn", label: "Bought on", type: "date" },
       { k: "price", label: "Price", type: "number" },
+      { k: "value", label: "Market value (US$)", type: "number" },
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
-    columns: ["title", "platform", "edition", "region", "condition", "completeness", "price"],
+    columns: ["title", "platform", "edition", "region", "condition", "completeness", "price", "value"],
   },
   consoles: {
     label: "Consoles", one: "console", sub: i => [i.manufacturer, i.edition].filter(Boolean).join(" · "),
@@ -51,9 +52,10 @@ const COLLECTIONS = {
       { k: "boughtFrom", label: "Bought from" },
       { k: "boughtOn", label: "Bought on", type: "date" },
       { k: "price", label: "Price", type: "number" },
+      { k: "value", label: "Market value (US$)", type: "number" },
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
-    columns: ["title", "manufacturer", "model", "edition", "region", "condition", "completeness", "price"],
+    columns: ["title", "manufacturer", "model", "edition", "region", "condition", "completeness", "price", "value"],
   },
   movies: {
     label: "Movies & TV", one: "title", many: "movies and shows", sub: i => [i.format, i.kind === "Movie" || !i.kind ? i.year : [i.kind, i.season].filter(Boolean).join(" ")].filter(Boolean).join(" · "),
@@ -99,7 +101,7 @@ const COLLECTIONS = {
 const EDITIONS = ["Standard", "Steelbook", "Collector's edition", "Limited edition", "Special edition", "Director's cut", "Extended edition", "Criterion Collection", "Arrow Video", "Slipcover"];
 const MAKERS = ["Sony", "Nintendo", "Microsoft", "Sega", "Atari", "NEC", "SNK", "Valve", "Panasonic", "Philips", "Bandai", "Analogue"];
 const label = (col, k) => (COLLECTIONS[col].fields.find(f => f.k === k) || { label: k === "added" ? "Recently added" : k }).label;
-const NUMERIC = new Set(["price", "pages", "year", "discs"]);
+const NUMERIC = new Set(["price", "value", "pages", "year", "discs"]);
 
 /* ---------- Store ---------- */
 const T = window.__TAURI__;
@@ -113,6 +115,7 @@ const Store = T ? {
   exportFile: (name, text) => T.core.invoke("export_file", { name, text }),   // → full path
   showExports: () => T.core.invoke("show_exports"),
   fetchImage: url => T.core.invoke("fetch_image", { url }),          // → ArrayBuffer
+  openImport: async bytes => JSON.parse(await T.core.invoke("open_import", bytes)),   // zip or GAMEYE backup → JSON
 } : {
   where: async () => "this browser (development)",
   load: async () => { try { return JSON.parse(localStorage.getItem("ma-library") || "null"); } catch (e) { return null; } },
@@ -124,6 +127,7 @@ const Store = T ? {
   exportFile: async (name, text) => { const a = h("a", { href: URL.createObjectURL(new Blob([text], { type: "text/csv" })), download: name }); a.click(); return name; },
   showExports: async () => {},
   fetchImage: async url => (await fetch(url)).arrayBuffer(),
+  openImport: async () => { throw new Error("zips and GAMEYE backups open in the desktop app; in the browser, unzip the CSV first"); },
 };
 const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
 
@@ -230,11 +234,11 @@ function render() {
       ariaSort: c === k ? (dir > 0 ? "ascending" : "descending") : "none" })));
     $("list-body").replaceChildren(...list.map(i => h("tr", { dataset: { id: i.id }, tabIndex: 0 },
       h("td", { className: "thumb" }, coverEl(i)),
-      ...col.columns.map(c => h("td", { className: NUMERIC.has(c) ? "num" : "", textContent: c === "price" && i.price != null && i.price !== "" ? Number(i.price).toFixed(2) : (i[c] ?? ""), title: i[c] ?? "" })))));
+      ...col.columns.map(c => h("td", { className: NUMERIC.has(c) ? "num" : "", textContent: (c === "price" || c === "value") && i[c] != null && i[c] !== "" ? Number(i[c]).toFixed(2) : (i[c] ?? ""), title: i[c] ?? "" })))));
   }
   markCurrent();
-  const total = items().length, spent = items().reduce((s, i) => s + (Number(i.price) || 0), 0);
-  $("count").textContent = total ? `${total} ${total === 1 ? col.one : col.many || col.label.toLowerCase()}` + (spent ? ` · ${spent.toFixed(2)} spent` : "") : "";
+  const total = items().length, sum = k => items().reduce((s, i) => s + (Number(i[k]) || 0), 0), spent = sum("price"), worth = sum("value");
+  $("count").textContent = total ? `${total} ${total === 1 ? col.one : col.many || col.label.toLowerCase()}` + (spent ? ` · ${spent.toFixed(2)} spent` : "") + (worth ? ` · worth US$${worth.toFixed(2)}` : "") : "";
 }
 function markCurrent() {
   for (const e of document.querySelectorAll("[data-id]")) e.setAttribute("aria-current", String(e.dataset.id === ui.sel));
@@ -924,6 +928,135 @@ $("csv-export").addEventListener("click", () => { settings.close(); exportCSV();
 $("csv-example").addEventListener("click", () => { settings.close(); exampleCSV(); });
 $("csv-folder").addEventListener("click", () => Store.showExports().catch(e => toast("Couldn't open the folder: " + e, true)));
 $("csv-import").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) { settings.close(); importCSV(f); } });
+
+/* ---------- moving in from another app: a PriceCharting collection export (collection.zip, or the CSV inside it) or
+   a GAMEYE restore point (.ged). Games and consoles go to their own collections whichever tab is open. An item that
+   is already here (same title, edition and platform, ignoring accents, punctuation and "Version") is not added
+   again: its empty fields are filled in, and PriceCharting's market value is refreshed, so importing a newer
+   PriceCharting export updates the values. Nothing you typed is overwritten. ---------- */
+function platformFrom(name) {
+  let region = "", n = String(name || "").trim();
+  const m = n.match(/^(PAL|JP)\s+(.*)$/); if (m) { region = m[1] === "PAL" ? "PAL" : "NTSC-J"; n = m[2]; }
+  const key = n.toLowerCase().replace(/[^a-z0-9]+/g, "");
+  const map = { playstation: "PlayStation", playstation1: "PlayStation", playstation2: "PlayStation 2", playstation3: "PlayStation 3",
+    playstation4: "PlayStation 4", playstation5: "PlayStation 5", psp: "PSP", playstationvita: "PS Vita", psvita: "PS Vita",
+    nintendods: "Nintendo DS", nintendo3ds: "Nintendo 3DS", gameboy: "Game Boy", gameboycolor: "Game Boy Color", gameboyadvance: "Game Boy Advance",
+    gamecube: "GameCube", nintendo64: "Nintendo 64", supernintendo: "SNES", snes: "SNES", nes: "NES", wii: "Wii", wiiu: "Wii U",
+    nintendoswitch: "Nintendo Switch", nintendoswitch2: "Nintendo Switch 2", xbox: "Xbox", xbox360: "Xbox 360", xboxone: "Xbox One",
+    xboxseriesx: "Xbox Series X|S", segagenesis: "Mega Drive", segamegadrive: "Mega Drive", segadreamcast: "Dreamcast", dreamcast: "Dreamcast",
+    segasaturn: "Saturn", segamastersystem: "Master System", pcgames: "PC", pc: "PC" };
+  return { platform: map[key] || n, region };
+}
+const makerOf = p => /^(PlayStation|PSP|PS )/.test(p) ? "Sony" : /^(Nintendo|Game Boy|GameCube|Wii|SNES|NES)/.test(p) ? "Nintendo"
+  : /^Xbox/.test(p) ? "Microsoft" : /^(Mega Drive|Dreamcast|Saturn|Master System)/.test(p) ? "Sega" : "";
+const splitEdition = t => { const m = String(t || "").trim().match(/^(.*?)\s*\[([^\]]+)\]$/); return m ? [m[1], m[2]] : [String(t || "").trim(), ""]; };
+function boxed(colKey, { box, manual, sealed }) {
+  const g = colKey === "games";
+  if (sealed) return g ? "Sealed" : "Complete in box";
+  if (box && manual) return "Complete in box";
+  if (box) return g ? "Game and case" : "Boxed, missing parts";
+  return g ? "Game only" : "Console only";
+}
+function placeItem(colKey, platform, item) {
+  if (colKey === "games") item.platform = platform; else item.manufacturer = makerOf(platform);
+  return { colKey, item };
+}
+const PC_CONDITION = { "normal wear": "Good", "like new": "Like new", mint: "Like new", new: "New", sealed: "Sealed", "heavy wear": "Fair", damaged: "Poor" };
+function fromPriceCharting(r) {
+  const { platform, region } = platformFrom(r["console-name"]);
+  const [title, edition] = splitEdition(r["product-name"]);
+  const colKey = /console/i.test(r.folder || "") || /\bconsole\b/i.test(title) ? "consoles" : "games";
+  const inc = String(r["include-string"] || "").toLowerCase(), cents = k => Number(r[k]) > 0 ? Number(r[k]) / 100 : undefined;
+  return placeItem(colKey, platform, {
+    title, edition, region,
+    condition: PC_CONDITION[String(r["condition-string"] || "").toLowerCase()] || r["condition-string"] || "",
+    completeness: boxed(colKey, { box: inc.includes("box"), manual: inc.includes("manual"), sealed: /\b(new|sealed)\b/.test(inc) && !inc.includes("item") }),
+    price: cents("cost-basis-in-pennies"), value: cents("price-in-pennies"), valueOn: today(),
+    boughtOn: /^\d{4}-\d\d-\d\d$/.test(r["date-purchased"] || "") ? r["date-purchased"] : "",
+    added: /^\d{4}-\d\d-\d\d$/.test(r["date-entered"] || "") ? r["date-entered"] : "",
+    notes: r.notes || "", pcId: r.id || "",
+  });
+}
+// GAMEYE stores platforms and countries as numbers; these are the ones read from real GAMEYE backups so far
+const GE_PLATFORM = { 4: "Game Boy", 5: "Game Boy Advance", 8: "Nintendo DS", 11: "PlayStation 2", 12: "PlayStation 3", 13: "PSP",
+  39: "Game Boy Color", 41: "Nintendo 3DS", 46: "PlayStation 4", 105: "PlayStation 5" };
+const GE_REGION = { 3: "NTSC-J", 15: "PAL" };   // ids 1 and 5 held PAL copies too, so they say nothing reliable
+function fromGameye(r) {
+  const [title, edition] = splitEdition(r.title);
+  const platform = GE_PLATFORM[r.platform] || "", mask = Number(r.mask) || 0;
+  const colKey = r.category === 1 || /\bconsole\b/i.test(title) ? "consoles" : "games";
+  const notes = [r.note || "", platform || r.platform == null ? "" : `GAMEYE platform ${r.platform}`].filter(Boolean).join("\n");
+  return placeItem(colKey, platform, {
+    title, edition, region: GE_REGION[r.country] || "",
+    completeness: boxed(colKey, { box: !!(mask & 2), manual: !!(mask & 4) }),
+    price: Number(r.paid) > 0 ? Number(r.paid) / 100 : undefined,
+    added: r.created ? new Date(r.created * 1000).toISOString().slice(0, 10) : "", notes,
+  });
+}
+// Matching across apps: titles are compared as words with accents, punctuation and "Version" dropped and roman
+// numerals read as numbers ("Kingdom Hearts II" = "Kingdom Hearts 2"), and never across regions (a PAL and a
+// Japanese copy stay two items). If that finds nothing, a looser match also drops a trailing "… Edition" and words
+// like "The", "Remake", "Console" or "1TB", but only when it points at exactly one item and the editions agree
+// (one side has none, or they start with the same word), so two different copies are never merged.
+const ROMAN = { ii: "2", iii: "3", iv: "4", v: "5", vi: "6", vii: "7", viii: "8", ix: "9", x: "10" };
+// Japanese Pokémon titles as GAMEYE lists them ("Pocket Monsters Gin") against PriceCharting's ("Pokemon Silver")
+const ALIAS = { pocket: "", monsters: "pokemon", gin: "silver", kin: "gold", midori: "green", aka: "red", ao: "blue" };
+const fold = v => String(v || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const words = v => fold(v).replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean).map(w => ROMAN[w] || w);
+const platformKey = i => words(i.platform || i.manufacturer).join("");
+const exactKey = (c, i) => [c, words(i.title).filter(w => w !== "version").join(""), words(i.edition).join(""), platformKey(i)].join("|");
+const looseKey = (c, i) => [c, words(i.title).map(w => w in ALIAS ? ALIAS[w] : w).filter(w => w && !/^(version|the|remake|remastered|console|\d+(gb|tb))$/.test(w))
+  .join(" ").replace(/( \w+)? edition$/, "").replace(/ /g, ""), platformKey(i)].join("|");
+const sameRegion = (a, b) => !a.region || !b.region || a.region === b.region;
+const sameEdition = (a, b) => !a.edition || !b.edition || words(a.edition)[0] === words(b.edition)[0];
+function findSame(colKey, item, addedNow) {
+  const list = lib[colKey].filter(i => !addedNow.has(i.id) && sameRegion(i, item));
+  if (item.pcId) { const m = list.find(i => i.pcId === item.pcId); if (m) return m; }
+  const ek = exactKey(colKey, item), exact = list.find(i => exactKey(colKey, i) === ek); if (exact) return exact;
+  const lk = looseKey(colKey, item), loose = list.filter(i => looseKey(colKey, i) === lk && sameEdition(i, item));
+  return loose.length === 1 ? loose[0] : null;
+}
+const KEEP_FRESH = new Set(["value", "valueOn", "pcId"]);
+async function importOther(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const binary = (bytes[0] === 0x50 && bytes[1] === 0x4b) || new TextDecoder().decode(bytes.slice(0, 15)) === "SQLite format 3";
+  let source, rows;
+  try {
+    let text = binary ? null : new TextDecoder().decode(bytes);
+    if (binary) {
+      const r = await Store.openImport(bytes);
+      if (r.kind === "gameye") { source = "GAMEYE"; rows = r.rows.filter(x => x.title).map(fromGameye); } else text = r.text;
+    }
+    if (text != null) {
+      const t = parseCSV(text), head = t[0]?.map(x => x.trim().toLowerCase()) || [];
+      if (!head.includes("product-name") || !head.includes("console-name")) { toast("That CSV isn't a PriceCharting collection export. For your own spreadsheets, use Import CSV.", true); return; }
+      source = "PriceCharting";
+      rows = t.slice(1).filter(r => r.some(Boolean)).map(r => fromPriceCharting(Object.fromEntries(head.map((k, i) => [k, (r[i] ?? "").trim()]))));
+    }
+  } catch (e) { toast("Couldn't read that file: " + (e.message || e), true); return; }
+  const counts = { games: 0, consoles: 0 }; let updated = 0, same = 0;
+  const addedNow = new Set();
+  for (const { colKey, item } of rows) {
+    if (!item.title) continue;
+    for (const k of Object.keys(item)) if (item[k] === "" || item[k] == null) delete item[k];
+    const old = findSame(colKey, item, addedNow);
+    if (old) {
+      let changed = false;
+      for (const [k, v] of Object.entries(item)) {
+        if (k === "added") continue;
+        if (KEEP_FRESH.has(k) ? old[k] !== v : old[k] == null || old[k] === "") { old[k] = v; changed = true; }
+      }
+      changed ? updated++ : same++;
+    } else {
+      item.id = uid(); item.added ||= today(); lib[colKey].push(item); addedNow.add(item.id); counts[colKey]++;
+    }
+  }
+  if (counts.games || counts.consoles || updated) { await persist(); render(); }
+  const added = [counts.games && `${counts.games} ${counts.games === 1 ? "game" : "games"}`, counts.consoles && `${counts.consoles} ${counts.consoles === 1 ? "console" : "consoles"}`].filter(Boolean).join(" and ");
+  toast([`From ${source}: ${added ? "added " + added : "nothing new"}`, updated && `${updated} already here, filled in${source === "PriceCharting" ? " and values updated" : ""}`, same && `${same} unchanged`].filter(Boolean).join(" · "));
+  return { added: counts, updated, same };
+}
+$("other-import").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) { settings.close(); importOther(f); } });
 
 /* ---------- online lookup: Open Library for books, Wikidata for games, consoles, movies and series. Search by the
    title typed in; pick a result to fill the empty fields (your own entries are never overwritten) and, when the item

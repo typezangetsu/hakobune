@@ -28,6 +28,13 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 ### Added
 - **Settings** (⚙ in the top bar, replaces the ◐ menu): Appearance, VHS effects, which collections are shown, the Wall's
   title label, import/export, examples, and About (version and where the data lives).
+- **Import from PriceCharting or GAMEYE** (Settings → Import and export): a PriceCharting collection export
+  (collection.zip or its CSV) or a GAMEYE backup (.ged). Games and consoles go to their own collections; platform,
+  region (PAL / JP), edition (from "[…]" in the title), completeness, condition, price paid, purchase date and notes
+  carry over. Items already in the library are matched (accents, punctuation, "Version", roman numerals and regions
+  taken into account) and filled in instead of added twice; nothing typed by hand is overwritten.
+- **Market value (US$)** on games and consoles, from PriceCharting's export; importing a newer export refreshes it.
+  The status bar shows the total next to what was spent.
 - **VHS** appearance: an old file-sharing client from around 1999 under a camcorder recording. Grey bevelled windows,
   an icon toolbar (Wall, Grid, List, Add, Settings), a search row, tabbed collections, a dense table with a navy
   selection, a segmented status bar, and the side panel and Settings as windows with navy title strips. Over it all:
