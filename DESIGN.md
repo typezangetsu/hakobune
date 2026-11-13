@@ -55,6 +55,10 @@ back up.
   barcodes in the browser (needs HTTPS, which the self-hosted setup has anyway). Same touch-first Wall.
 - Movies (asked for 2026-11-06): a fourth collection for physical DVD, Blu-ray and 4K UHD: format, edition (steelbook,
   collector's), region, discs, studio/distributor, condition, purchase details; 2:3 cases. Hideable like the others.
+- Backlog management (asked for 2026-11-13): track what is still unplayed / unread. Per item a status (Backlog,
+  Playing / Reading, Finished, Abandoned, plus On hold), with start and finish dates; an "Up next" list the user
+  orders by hand; Backlog filters on the Wall, Grid and List; Stats for backlog size over time, finished per year and
+  how long items sit in the backlog. Applies to Games and Books (and Movies once it exists); wishlist items stay out.
 
 ## Status
 
