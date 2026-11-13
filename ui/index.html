@@ -16,11 +16,16 @@
     <button role="tab" type="button" data-col="movies" aria-selected="false">Movies &amp; TV <span class="n" id="n-movies"></span></button>
     <button role="tab" type="button" data-col="books" aria-selected="false">Books <span class="n" id="n-books"></span></button>
   </div>
+  <div class="shelf" role="radiogroup" aria-label="Show">
+    <button type="button" role="radio" data-shelf="owned" aria-checked="true">Collection</button>
+    <button type="button" role="radio" data-shelf="wish" aria-checked="false">Wishlist <span class="n" id="n-wish"></span></button>
+  </div>
   <input id="q" class="search" type="search" placeholder="Search" aria-label="Search this collection" autocomplete="off" spellcheck="false">
   <div class="seg" role="radiogroup" aria-label="View">
     <button type="button" role="radio" data-view="wall" aria-checked="true" title="Wall: covers only, drag in any direction">Wall</button>
     <button type="button" role="radio" data-view="grid" aria-checked="false" title="Grid">Grid</button>
     <button type="button" role="radio" data-view="list" aria-checked="false" title="List">List</button>
+    <button type="button" role="radio" data-view="stats" aria-checked="false" title="Stats">Stats</button>
   </div>
   <label class="sort">Sort
     <select id="sort" aria-label="Sort by"></select>
@@ -33,6 +38,7 @@
   <div class="wall" id="wall" hidden aria-label="Wall of covers: drag or scroll in any direction, arrow keys move, Enter opens the cover in the middle" tabindex="0">
     <div class="wall-label" id="wall-label" hidden><b></b><span></span></div>
   </div>
+  <section class="stats" id="stats" hidden aria-label="Stats"></section>
   <section class="grid" id="grid" aria-label="Collection"></section>
   <table class="list" id="list" hidden><thead><tr id="list-head"></tr></thead><tbody id="list-body"></tbody></table>
   <div class="empty" id="empty" hidden>
@@ -65,6 +71,7 @@
     </div>
     <div class="panel-foot">
       <button type="button" class="btn quiet danger" id="delete">Delete</button>
+      <button type="button" class="btn small" id="got-it" hidden>I bought it</button>
       <span class="saved" id="saved" aria-live="polite"></span>
       <button type="submit" class="btn primary" id="create">Add</button>
     </div>
@@ -136,7 +143,7 @@
         <div class="opts">
           <label class="check key">PriceCharting API token <input type="password" data-key="pricecharting" id="key-pricecharting" autocomplete="off" spellcheck="false" placeholder="Paid subscription"></label>
           <span class="hint" id="pc-status"></span>
-          <label class="check"><input type="checkbox" id="money-remind"> Remind me every 30 minutes to update current values (when there's no token)</label>
+          <label class="check"><input type="checkbox" id="money-remind"> Remind me to update current values when they're older than <input type="number" id="money-remind-days" class="days" min="1" max="365" step="1"> days (only without a token)</label>
         </div>
       </section>
       <section>

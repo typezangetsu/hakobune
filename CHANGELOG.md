@@ -39,12 +39,18 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
   column (current value minus what you paid), and the status bar adds up spent, worth now and profit. Importing a
   newer export refreshes current values, except ones typed by hand.
 - **Keeping current values current**: with a PriceCharting API token (paid subscription, Settings → Prices) the
-  values of items that came from a PriceCharting export update once a day. Without one, a reminder every 30 minutes
-  (while the app is open; can be switched off) says how old the values are and how to refresh them with a new export.
+  values of items that came from a PriceCharting export update once a day. Without one, a reminder says how old the
+  values are and how to refresh them with a new export, once they're older than a set number of days (30 to start
+  with; Settings → Prices; can be switched off).
 - **Barcodes**: a Barcode field on games, consoles and movies, and "Scan a barcode…" in the panel: a barcode scanner
   or typed digits, or the camera. Books are looked up by ISBN on Open Library and Google Books; everything else on
   PriceCharting, UPCitemdb, UPC Database, Go-UPC and Barcode Lookup, in that order, each marked Free, Free key or
   Paid in Settings → Barcode lookup, where keys go and services can be switched off.
+- **Wishlist**: Collection / Wishlist next to the tabs, in every collection. A wished-for item has a target price;
+  when its current value is at or below it, it's marked ✓ in the list, on its cover and in its panel, and the app
+  says so once. "I bought it" moves it into the collection.
+- **Stats** view: totals (count, spent, worth now, profit), and bars for platform or format, region, completeness,
+  condition, the most valuable items, the biggest gains and losses, and purchases by year.
 - **Bulk edit** in the List view: tick items (shift-click ticks a run, the header box ticks everything shown), then
   set region and edition on all of them at once, or remove the edition. Undo puts each item back as it was.
 - **VHS** appearance: an old file-sharing client from around 1999 under a camcorder recording. Grey bevelled windows,

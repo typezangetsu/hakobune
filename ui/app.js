@@ -29,9 +29,10 @@ const COLLECTIONS = {
       { k: "condition", label: "Condition", options: CONDITION },
       { k: "completeness", label: "Completeness", options: ["", "Complete in box", "Game and case", "Game only", "Sealed"] },
       { k: "barcode", label: "Barcode (UPC / EAN)" },
-      { k: "boughtFrom", label: "Bought from" },
-      { k: "boughtOn", label: "Bought on", type: "date" },
-      { k: "price", label: "Price", type: "number" },
+      { k: "boughtFrom", label: "Bought from", owned: true },
+      { k: "boughtOn", label: "Bought on", type: "date", owned: true },
+      { k: "price", label: "Price", type: "number", owned: true },
+      { k: "target", label: "Target price", type: "number", wish: true },
       { k: "keepCur", label: "Currency", options: ["", "EUR", "USD", "JPY"], labels: { "": "As in Settings", EUR: "Always euro (€)", USD: "Always US dollar ($)", JPY: "Always yen (¥)" } },
       { k: "value", label: "Current value", type: "number" },
       { k: "notes", label: "Notes", type: "textarea", wide: true },
@@ -52,9 +53,10 @@ const COLLECTIONS = {
       { k: "modded", label: "Modified", options: ["", "No", "Yes"] },
       { k: "storage", label: "Storage" },
       { k: "barcode", label: "Barcode (UPC / EAN)" },
-      { k: "boughtFrom", label: "Bought from" },
-      { k: "boughtOn", label: "Bought on", type: "date" },
-      { k: "price", label: "Price", type: "number" },
+      { k: "boughtFrom", label: "Bought from", owned: true },
+      { k: "boughtOn", label: "Bought on", type: "date", owned: true },
+      { k: "price", label: "Price", type: "number", owned: true },
+      { k: "target", label: "Target price", type: "number", wish: true },
       { k: "keepCur", label: "Currency", options: ["", "EUR", "USD", "JPY"], labels: { "": "As in Settings", EUR: "Always euro (€)", USD: "Always US dollar ($)", JPY: "Always yen (¥)" } },
       { k: "value", label: "Current value", type: "number" },
       { k: "notes", label: "Notes", type: "textarea", wide: true },
@@ -76,9 +78,10 @@ const COLLECTIONS = {
       { k: "director", label: "Director / creator" },
       { k: "condition", label: "Condition", options: CONDITION },
       { k: "barcode", label: "Barcode (UPC / EAN)" },
-      { k: "boughtFrom", label: "Bought from" },
-      { k: "boughtOn", label: "Bought on", type: "date" },
-      { k: "price", label: "Price", type: "number" },
+      { k: "boughtFrom", label: "Bought from", owned: true },
+      { k: "boughtOn", label: "Bought on", type: "date", owned: true },
+      { k: "price", label: "Price", type: "number", owned: true },
+      { k: "target", label: "Target price", type: "number", wish: true },
       { k: "keepCur", label: "Currency", options: ["", "EUR", "USD", "JPY"], labels: { "": "As in Settings", EUR: "Always euro (€)", USD: "Always US dollar ($)", JPY: "Always yen (¥)" } },
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
@@ -96,9 +99,10 @@ const COLLECTIONS = {
       { k: "pages", label: "Pages", type: "number" },
       { k: "isbn", label: "ISBN" },
       { k: "condition", label: "Condition", options: CONDITION },
-      { k: "boughtFrom", label: "Bought from" },
-      { k: "boughtOn", label: "Bought on", type: "date" },
-      { k: "price", label: "Price", type: "number" },
+      { k: "boughtFrom", label: "Bought from", owned: true },
+      { k: "boughtOn", label: "Bought on", type: "date", owned: true },
+      { k: "price", label: "Price", type: "number", owned: true },
+      { k: "target", label: "Target price", type: "number", wish: true },
       { k: "keepCur", label: "Currency", options: ["", "EUR", "USD", "JPY"], labels: { "": "As in Settings", EUR: "Always euro (€)", USD: "Always US dollar ($)", JPY: "Always yen (¥)" } },
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
@@ -107,7 +111,7 @@ const COLLECTIONS = {
 };
 const EDITIONS = ["Standard", "Steelbook", "Collector's edition", "Limited edition", "Special edition", "Director's cut", "Extended edition", "Criterion Collection", "Arrow Video", "Slipcover"];
 const MAKERS = ["Sony", "Nintendo", "Microsoft", "Sega", "Atari", "NEC", "SNK", "Valve", "Panasonic", "Philips", "Bandai", "Analogue"];
-const label = (col, k) => (COLLECTIONS[col].fields.find(f => f.k === k) || { label: k === "added" ? "Recently added" : k === "profit" ? "Profit" : k }).label;
+const label = (col, k) => (COLLECTIONS[col].fields.find(f => f.k === k) || { label: k === "added" ? "Recently added" : k === "profit" ? "Profit" : k === "reached" ? "Price watch" : k }).label;
 const NUMERIC = new Set(["price", "value", "profit", "pages", "year", "discs"]);
 // profit: what a copy is worth now against what was paid for it, when both are known
 const known = v => v !== "" && v != null && !isNaN(v);
@@ -122,8 +126,8 @@ const shownCur = i => i.keepCur || ui.money.cur;
 const amountIn = (i, k, cur) => known(i[k]) ? roundIn(convert(Number(i[k]), i[k + "Cur"] || ui.money.cur, cur), cur) : undefined;
 const profitIn = (i, cur) => { const v = amountIn(i, "value", cur), p = amountIn(i, "price", cur); return v !== undefined && p !== undefined ? roundIn(v - p, cur) : undefined; };
 const profitOf = i => profitIn(i, ui.money.cur);
-const MONEY = new Set(["price", "value", "profit"]);
-const valueOf = (i, k, cur = ui.money.cur) => k === "profit" ? profitIn(i, cur) : MONEY.has(k) ? amountIn(i, k, cur) : i[k];
+const MONEY = new Set(["price", "value", "profit", "target"]);
+const valueOf = (i, k, cur = ui.money.cur) => k === "profit" ? profitIn(i, cur) : k === "reached" ? (reached(i) ? "Target reached" : "") : MONEY.has(k) ? amountIn(i, k, cur) : i[k];
 const plain = (n, cur) => cur === "JPY" ? String(Math.round(n)) : n.toFixed(2);
 const signed = (n, cur = ui.money.cur) => (n > 0 ? "+" : n < 0 ? "−" : "") + plain(Math.abs(n), cur);
 const money = (n, cur) => { try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur }).format(n); } catch (e) { return `${n.toFixed(2)} ${cur}`; } };
@@ -163,15 +167,22 @@ const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onl
 /* ---------- state ---------- */
 let lib = { version: 1, games: [], consoles: [], movies: [], books: [] };
 const pref = (() => { try { return JSON.parse(localStorage.getItem("ma-ui") || "{}"); } catch (e) { return {}; } })();
-const ui = { col: pref.col || "games", view: pref.view || "wall", theme: pref.theme || "system", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
-             money: { cur: "EUR", rates: {}, ratesOn: "", remind: true, ...(pref.money || {}) },
+const ui = { shelf: pref.shelf === "wish" ? "wish" : "owned", col: pref.col || "games", view: pref.view || "wall", theme: pref.theme || "system", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
+             money: { cur: "EUR", rates: {}, ratesOn: "", remind: true, remindDays: 30, remindedOn: "", ...(pref.money || {}) },
              keys: { pricecharting: "", googlebooks: "", upcdatabase: "", goupc: "", barcodelookup: "", ...(pref.keys || {}) },
              sources: { openlibrary: true, googlebooks: true, upcitemdb: true, upcdatabase: true, pricecharting: true, goupc: true, barcodelookup: true, ...(pref.sources || {}) },
              vhs: { fx: "full", noise: true, hs: true, scan: true, stamp: false, ...(pref.vhs || {}) }, hiddenCols: pref.hiddenCols || [],
              wallLabel: pref.wallLabel !== false, q: "", sel: null, isNew: false, draft: null };
 ui.picked = new Set();
-const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, sort: ui.sort, dir: ui.dir, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel })); } catch (e) {} };
-const items = () => lib[ui.col];
+const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel })); } catch (e) {} };
+// the open collection's items: the ones owned, or the wishlist (items marked wish: true)
+const isWish = i => !!i.wish;
+const items = () => lib[ui.col].filter(i => isWish(i) === (ui.shelf === "wish"));
+const owned = c => lib[c].filter(i => !i.wish);
+const fieldsFor = item => COLLECTIONS[ui.col].fields.filter(f => item?.wish ? !f.owned : !f.wish);
+// List columns: the wishlist swaps what was paid and the profit for the target price and whether it's been reached
+const columnsNow = col => ui.shelf === "wish" ? [...col.columns.filter(c => c !== "price" && c !== "profit"), "target", "reached"] : col.columns;
+const reached = i => { if (!i.wish) return false; const cur = ui.money.cur, v = amountIn(i, "value", cur), t = amountIn(i, "target", cur); return v !== undefined && t !== undefined && v <= t; };
 
 function toast(msg, err) {
   const t = $("toast"); t.textContent = msg; t.className = "toast" + (err ? " err" : ""); t.hidden = false;
@@ -238,20 +249,26 @@ function render() {
   const col = COLLECTIONS[ui.col], list = visible();
   document.body.className = ui.col + (ui.sel || ui.isNew ? " panel-open" : "");
   for (const b of document.querySelectorAll(".tabs button")) { b.setAttribute("aria-selected", String(b.dataset.col === ui.col)); b.hidden = ui.hiddenCols.includes(b.dataset.col); }
-  for (const b of document.querySelectorAll(".seg button")) b.setAttribute("aria-checked", String(b.dataset.view === ui.view));
-  for (const c of Object.keys(COLLECTIONS)) $("n-" + c).textContent = lib[c].length || "";
+  for (const b of document.querySelectorAll(".seg button[data-view]")) b.setAttribute("aria-checked", String(b.dataset.view === ui.view));
+  for (const c of Object.keys(COLLECTIONS)) $("n-" + c).textContent = owned(c).length || "";
+  for (const b of document.querySelectorAll(".shelf button")) b.setAttribute("aria-checked", String(b.dataset.shelf === (ui.shelf || "owned")));
+  const wishN = lib[ui.col].filter(isWish).length, hits = lib[ui.col].filter(reached).length;
+  $("n-wish").textContent = wishN ? (hits ? `${wishN} · ${hits} ✓` : wishN) : "";
+  $("stats").hidden = ui.view !== "stats";
   $("q").placeholder = "Search " + (col.many || col.label.toLowerCase());
 
-  const sortKeys = ["title", ...col.columns.filter(k => k !== "title"), "added"];
+  const sortKeys = ["title", ...columnsNow(col).filter(k => k !== "title"), "added"];
   $("sort").replaceChildren(...sortKeys.map(k => h("option", { value: k, textContent: label(ui.col, k), selected: (ui.sort[ui.col] || "title") === k })));
 
   const empty = !items().length, none = !empty && !list.length;
   $("empty").hidden = !(empty || none);
-  $("empty-title").textContent = empty ? `No ${col.many || col.label.toLowerCase()} yet` : "Nothing matches";
-  $("empty-text").textContent = empty ? `Add your first ${col.one}: a ${col.fields[0].label.toLowerCase()} is enough, the rest can wait.` : `No ${col.many || col.label.toLowerCase()} match “${ui.q}”.`;
+  const wishing = ui.shelf === "wish";
+  $("empty-title").textContent = empty ? (wishing ? "Your wishlist is empty" : `No ${col.many || col.label.toLowerCase()} yet`) : "Nothing matches";
+  $("empty-text").textContent = empty ? (wishing ? `Add a ${col.one} you're looking for, with the price you'd pay for it. When its current value drops to that price, it's marked ✓.` : `Add your first ${col.one}: a ${col.fields[0].label.toLowerCase()} is enough, the rest can wait.`) : `No ${col.many || col.label.toLowerCase()} match “${ui.q}”.`;
   $("empty-add").textContent = empty ? `Add a ${col.one}` : "Clear search"; $("empty-add").dataset.act = empty ? "add" : "clear";
 
-  const grid = ui.view === "grid", wall = ui.view === "wall";
+  const grid = ui.view === "grid", wall = ui.view === "wall", stats = ui.view === "stats";
+  if (stats) { $("empty").hidden = true; renderStats(); }
   $("grid").hidden = !grid || !list.length; $("list").hidden = ui.view !== "list" || !list.length; $("wall").hidden = !wall || !list.length;
   // the Wall fills the page edge to edge, but only when it's showing: an empty collection keeps the normal page, so
   // the "No games yet" message sits in the same place in every view
@@ -259,25 +276,30 @@ function render() {
   if (wall) Wall.set(list);
   else if (grid) {
     $("grid").replaceChildren(...list.map(i => h("button", { type: "button", className: "card", dataset: { id: i.id } },
-      coverEl(i), h("span", { className: "t", textContent: i.title || "Untitled" }), h("span", { className: "s", textContent: (i.check ? "⚠ " : "") + (col.sub(i) || ""), title: i.check ? CHECK_TEXT[i.check] : "" }))));
+      coverEl(i), h("span", { className: "t", textContent: i.title || "Untitled" }), h("span", { className: "s", textContent: (i.check ? "⚠ " : "") + (reached(i) ? "✓ Target reached · " : "") + (col.sub(i) || ""), title: i.check ? CHECK_TEXT[i.check] : "" }))));
   } else {
     const k = ui.sort[ui.col] || "title", dir = ui.dir[ui.col] || 1;
     const allOn = list.length && list.every(i => ui.picked.has(i.id));
-    $("list-head").replaceChildren(h("th", { className: "pick" }, h("input", { type: "checkbox", className: "pick-all", checked: !!allOn, ariaLabel: "Select all shown" })), h("th", { className: "thumb" }), ...col.columns.map(c => h("th", {
+    $("list-head").replaceChildren(h("th", { className: "pick" }, h("input", { type: "checkbox", className: "pick-all", checked: !!allOn, ariaLabel: "Select all shown" })), h("th", { className: "thumb" }), ...columnsNow(col).map(c => h("th", {
       textContent: label(ui.col, c), className: NUMERIC.has(c) ? "num" : "", dataset: { k: c },
       ariaSort: c === k ? (dir > 0 ? "ascending" : "descending") : "none" })));
     $("list-body").replaceChildren(...list.map(i => h("tr", { dataset: { id: i.id }, tabIndex: 0, className: ui.picked.has(i.id) ? "picked" : "" },
       h("td", { className: "pick" }, h("input", { type: "checkbox", className: "pick-one", checked: ui.picked.has(i.id), ariaLabel: "Select " + (i.title || "item") })),
       h("td", { className: "thumb" }, coverEl(i)),
-      ...col.columns.map(c => {
+      ...columnsNow(col).map(c => {
         const cur = shownCur(i), v = valueOf(i, c, cur), cash = MONEY.has(c);
         let text = cash && known(v) ? (c === "profit" ? signed(v, cur) : plain(v, cur)) + (i.keepCur ? " " + cur : "") : (v ?? "");
         if (c === i.check) text = "⚠ " + text;
-        return h("td", { className: [NUMERIC.has(c) ? "num" : "", c === "profit" && v ? (v > 0 ? "gain" : "loss") : "", c === i.check ? "check" : ""].join(" ").trim(),
+        return h("td", { className: [NUMERIC.has(c) ? "num" : "", c === "profit" && v ? (v > 0 ? "gain" : "loss") : "", c === "reached" && v ? "gain" : "", c === i.check ? "check" : ""].join(" ").trim(),
           textContent: text, title: c === i.check ? CHECK_TEXT[i.check] : String(text) });
       }))));
   }
   markCurrent(); renderBulk();
+  if (ui.shelf === "wish") {
+    const n = items().length, hit = items().filter(reached).length, cur = ui.money.cur, want = items().reduce((s, i) => s + (amountIn(i, "target", cur) || 0), 0);
+    $("count").textContent = n ? [`${n} on the wishlist`, want && `${money(want, cur)} in target prices`, hit && `✓ ${hit} at or below target`].filter(Boolean).join(" · ") : "";
+    return;
+  }
   const total = items().length, cur = ui.money.cur, sum = f => items().reduce((s, i) => s + (Number(f(i)) || 0), 0);
   const spent = sum(i => amountIn(i, "price", cur)), worth = sum(i => amountIn(i, "value", cur)), both = items().filter(i => profitOf(i) !== undefined), profit = both.reduce((s, i) => s + profitOf(i), 0);
   const unsure = items().filter(i => i.check).length;
@@ -595,6 +617,8 @@ function fieldEl(f, item) {
   if (f.list) input.setAttribute("list", f.list);
   if (f.k === "title") input.placeholder = "Required";
   const extra = [];
+  if (f.k === "target" && reached(item)) extra.push(h("small", { className: "note good", textContent: `✓ The current value (${money(amountIn(item, "value", ui.money.cur), ui.money.cur)}) is at or below your target.` }));
+  if (f.k === "target" && !known(item.value) && (ui.col === "games" || ui.col === "consoles")) extra.push(h("small", { className: "note", textContent: "Needs a current value to watch: from a PriceCharting export, a barcode lookup with a PriceCharting token, or typed in." }));
   if (f.k === item.check) { input.classList.add("check"); extra.push(h("small", { className: "note warn", textContent: "⚠ " + CHECK_TEXT[item.check] })); }
   return h("label", { className: "field" + (f.wide ? " wide" : "") }, h("span", { textContent: f.label + (MONEY.has(f.k) ? ` (${cur})` : "") }), input, ...extra);
 }
@@ -602,15 +626,16 @@ function fieldEl(f, item) {
 function openPanel(id, isNew) {
   const col = COLLECTIONS[ui.col];
   ui.sel = isNew ? null : id; ui.isNew = !!isNew;
-  ui.draft = isNew ? { id: uid(), title: "", added: today() } : null;
+  ui.draft = isNew ? { id: uid(), title: "", added: today(), ...(ui.shelf === "wish" ? { wish: true } : {}) } : null;
   const item = isNew ? ui.draft : items().find(i => i.id === id);
   if (!item) return closePanel();
   $("panel-title").textContent = isNew ? `New ${col.one}` : item.title || "Untitled";
-  $("fields").replaceChildren(...col.fields.map(f => fieldEl(f, item)));
+  $("fields").replaceChildren(...fieldsFor(item).map(f => fieldEl(f, item)));
+  $("got-it").hidden = !item.wish || ui.isNew;
   $("cover-preview").replaceWith(Object.assign(coverEl(item), { id: "cover-preview", className: "cover big" }));
   $("photo-clear").hidden = !item.cover;
   $("delete").hidden = isNew; $("delete").classList.remove("armed"); $("delete").textContent = "Delete";
-  $("create").hidden = !isNew; $("create").textContent = `Add ${col.one}`;
+  $("create").hidden = !isNew; $("create").textContent = item.wish ? "Add to wishlist" : `Add ${col.one}`;
   $("saved").textContent = "";
   if (id !== openPanel.last) { $("panel-body").scrollTop = 0; $("lookup-results").replaceChildren(); $("lookup-note").textContent = ""; }   // each item starts at the top (title first)
   openPanel.last = isNew ? null : id;
@@ -660,8 +685,8 @@ $("form").addEventListener("submit", e => {
   if (!ui.isNew) return;
   const item = ui.draft;
   if (!item.title) { const t = $("form").elements.title; t.closest(".field").classList.add("invalid"); t.focus(); return; }
-  items().push(item);
-  persist(); toast(`Added ${item.title}`);
+  lib[ui.col].push(item);
+  persist(); toast(item.wish ? `Added ${item.title} to the wishlist` : `Added ${item.title}`);
   ui.isNew = false; openPanel(item.id);
 });
 
@@ -691,7 +716,7 @@ $("delete").addEventListener("click", async () => {
     b.classList.add("armed"); b.textContent = "Click again to delete";
     clearTimeout(b.t); b.t = setTimeout(() => { b.classList.remove("armed"); b.textContent = "Delete"; }, 3000); return;
   }
-  lib[ui.col] = items().filter(i => i.id !== item.id);
+  lib[ui.col] = lib[ui.col].filter(i => i.id !== item.id);
   closePanel(); await persist();
   if (item.cover) Store.delCover(item.cover).catch(() => {});
   toast(`Deleted ${item.title || "item"}`);
@@ -713,7 +738,7 @@ function swap(change) {
   if (!document.startViewTransition) { change(); return; }
   document.startViewTransition(change);
 }
-for (const b of document.querySelectorAll(".seg button")) b.addEventListener("click", () => {
+for (const b of document.querySelectorAll(".seg button[data-view]")) b.addEventListener("click", () => {
   if (ui.view === b.dataset.view) return;
   swap(() => { ui.view = b.dataset.view; keepUi(); render(); });
 });
@@ -796,6 +821,7 @@ function syncSettings() {
   $("csv-import-label").firstChild.textContent = `Import into ${col.label}…`;
   $("money-cur").value = ui.money.cur;
   $("money-remind").checked = ui.money.remind !== false;
+  $("money-remind-days").value = ui.money.remindDays || 30; $("money-remind-days").disabled = ui.money.remind === false;
   for (const el of document.querySelectorAll("[data-key]")) el.value = ui.keys[el.dataset.key] || "";
   for (const el of document.querySelectorAll("[data-source]")) el.checked = ui.sources[el.dataset.source] !== false;
   $("pc-status").textContent = ui.keys.pricecharting ? (ui.money.autoOn ? `Updated automatically, last on ${ui.money.autoOn}.` : "Current values will update automatically.") : "";
@@ -811,7 +837,8 @@ document.querySelector(".theme-pick").addEventListener("click", e => {
   ui.theme = b.dataset.theme; keepUi(); applyTheme();
 });
 $("vhs-opts").addEventListener("change", e => { const k = e.target.dataset.vhs; if (!k) return; ui.vhs[k] = e.target.type === "checkbox" ? e.target.checked : e.target.value; keepUi(); applyTheme(); });
-$("money-remind").addEventListener("change", e => { ui.money.remind = e.target.checked; keepUi(); });
+$("money-remind").addEventListener("change", e => { ui.money.remind = e.target.checked; keepUi(); syncSettings(); });
+$("money-remind-days").addEventListener("change", e => { ui.money.remindDays = Math.min(365, Math.max(1, Math.round(Number(e.target.value)) || 30)); e.target.value = ui.money.remindDays; keepUi(); });
 for (const el of document.querySelectorAll("[data-key]")) el.addEventListener("change", () => { ui.keys[el.dataset.key] = el.value.trim(); keepUi(); syncSettings(); if (el.dataset.key === "pricecharting" && ui.keys.pricecharting) PriceUpdates.run(true); });
 for (const el of document.querySelectorAll("[data-source]")) el.addEventListener("change", () => { ui.sources[el.dataset.source] = el.checked; keepUi(); });
 $("money-cur").addEventListener("change", async e => {
@@ -848,7 +875,7 @@ $("col-toggles").addEventListener("change", e => {
   try { $("where").textContent = "Saved in " + await Store.where(); } catch (e) {}
   try { $("about").textContent = `Memory Archive ${T ? "v" + await T.app.getVersion() : "(browser preview)"}. Your library and covers live in the data folder${T ? "" : " of this browser"}: ${$("where").textContent.replace(/^Saved in /, "")}`; } catch (e) {}
   if (ui.money.ratesOn !== today()) refreshRates().then(ok => ok && render());   // once a day, for the conversions
-  PriceUpdates.start();
+  PriceUpdates.start(); setTimeout(announceTargets, 1500);
   if (ui.hiddenCols.includes(ui.col)) ui.col = Object.keys(COLLECTIONS).find(c => !ui.hiddenCols.includes(c)) || "games";
   if (!COLLECTIONS[ui.col]) ui.col = "games";
   render();
@@ -994,6 +1021,7 @@ async function importCSV(file) {
     if (!item.title) { untitled++; continue; }
     for (const k of ["price", "value"]) if (known(item[k])) item[k + "Cur"] = item.keepCur || ui.money.cur;
     const k = dupKey(colKey, item); if (seen.has(k)) { dup++; continue; }
+    if (ui.shelf === "wish") item.wish = true;
     seen.add(k); lib[colKey].push(item); added++;
   }
   if (added) { await persist(); render(); }
@@ -1137,12 +1165,76 @@ async function importOther(file) {
       item.id = uid(); item.added ||= today(); lib[colKey].push(item); addedNow.add(item.id); counts[colKey]++;
     }
   }
-  if (counts.games || counts.consoles || updated || valued) { await persist(); render(); }
+  if (counts.games || counts.consoles || updated || valued) { await persist(); render(); setTimeout(announceTargets, 4000); }
   const unsure = rows.filter(r => r.item.check && lib[r.colKey].includes(r.item)).length;
   const added = [counts.games && `${counts.games} ${counts.games === 1 ? "game" : "games"}`, counts.consoles && `${counts.consoles} ${counts.consoles === 1 ? "console" : "consoles"}`].filter(Boolean).join(" and ");
   toast([added ? `Imported ${added}` : "Nothing new to import", updated && `${updated} already here, filled in`, same && `${same} unchanged`,
     unsure && `⚠ ${unsure} with an unknown platform, marked to check`, valued && "current values updated"].filter(Boolean).join(" · "));
   return { added: counts, updated, same };
+}
+
+/* ---------- wishlist: switch with Collection / Wishlist next to the tabs. A wished-for item has a target price
+   instead of what was paid; once its current value is at or below the target it's marked ✓ (in the list, on its
+   cover, in its panel), and the app says so when it starts and after current values change. "I bought it" moves it
+   into the collection with today's date. ---------- */
+for (const b of document.querySelectorAll(".shelf button")) b.addEventListener("click", () => {
+  const shelf = b.dataset.shelf === "wish" ? "wish" : "owned"; if ((ui.shelf || "owned") === shelf) return;
+  if (ui.sel || ui.isNew) closePanel();
+  swap(() => { ui.shelf = shelf; ui.picked.clear(); keepUi(); Wall.reset(); render(); $("main").scrollTop = 0; });
+});
+$("got-it").addEventListener("click", async () => {
+  const item = current(); if (!item?.wish) return;
+  delete item.wish; item.boughtOn = today();
+  await persist(); closePanel(); render();
+  toast(`${item.title} moved to your ${COLLECTIONS[ui.col].label}. Add what you paid in its panel.`);
+});
+function announceTargets() {
+  const hits = Object.keys(COLLECTIONS).flatMap(c => lib[c].filter(reached));
+  if (!hits.length) return;
+  const sig = hits.map(i => i.id + ":" + i.value).sort().join(",");
+  if (sig === ui.money.targetsSeen) return;                    // say it once per change, not on every start
+  ui.money.targetsSeen = sig; keepUi();
+  toast(hits.length === 1 ? `✓ ${hits[0].title} is at or below your target price` : `✓ ${hits.length} wishlist items are at or below your target price`);
+}
+
+/* ---------- stats: one collection at a time (owned items only): totals, what it's made of, the most valuable,
+   the biggest gains and losses, and when things were bought. Bars are plain HTML, scaled to the largest. ---------- */
+function renderStats() {
+  const col = COLLECTIONS[ui.col], all = owned(ui.col), cur = ui.money.cur;
+  const by = (f, max = 12) => { const m = new Map(); for (const i of all) { const k = f(i) || "Not set"; m.set(k, (m.get(k) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]).slice(0, max); };
+  const bars = (title, rows, fmt = n => String(n)) => {
+    if (!rows.length) return null;
+    const top = Math.max(...rows.map(r => Math.abs(r[1]))) || 1;
+    return h("section", { className: "st-card" }, h("h3", { textContent: title }), h("div", { className: "st-bars" }, ...rows.map(([k, n]) =>
+      h("div", { className: "st-row" + (n < 0 ? " neg" : "") }, h("span", { className: "st-k", textContent: k, title: k }),
+        h("span", { className: "st-bar" }, h("i", { style: `width:${Math.max(2, Math.abs(n) / top * 100)}%` })), h("span", { className: "st-n", textContent: fmt(n) })))));
+  };
+  const sumIn = k => all.reduce((s, i) => s + (amountIn(i, k, cur) || 0), 0);
+  const withBoth = all.filter(i => profitOf(i) !== undefined), profit = withBoth.reduce((s, i) => s + profitOf(i), 0);
+  const wish = lib[ui.col].filter(isWish), hit = wish.filter(reached).length;
+  const tile = (k, v, sub) => h("div", { className: "st-tile" }, h("span", { className: "st-tk", textContent: k }), h("b", { textContent: v }), sub ? h("small", { textContent: sub }) : null);
+  const groupKey = { games: i => i.platform, consoles: i => i.manufacturer, movies: i => i.format, books: i => i.format }[ui.col];
+  const byValue = all.filter(i => amountIn(i, "value", cur) !== undefined).sort((a, b) => amountIn(b, "value", cur) - amountIn(a, "value", cur));
+  const gains = withBoth.slice().sort((a, b) => profitOf(b) - profitOf(a));
+  const year = i => (i.boughtOn || i.added || "").slice(0, 4);
+  const years = by(year, 40).filter(([y]) => /^\d{4}$/.test(y)).sort((a, b) => a[0].localeCompare(b[0]));
+  const m = n => money(n, cur);
+  $("stats").replaceChildren(
+    h("div", { className: "st-tiles" },
+      tile(col.label, String(all.length), wish.length ? `${wish.length} on the wishlist${hit ? `, ${hit} at target` : ""}` : ""),
+      tile("Spent", m(sumIn("price")), `${all.filter(i => known(i.price)).length} with a price`),
+      tile("Worth now", m(sumIn("value")), `${all.filter(i => known(i.value)).length} with a current value`),
+      tile(profit >= 0 ? "Profit" : "Loss", m(Math.abs(profit)), `on ${withBoth.length} with both prices`)),
+    h("div", { className: "st-grid" }, ...[
+      bars(label(ui.col, { games: "platform", consoles: "manufacturer", movies: "format", books: "format" }[ui.col]), by(groupKey)),
+      col.fields.some(f => f.k === "region") && bars("Region", by(i => i.region)),
+      col.fields.some(f => f.k === "completeness") && bars("Completeness", by(i => i.completeness)),
+      bars("Condition", by(i => i.condition)),
+      bars("Most valuable", byValue.slice(0, 10).map(i => [i.title, amountIn(i, "value", cur)]), m),
+      bars("Biggest gains", gains.filter(i => profitOf(i) > 0).slice(0, 8).map(i => [i.title, profitOf(i)]), n => signed(n)),
+      bars("Biggest losses", gains.filter(i => profitOf(i) < 0).slice(-8).reverse().map(i => [i.title, profitOf(i)]), n => signed(n)),
+      bars("Bought or added, by year", years),
+    ].filter(Boolean)));
 }
 
 /* ---------- bulk edit: in the List view, tick items (shift-click ticks a run), then set region and edition on all
@@ -1207,8 +1299,9 @@ $("bulk-done").addEventListener("click", () => { ui.picked.clear(); bulkUndo = n
 
 /* ---------- keeping current values current. With a PriceCharting API token (paid subscription, Settings → Prices)
    every item that came from a PriceCharting export (or was matched by barcode) is updated once a day, one request a
-   second. Without one, a reminder every 30 minutes, while the app is open, says how old the values are and how to
-   update them: export the collection from PriceCharting again and import it. ---------- */
+   second. Without one, a reminder says how old the values are and how to update them (export the collection from
+   PriceCharting again and import it) once they're older than the interval set in Settings (30 days to start with);
+   "Later" asks again after the same interval. Checked when the app starts and every hour while it's open. ---------- */
 const PC_API = "https://www.pricecharting.com/api/product";
 // which PriceCharting price fits the copy: sealed = new, complete = complete in box, otherwise loose
 const pcPriceKey = i => /sealed/i.test(i.completeness || "") || i.condition === "Sealed" ? "new-price" : /complete in box/i.test(i.completeness || "") ? "cib-price" : "loose-price";
@@ -1216,9 +1309,11 @@ const PriceUpdates = (() => {
   let timer = 0, running = false;
   const tracked = () => ["games", "consoles"].flatMap(c => lib[c]).filter(i => i.pcId && i.valueAuto !== false);
   const oldest = () => tracked().map(i => i.valueOn).filter(Boolean).sort()[0];
-  function remind() {
+  const daysSince = d => d ? Math.floor((Date.parse(today()) - Date.parse(d)) / 864e5) : Infinity;
+  function remind(force) {
     if (ui.keys.pricecharting || ui.money.remind === false || !tracked().length) return;
-    const on = oldest(), days = on ? Math.floor((Date.parse(today()) - Date.parse(on)) / 864e5) : null;
+    const every = Math.max(1, Number(ui.money.remindDays) || 30), on = oldest(), days = on ? daysSince(on) : null;
+    if (!force && (days < every || daysSince(ui.money.remindedOn) < every)) return;
     $("remind-text").textContent = `Current values are from ${on}${days ? ` (${days} day${days === 1 ? "" : "s"} ago)` : " (today)"}. To update them, export your collection from PriceCharting again and import it here. Automatic updates need a PriceCharting API subscription (paid); its token goes in Settings → Prices.`;
     $("remind").hidden = false;
   }
@@ -1238,7 +1333,7 @@ const PriceUpdates = (() => {
       await new Promise(r => setTimeout(r, 1100));
     }
     running = false;
-    if (done) { ui.money.autoOn = today(); keepUi(); await persist(); render(); }
+    if (done) { ui.money.autoOn = today(); keepUi(); await persist(); render(); announceTargets(); }
     try { $("where").textContent = "Saved in " + await Store.where(); } catch (e) {}
     if (done || failed) toast([done && `Current values updated for ${done}`, failed && `${failed} couldn't be updated (${firstErr})`].filter(Boolean).join(" · "), !done);
   }
@@ -1246,13 +1341,13 @@ const PriceUpdates = (() => {
     run, remind,
     start() {
       clearInterval(timer);
-      timer = setInterval(() => { remind(); run(); }, 30 * 60 * 1000);
-      run();
+      timer = setInterval(() => { remind(); run(); }, 60 * 60 * 1000);
+      remind(); run();
     },
   };
 })();
-$("remind-import").addEventListener("click", () => { $("remind").hidden = true; $("csv-import").click(); });
-$("remind-later").addEventListener("click", () => { $("remind").hidden = true; });
+$("remind-import").addEventListener("click", () => { $("remind").hidden = true; ui.money.remindedOn = today(); keepUi(); $("csv-import").click(); });
+$("remind-later").addEventListener("click", () => { $("remind").hidden = true; ui.money.remindedOn = today(); keepUi(); });
 $("remind-off").addEventListener("click", () => { $("remind").hidden = true; ui.money.remind = false; keepUi(); toast("No more reminders. Turn them back on in Settings → Prices."); });
 
 /* ---------- barcodes: type it, scan it with a barcode scanner (it types like a keyboard and presses Enter) or with
@@ -1418,7 +1513,8 @@ async function lookupWikidata(q, colKey) {
 }
 function refreshPanel(item) {
   const col = COLLECTIONS[ui.col];
-  $("fields").replaceChildren(...col.fields.map(f => fieldEl(f, item)));
+  $("fields").replaceChildren(...fieldsFor(item).map(f => fieldEl(f, item)));
+  $("got-it").hidden = !item.wish || ui.isNew;
   $("cover-preview").replaceWith(Object.assign(coverEl(item), { id: "cover-preview", className: "cover big" }));
   $("photo-clear").hidden = !item.cover;
   $("panel-title").textContent = item.title || (ui.isNew ? `New ${col.one}` : "Untitled");
