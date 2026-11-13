@@ -245,7 +245,7 @@ const Wall = (() => {
   const K = .34;                 // how fast covers shrink with distance (in covers from the middle)
   const DECEL = .998;            // scroll-view deceleration per ms, used to project a flick
   const RESPONSE = 640;          // spring response (ms), critically damped: no overshoot; slow enough to glide into place
-  const ZMIN = .3;               // zoomed all the way out: the Wall curves into a globe
+  const ZMIN = .16;              // zoomed all the way out: the Wall curves into a globe
   let list = [], TW = 300, th = 400, px = 340, py = 440, C = 1, R = 1, vw = 0, vh = 0;
   let z = 1, zt = 1, ZMAX = 1.7; // zoom (1 = the normal Wall); all the way in, one cover fills the view
   let cam = { x: 0, y: 0 }, vel = { x: 0, y: 0 }, target = null, raf = 0, last = 0, wheelT = 0;
@@ -666,6 +666,7 @@ function menuOpen(open) {
 }
 appear.btn.addEventListener("click", () => menuOpen(!appear.menu.classList.contains("open")));
 appear.menu.addEventListener("click", e => {
+  if (e.target.closest("#examples-add, #examples-remove")) return;
   const b = e.target.closest("[data-theme]"); if (!b) return;
   ui.theme = b.dataset.theme; keepUi(); applyTheme(); menuOpen(false); appear.btn.focus();
 });
@@ -690,3 +691,71 @@ appear.menu.addEventListener("keydown", e => {
   if (!COLLECTIONS[ui.col]) ui.col = "games";
   render();
 })();
+
+/* ---------- examples: 100 made-up items with generated poster art, to try the Wall and the globe with a full library.
+   Each is marked example: true; "Remove examples" deletes exactly those (and their covers) and nothing else. ---------- */
+const EX_A = ["Last", "Silent", "Hollow", "Crimson", "Northern", "Paper", "Glass", "Iron", "Midnight", "Electric", "Distant", "Golden",
+  "Broken", "Velvet", "Burning", "Frozen", "Hidden", "Wild", "Neon", "Quiet", "Lunar", "Salt", "Amber", "Restless"];
+const EX_B = ["Signal", "Harbor", "Kingdom", "Orchard", "Engine", "Tide", "Garden", "Circuit", "Lantern", "Frontier", "Echo", "Atlas",
+  "Meridian", "Comet", "Canyon", "Archive", "Voyage", "Monarch", "Reverie", "Station", "Horizon", "Cathedral", "Static", "Mirage"];
+const EX_PEOPLE = ["A. Moreau", "K. Tanaka", "L. Okafor", "M. Lindqvist", "S. Varga", "R. Castell", "E. Novak", "J. Halloran", "N. Petrakis", "I. Duarte"];
+function exRand(seed) { let x = seed >>> 0 || 1; return () => ((x = (x * 1664525 + 1013904223) >>> 0) / 4294967296); }
+async function exPoster(title, ratio, rnd) {
+  const W = 600, H = Math.round(W / ratio), c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d"), h1 = Math.floor(rnd() * 360), h2 = (h1 + 30 + rnd() * 120) % 360, dark = rnd() < .6;
+  const bg = g.createLinearGradient(0, 0, W * rnd(), H);
+  bg.addColorStop(0, `hsl(${h1} ${45 + rnd() * 40}% ${dark ? 14 : 62}%)`); bg.addColorStop(1, `hsl(${h2} ${40 + rnd() * 45}% ${dark ? 30 : 38}%)`);
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  const style = Math.floor(rnd() * 4);
+  g.globalCompositeOperation = "screen";
+  for (let k = 0; k < 6 + rnd() * 10; k++) {
+    g.fillStyle = g.strokeStyle = `hsla(${(h1 + rnd() * 80) % 360} 90% ${50 + rnd() * 30}% / ${.12 + rnd() * .35})`;
+    const x = rnd() * W, y = rnd() * H * .75, r = 20 + rnd() * W * .45;
+    if (style === 0) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+    else if (style === 1) { g.lineWidth = 4 + rnd() * 26; g.beginPath(); g.arc(W / 2, H * .38, r, 0, 7); g.stroke(); }
+    else if (style === 2) { g.save(); g.translate(x, y); g.rotate(rnd() * 3.14); g.fillRect(-r, -6 - rnd() * 30, r * 2, 12 + rnd() * 60); g.restore(); }
+    else { g.beginPath(); g.moveTo(x, y); g.lineTo(x + r, y + r * 1.4); g.lineTo(x - r, y + r * 1.2); g.closePath(); g.fill(); }
+  }
+  g.globalCompositeOperation = "source-over";
+  const shade = g.createLinearGradient(0, H * .5, 0, H); shade.addColorStop(0, "rgba(0,0,0,0)"); shade.addColorStop(1, "rgba(0,0,0,.7)");
+  g.fillStyle = shade; g.fillRect(0, H * .5, W, H * .5);
+  g.fillStyle = "#fff"; g.textBaseline = "alphabetic"; g.font = `700 ${Math.round(W * .1)}px system-ui, sans-serif`;
+  const words = title.toUpperCase().split(" "); let y = H - W * .09 - (words.length - 1) * W * .105;
+  for (const w of words) { g.fillText(w, W * .07, y, W * .86); y += W * .105; }
+  g.font = `600 ${Math.round(W * .03)}px system-ui, sans-serif`; g.fillStyle = "rgba(255,255,255,.7)"; g.fillText("EXAMPLE", W * .07, W * .09);
+  const blob = await new Promise(r => c.toBlob(r, "image/jpeg", .85));
+  return new Uint8Array(await blob.arrayBuffer());
+}
+async function addExamples() {
+  const colKey = ui.col, rnd = exRand(Date.now()), ratio = { books: 2 / 3, movies: 2 / 3, consoles: 1 }[colKey] || 3 / 4;
+  const btn = $("examples-add"); btn.disabled = true;
+  try {
+    for (let n = 0; n < 100; n++) {
+      const title = EX_A[Math.floor(rnd() * EX_A.length)] + " " + EX_B[Math.floor(rnd() * EX_B.length)];
+      const pick = a => a[Math.floor(rnd() * a.length)];
+      const item = { id: uid(), title, added: today(), example: true };
+      if (colKey === "games") item.platform = pick(PLATFORMS);
+      if (colKey === "consoles") item.manufacturer = pick(MAKERS);
+      if (colKey === "books") item.author = pick(EX_PEOPLE);
+      if (colKey === "movies") { item.kind = rnd() < .75 ? "Movie" : "Season"; item.format = pick(["4K UHD", "Blu-ray", "DVD"]); if (item.kind === "Movie") item.year = String(1970 + Math.floor(rnd() * 56)); else item.season = String(1 + Math.floor(rnd() * 5)); }
+      const name = item.id + ".jpg";
+      await Store.putCover(name, await exPoster(title, ratio, rnd));
+      item.cover = name; lib[colKey].push(item);
+      btn.textContent = `Adding examples… ${n + 1}/100`;
+    }
+    await persist(); render(); toast(`Added 100 example ${COLLECTIONS[colKey].many || COLLECTIONS[colKey].label.toLowerCase()}`);
+  } catch (err) { toast("Couldn't add the examples: " + err, true); }
+  finally { btn.disabled = false; btn.textContent = "Add 100 examples"; }
+}
+async function removeExamples() {
+  let gone = 0;
+  for (const c of Object.keys(COLLECTIONS)) {
+    const keep = [];
+    for (const i of lib[c]) { if (i.example) { gone++; if (i.cover) await Store.delCover(i.cover).catch(() => {}); } else keep.push(i); }
+    lib[c] = keep;
+  }
+  if (ui.sel && !current()) closePanel();
+  await persist(); render(); toast(gone ? `Removed ${gone} examples` : "No examples to remove");
+}
+$("examples-add").addEventListener("click", () => { menuOpen(false); addExamples(); });
+$("examples-remove").addEventListener("click", () => { menuOpen(false); removeExamples(); });

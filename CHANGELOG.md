@@ -22,8 +22,10 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
   season(s), year, format, edition (steelbook, collector's, Criterion…), Blu-ray and DVD regions, discs,
   studio/distributor, director/creator, condition, purchase details; 2:3 poster covers.
 - Wall zoom: scroll in until one cover fills the view, scroll out and the Wall bends into a real 3D globe (covers sit
-  on the sphere and turn away toward its edge, the far side is hidden, dragging spins it) (also `+`, `-`, `0`;
+  on the sphere and turn away toward its edge, the far side is hidden, dragging spins it); zoomed out further, with smaller covers, so the ball reads round instead of faceted) (also `+`, `-`, `0`;
   trackpad pinch). Sideways scroll and Shift+scroll still pan.
+- Examples (in the ◐ menu): "Add 100 examples" fills the open collection with made-up titles and generated poster
+  art, to try the Wall and globe with a full library; "Remove examples" deletes exactly those and nothing else.
 - Changing view or collection cross-fades the content instead of switching at once (header stays put).
 - **Consoles**, a third collection next to Games and Books: maker, model number, edition/colour, region, serial
   number, condition, completeness, modified, storage, purchase details.
