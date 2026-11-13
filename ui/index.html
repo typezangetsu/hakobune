@@ -32,6 +32,7 @@
   </label>
   <button type="button" class="icon gear" id="settings-btn" aria-label="Settings" title="Settings" aria-haspopup="dialog">⚙</button>
   <button type="button" class="btn primary" id="add">Add</button>
+  <button type="button" class="static-btn" id="static-btn" aria-pressed="true">Static</button>
 </header>
 
 <main id="main">
@@ -130,7 +131,7 @@
         <fieldset class="opts" id="vhs-opts">
           <legend>VHS footage, laid over the whole window like a camcorder recording</legend>
           <label class="check">Strength <select id="vhs-fx" data-vhs="fx"><option value="full">Full</option><option value="light">Light: easier to read</option><option value="off">Off: only the layout</option></select></label>
-          <label class="check"><input type="checkbox" id="vhs-noise" data-vhs="noise"> Grain</label>
+          <label class="check"><input type="checkbox" id="vhs-noise" data-vhs="noise"> Static (also on the toolbar)</label>
           <label class="check"><input type="checkbox" id="vhs-hs" data-vhs="hs"> Head-switching lines along the bottom</label>
           <label class="check"><input type="checkbox" id="vhs-scan" data-vhs="scan"> Scanlines</label>
           <label class="check"><input type="checkbox" id="vhs-stamp" data-vhs="stamp"> Camcorder date stamp</label>
@@ -172,9 +173,10 @@
       </section>
       <section>
         <h3>Import and export</h3>
-        <p class="hint" id="csv-hint">CSV files open in Excel, Numbers, LibreOffice and Google Sheets. The first row names the columns; Title is the only one needed. Rows already in the collection (same title and the same platform, author or format) are skipped. Exports from other collection apps can be imported too: games and consoles go to their own collections, items already here are filled in rather than added twice, and importing a newer export updates current values.</p>
+        <p class="hint" id="csv-hint">CSV files open in Excel, Numbers, LibreOffice and Google Sheets. Export one collection or everything in one file (it gets a Collection column); the Wishlist column keeps wished-for items apart. Import… takes either: rows go to the collection named in their Collection column, or to the open one. Title is the only column needed, and rows already here are skipped. Exports from other collection apps can be imported too: their games and consoles go to their own collections, items already here are filled in rather than added twice, and a newer export updates current values.</p>
         <div class="row">
           <button type="button" class="btn small" id="csv-export">Export as CSV</button>
+          <button type="button" class="btn small" id="csv-export-all">Export everything as CSV</button>
           <label class="btn small" id="csv-import-label">Import…<input type="file" id="csv-import" accept=".csv,text/csv,.zip,.ged,.db" hidden></label>
           <button type="button" class="btn small quiet" id="csv-example">Save an example CSV</button>
           <button type="button" class="btn small quiet" id="csv-folder" hidden>Open the Exports folder</button>

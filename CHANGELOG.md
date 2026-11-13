@@ -5,6 +5,10 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 ## Unreleased
 
 ### Fixed
+- Switching collection is instant (no fade); switching view is a short plain fade. In VHS, covers waiting for
+  their picture are dark, so nothing flashes white.
+- Wall: no white flicker while spinning the globe or moving across the Wall, and a cover that fails to load shows
+  the title instead of the previous cover.
 - Wall: covers flickered while zooming out from one poster and while spinning the globe. Each cover on screen now keeps
   its own element (it no longer swaps titles and reloads its picture every frame), a new picture replaces the old one
   only once it's decoded, and the 3D perspective is built into each cover instead of changing on the Wall every frame.
@@ -58,6 +62,11 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 - **Search by title on eBay, Amazon and PriceCharting** from an item's panel: opens the browser on the store's search
   for the title (plus platform, maker, format or author). "eBay sold" shows sold listings, what copies really went
   for. Euro uses ebay.de / amazon.de, yen amazon.co.jp, US dollar the .com sites.
+- **CSV for every collection at once**: "Export everything as CSV" writes all four collections to one file with a
+  Collection column; Import… sends each row to the collection it names (or the open one). A Wishlist column keeps
+  wished-for items on the wishlist both ways. The example CSV now shows all four collections.
+- **VHS static** is fainter, fades in, and stays at the edges of the picture; a Static switch on the toolbar turns
+  it off and on.
 - **Bulk edit** in the List view: tick items (shift-click ticks a run, the header box ticks everything shown), then
   set region and edition on all of them at once, or remove the edition. Undo puts each item back as it was.
 - **VHS** appearance: an old file-sharing client from around 1999 under a camcorder recording. Grey bevelled windows,

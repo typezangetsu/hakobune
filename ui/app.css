@@ -237,16 +237,10 @@ body.view-wall.panel-open main { padding-right: var(--panel-w); }
 /* ---- Changing view or collection: only the content area transitions; the header doesn't move ---- */
 main { view-transition-name: content; }
 ::view-transition-group(root) { animation: none; }
-::view-transition-old(content) { animation: vt-out .18s cubic-bezier(.4, 0, 1, 1) both; }
-::view-transition-new(content) { animation: vt-in .34s cubic-bezier(.2, .8, .2, 1) .06s both; }
-@keyframes vt-out { to { opacity: 0; transform: scale(.985); filter: blur(4px); } }
-@keyframes vt-in { from { opacity: 0; transform: scale(1.015); filter: blur(4px); } }
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-old(content) { animation: vt-fade-out .16s ease both; }
-  ::view-transition-new(content) { animation: vt-fade-in .2s ease both; }
-  @keyframes vt-fade-out { to { opacity: 0; } }
-  @keyframes vt-fade-in { from { opacity: 0; } }
-}
+::view-transition-old(content) { animation: vt-fade-out .12s linear both; }
+::view-transition-new(content) { animation: vt-fade-in .16s linear both; }
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes vt-fade-in { from { opacity: 0; } }
 
 /* ---- Settings: a centred window over a dimmed app (a modal task); grows out of the middle ---- */
 .icon.gear { width: 2rem; height: 2rem; font-size: 1.05rem; background: var(--fill); color: var(--ink); }
@@ -310,7 +304,7 @@ main { view-transition-name: content; }
 /* toolbar, search row and tabs */
 :root[data-theme="vhs"] .bar {
   display: grid; grid-template-columns: max-content max-content max-content 1fr; grid-template-rows: 3.375rem 2rem 1.875rem;
-  grid-template-areas: "seg add gear ." "q q sort own" "tabs tabs tabs tabs"; gap: 0 2px; padding: 0 .375rem; align-items: center;
+  grid-template-columns: max-content max-content max-content max-content auto auto 1fr; grid-template-areas: "seg add gear static . . ." "q q q q sort own ." "tabs tabs tabs tabs tabs tabs tabs"; gap: 0 2px; padding: 0 .375rem; align-items: center;
   background: var(--face); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none;
 }
 :root[data-theme="vhs"] .bar::before { content: ""; grid-row: 1; grid-column: 1 / -1; align-self: stretch; margin: 0 -.375rem; box-shadow: inset 0 1px var(--lo), inset 0 2px var(--hi), inset 0 -1px var(--hi), inset 0 -2px var(--lo); }
@@ -413,7 +407,11 @@ main { view-transition-name: content; }
 :root.fx-light .footage, :root.fx-full .footage { display: block; position: fixed; inset: 0; z-index: 9000; pointer-events: none; }
 .footage > * { position: absolute; inset: 0; }
 .ft-tint { background: linear-gradient(rgba(70, 108, 136, .17), rgba(44, 76, 106, .22)); }
-.ft-noise { width: 100%; height: 100%; opacity: .06; display: none; }
+.ft-noise { width: 100%; height: 100%; opacity: .045; display: none;
+  /* fades out toward the middle: the static sits at the edges of the picture, the content stays clean */
+  -webkit-mask-image: radial-gradient(ellipse 70% 65% at 50% 50%, transparent 35%, #000 100%); mask-image: radial-gradient(ellipse 70% 65% at 50% 50%, transparent 35%, #000 100%);
+  animation: static-in 1.2s ease both; }
+@keyframes static-in { from { opacity: 0; } }
 .ft-scan { background: repeating-linear-gradient(rgba(0, 0, 0, .07) 0 1px, transparent 1px 3px); display: none; }
 .ft-vig { background: radial-gradient(ellipse 78% 74% at 50% 48%, transparent 55%, rgba(4, 8, 16, .5) 100%); }
 .ft-hs { top: auto; height: 14px; display: none; overflow: hidden; }
@@ -424,7 +422,7 @@ main { view-transition-name: content; }
 .ft-stamp { inset: auto auto 2.5rem 1.75rem; display: none; font: 700 20px/1 "Courier New", "DejaVu Sans Mono", monospace; color: #f4f1e8; letter-spacing: .06em; white-space: pre;
   text-shadow: 2px 0 rgba(255, 60, 60, .5), -2px 0 rgba(60, 140, 255, .45), 0 0 6px rgba(0, 0, 0, .6); }
 :root.fx-noise .ft-noise, :root.fx-scan .ft-scan, :root.fx-hs .ft-hs, :root.fx-stamp .ft-stamp { display: block; }
-:root.fx-light .ft-tint, :root.fx-light .ft-hs { opacity: .5; } :root.fx-light .ft-vig { opacity: .45; } :root.fx-light .ft-noise { opacity: .035; }
+:root.fx-light .ft-tint, :root.fx-light .ft-hs { opacity: .5; } :root.fx-light .ft-vig { opacity: .45; } :root.fx-light .ft-noise { opacity: .025; }
 /* soft, washed-out covers with colour fringes, and fringed text */
 :root.fx-full body { text-shadow: .7px 0 rgba(220, 30, 50, .32), -.7px 0 rgba(30, 90, 230, .28); }
 :root.fx-light body { text-shadow: .5px 0 rgba(220, 30, 50, .2), -.5px 0 rgba(30, 90, 230, .18); }
@@ -507,3 +505,19 @@ main { view-transition-name: content; }
 :root[data-theme="vhs"] .seg [data-view="stats"]::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 28'%3E%3Crect x='2' y='2' width='28' height='24' fill='%23fff' stroke='%23000'/%3E%3Crect x='6' y='14' width='4' height='9' fill='%232c5fb5'/%3E%3Crect x='12' y='8' width='4' height='15' fill='%23c4202c'/%3E%3Crect x='18' y='11' width='4' height='12' fill='%23d08a12'/%3E%3Crect x='24' y='5' width='4' height='18' fill='%232a8f3a'/%3E%3C/svg%3E"); }
 .search-on { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .375rem; }
 .search-on .lookup-note { margin-right: .125rem; }
+
+/* Wall: no spotlight sheen while moving or as a globe; a tile waits, unseen, for its cover */
+.wall.moving .tile::after, .wall.globe .tile::after { opacity: 0; transition: none; }
+.wall.globe .tile.center { box-shadow: var(--shadow); }
+.tile.wait { visibility: hidden; }
+/* the static switch: only in the VHS appearance, on the toolbar */
+.static-btn { display: none; }
+:root[data-theme="vhs"] .static-btn { grid-area: static; display: grid; justify-items: center; align-content: center; gap: 2px; min-width: 3.875rem; height: 3rem; margin-left: .5rem; padding: 0 .375rem;
+  border: 0; background: transparent; color: var(--ink); font: 11px/1.2 var(--ui); cursor: pointer; }
+:root[data-theme="vhs"] .static-btn::before { content: ""; width: 32px; height: 28px; background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 28'%3E%3Crect x='2' y='3' width='28' height='20' fill='%23202020' stroke='%23000'/%3E%3Cpath d='M5 7h3M10 7h2M15 7h4M22 7h3M6 11h2M11 11h5M19 11h2M24 11h3M5 15h4M12 15h2M17 15h3M23 15h2M7 19h3M13 19h4M20 19h5' stroke='%23d8d8d8'/%3E%3Crect x='12' y='24' width='8' height='3' fill='%23808080'/%3E%3C/svg%3E"); }
+:root[data-theme="vhs"] .static-btn[aria-pressed="false"]::before { opacity: .35; }
+@media (hover: hover) { :root[data-theme="vhs"] .static-btn:hover { box-shadow: var(--out1); } }
+:root[data-theme="vhs"] .static-btn[aria-pressed="true"] { box-shadow: var(--in1); background: repeating-conic-gradient(var(--face) 0 25%, #e4e4e4 0 50%) 0 0 / 2px 2px; }
+/* VHS: covers waiting for their picture are dark like the viewfinder, never a light flash */
+:root[data-theme="vhs"] .tile { background: #161b22; }
+:root[data-theme="vhs"] .tile .ph { color: #4a5563; }

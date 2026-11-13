@@ -410,15 +410,19 @@ const Wall = (() => {
     if (t.itemId === item.id && t.cover === (item.cover || null)) return;
     t.itemId = item.id; t.dataset.id = item.id; t.cover = item.cover || null;
     t.querySelector(".ph").textContent = initials(item.title);
-    if (!item.cover) { t.img?.remove(); t.img = null; return; }
-    // keep the old picture until the new one is decoded, so a cover never shows blank for a frame
+    if (!item.cover) { t.img?.remove(); t.img = null; t.classList.remove("wait"); return; }
+    // keep the old picture until the new one is decoded, so a cover never shows blank for a frame; a brand-new tile
+    // stays invisible until then (its light placeholder flashed white as covers came round the globe)
     const want = item.cover;
+    if (!t.img) t.classList.add("wait");
+    const drop = () => { if (t.cover !== want) return; t.img?.remove(); t.img = null; t.classList.remove("wait"); };   // no picture: show the title, never the last cover
     coverURL(want).then(async u => {
-      if (!u || t.cover !== want) return;
-      const img = h("img", { alt: "", draggable: false, src: u });
-      try { await img.decode(); } catch (_) {}
       if (t.cover !== want) return;
-      t.img?.remove(); t.img = img; t.append(img);
+      if (!u) return drop();
+      const img = h("img", { alt: "", draggable: false, src: u });
+      try { await img.decode(); } catch (_) { return drop(); }
+      if (t.cover !== want) return;
+      t.img?.remove(); t.img = img; t.append(img); t.classList.remove("wait");
     });
   }
   // CSS 4x4 matrices, column-major as matrix3d() takes them
@@ -499,6 +503,10 @@ const Wall = (() => {
     for (const t of spare) if (t.style.display !== "none") t.style.display = "none";
     live = next;
     if (centerEl !== best) { centerEl?.classList.remove("center"); best?.classList.add("center"); centerEl = best; }
+    // the light on the spotlight cover only while the Wall rests flat: during a spin or as a globe the middle cover
+    // changes every few frames, and its fading sheen showed as white flicker
+    root.classList.toggle("moving", !!(drag || target || z !== zt));
+    root.classList.toggle("globe", g > .02);
     showLabel();
   }
 
@@ -742,10 +750,10 @@ $("empty-add").addEventListener("click", e => { if (e.currentTarget.dataset.act 
 for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("click", () => {
   if (ui.col === b.dataset.col) return;
   if (ui.sel || ui.isNew) closePanel();
-  swap(() => { ui.col = b.dataset.col; ui.picked.clear(); bulkUndo = null; $("q").value = ui.q = ""; keepUi(); Wall.reset(); render(); $("main").scrollTop = 0; });
+  // switching collection is instant: the new covers replace the old ones in place, no fade
+  ui.col = b.dataset.col; ui.picked.clear(); bulkUndo = null; $("q").value = ui.q = ""; keepUi(); Wall.reset(); render(); $("main").scrollTop = 0;
 });
-// switching view or collection: the old content fades and sinks back while the new one rises in (a cross-fade with
-// reduced motion); the header stays put
+// switching view (Wall, Grid, List, Stats): a short plain cross-fade of the content; the header stays put
 function swap(change) {
   if (!document.startViewTransition) { change(); return; }
   document.startViewTransition(change);
@@ -792,6 +800,7 @@ function applyTheme() {
   de.classList.toggle("fx-light", fx && ui.vhs.fx === "light");
   de.classList.toggle("fx-full", fx && ui.vhs.fx !== "light");
   for (const k of ["noise", "hs", "scan", "stamp"]) de.classList.toggle("fx-" + k, fx && !!ui.vhs[k]);
+  $("static-btn").setAttribute("aria-pressed", String(!!ui.vhs.noise)); $("static-btn").title = ui.vhs.noise ? "Turn the static off" : "Turn the static on";
   for (const b of document.querySelectorAll(".theme-pick [data-theme]")) b.setAttribute("aria-checked", String(b.dataset.theme === t));
   $("vhs-opts").disabled = t !== "vhs";
   try { T?.window.getCurrentWindow().setTheme(t === "system" ? null : t === "vhs" ? "light" : t); } catch (e) {}
@@ -803,7 +812,7 @@ const Footage = (() => {
   const c = $("ft-noise"), g = c.getContext("2d"), img = g.createImageData(c.width, c.height);
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   let grain = false, last = 0, clock = 0;
-  function paint() { const p = img.data; for (let i = 0; i < p.length; i += 4) { p[i] = p[i + 1] = p[i + 2] = Math.random() * 255 | 0; p[i + 3] = 255; } g.putImageData(img, 0, 0); }
+  function paint() { const p = img.data; for (let i = 0; i < p.length; i += 4) { p[i] = p[i + 1] = p[i + 2] = 72 + Math.random() * 112 | 0; p[i + 3] = 255; } g.putImageData(img, 0, 0); }
   function loop(t) { if (!grain) return; if (t - last > 50) { paint(); last = t; } requestAnimationFrame(loop); }
   function tick() {
     const d = new Date(), mon = ["JAN.", "FEB.", "MAR.", "APR.", "MAY", "JUN.", "JUL.", "AUG.", "SEP.", "OCT.", "NOV.", "DEC."][d.getMonth()];
@@ -830,7 +839,7 @@ function syncSettings() {
   const col = COLLECTIONS[ui.col];
   $("examples-add").textContent = `Add 100 examples to ${col.label}`;
   $("csv-export").textContent = `Export ${col.label} as CSV`;
-  $("csv-import-label").firstChild.textContent = `Import into ${col.label}…`;
+  $("csv-import-label").firstChild.textContent = "Import…";
   $("money-cur").value = ui.money.cur;
   $("money-remind").checked = ui.money.remind !== false;
   $("money-remind-days").value = ui.money.remindDays || 30; $("money-remind-days").disabled = ui.money.remind === false;
@@ -838,7 +847,7 @@ function syncSettings() {
   for (const el of document.querySelectorAll("[data-source]")) el.checked = ui.sources[el.dataset.source] !== false;
   $("pc-status").textContent = ui.keys.pricecharting ? (ui.money.autoOn ? `Updated automatically, last on ${ui.money.autoOn}.` : "Current values will update automatically.") : "";
   $("money-rate").textContent = ui.money.ratesOn ? `Rates of ${ui.money.ratesOn}: 1 US$ = ${ui.money.rates.EUR} € = ${ui.money.rates.JPY} ¥.` : "No exchange rates yet: they're fetched when you're online.";
-  $("csv-example").textContent = `Save an example ${col.label} CSV`;
+  $("csv-example").textContent = "Save an example CSV";
   $("csv-folder").hidden = !T;
 }
 $("settings-btn").addEventListener("click", () => { syncSettings(); settings.showModal(); });
@@ -848,6 +857,7 @@ document.querySelector(".theme-pick").addEventListener("click", e => {
   const b = e.target.closest("[data-theme]"); if (!b) return;
   ui.theme = b.dataset.theme; keepUi(); applyTheme();
 });
+$("static-btn").addEventListener("click", () => { ui.vhs.noise = !ui.vhs.noise; keepUi(); applyTheme(); syncSettings(); });
 $("vhs-opts").addEventListener("change", e => { const k = e.target.dataset.vhs; if (!k) return; ui.vhs[k] = e.target.type === "checkbox" ? e.target.checked : e.target.value; keepUi(); applyTheme(); });
 $("money-remind").addEventListener("change", e => { ui.money.remind = e.target.checked; keepUi(); syncSettings(); });
 $("money-remind-days").addEventListener("change", e => { ui.money.remindDays = Math.min(365, Math.max(1, Math.round(Number(e.target.value)) || 30)); e.target.value = ui.money.remindDays; keepUi(); });
@@ -965,12 +975,27 @@ $("examples-remove").addEventListener("click", () => { settings.close(); removeE
    import also accepts the internal names, in any order and any case. Excel-friendly: UTF-8 with a BOM, CRLF, and
    files saved by European Excel (semicolons) read fine. ---------- */
 const csvCell = v => { const t = v == null ? "" : String(v); return /[",;\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-function toCSV(colKey, rows) {
-  const col = COLLECTIONS[colKey], keys = [...col.fields.map(f => f.k), "added"];
-  const head = keys.map(k => csvCell(label(colKey, k) === "Recently added" ? "Added" : label(colKey, k)));
-  return "﻿" + [head.join(","), ...rows.map(r => keys.map(k => csvCell(MONEY.has(k) ? amountIn(r, k, shownCur(r)) : r[k])).join(","))].join("\r\n") + "\r\n";
+/* CSV: one collection or all of them in one file. A file with several collections has a Collection column; every
+   file has a Wishlist column (Yes for wished-for items), so both come back where they were on import. Columns are
+   the fields' names; amounts are written in the currency each item is shown in. */
+const colLabel = k => k === "added" ? "Added" : k;
+function csvColumns(colKeys) {
+  const cols = [];
+  for (const c of colKeys) for (const f of COLLECTIONS[c].fields) if (!cols.includes(f.label)) cols.push(f.label);
+  return [...(colKeys.length > 1 ? ["Collection"] : []), ...cols, "Added", "Wishlist"];
 }
-function parseCSV(text) {
+function toCSV(colKeys, entries) {            // entries: [{ colKey, item }]
+  colKeys = [].concat(colKeys);
+  const head = csvColumns(colKeys);
+  const cell = (colKey, i, h0) => {
+    if (h0 === "Collection") return COLLECTIONS[colKey].label;
+    if (h0 === "Added") return i.added;
+    if (h0 === "Wishlist") return i.wish ? "Yes" : "";
+    const f = COLLECTIONS[colKey].fields.find(x => x.label === h0); if (!f) return "";
+    return MONEY.has(f.k) ? amountIn(i, f.k, shownCur(i)) : i[f.k];
+  };
+  return "\ufeff" + [head.map(csvCell).join(","), ...entries.map(({ colKey, item }) => head.map(h0 => csvCell(cell(colKey, item, h0))).join(","))].join("\r\n") + "\r\n";
+}function parseCSV(text) {
   text = text.replace(/^﻿/, "");
   const first = text.split(/\r?\n/, 1)[0], sep = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ";" : ",";
   const rows = []; let row = [], cell = "", q = false;
@@ -987,13 +1012,14 @@ function parseCSV(text) {
 }
 const csvName = (colKey, what) => `${what}-${colKey}-${today()}.csv`;
 const dupKey = (colKey, i) => [i.title, i.platform || i.author || i.format || i.manufacturer || ""].map(v => String(v || "").trim().toLowerCase()).join("|");
-async function exportCSV() {
-  const colKey = ui.col, rows = items().filter(i => !i.example);
-  if (!rows.length) { toast(`Nothing to export: ${COLLECTIONS[colKey].label} has no items of your own yet`); return; }
-  try { const where = await Store.exportFile(csvName(colKey, "memory-archive"), toCSV(colKey, rows)); toast(`Exported ${rows.length} to ${where}`); }
+async function exportCSV(all) {
+  const keys = all ? Object.keys(COLLECTIONS) : [ui.col];
+  const entries = keys.flatMap(colKey => lib[colKey].filter(i => !i.example).map(item => ({ colKey, item })));
+  if (!entries.length) { toast(all ? "Nothing to export: no items of your own yet" : `Nothing to export: ${COLLECTIONS[ui.col].label} has no items of your own yet`); return; }
+  const name = all ? `memory-archive-all-${today()}.csv` : csvName(ui.col, "memory-archive");
+  try { const where = await Store.exportFile(name, toCSV(keys, entries)); toast(`Exported ${entries.length} to ${where}`); }
   catch (e) { toast("Couldn't export: " + e, true); }
-}
-async function exampleCSV() {
+}async function exampleCSV() {
   const colKey = ui.col;
   const sample = {
     games: [{ title: "The Legend of Zelda: Ocarina of Time", platform: "Nintendo 64", region: "PAL", condition: "Good", completeness: "Complete in box", boughtFrom: "Flea market", boughtOn: "2024-05-12", price: 45, notes: "Gold cartridge" },
@@ -1004,42 +1030,55 @@ async function exampleCSV() {
              { title: "Twin Peaks", kind: "Complete series", season: "1-3", format: "Blu-ray", region: "B (Europe, Africa, Oceania)", discs: 21, director: "David Lynch, Mark Frost", condition: "Good" }],
     books: [{ title: "Dune", author: "Frank Herbert", series: "Dune", format: "Paperback", language: "English", pages: 617, isbn: "9780441172719", condition: "Good", price: 9.99 },
             { title: "Akira, Vol. 1", author: "Katsuhiro Otomo", series: "Akira", format: "Comic / manga", language: "English", pages: 364, isbn: "9781935429005", condition: "Like new" }],
-  }[colKey].map(r => ({ added: today(), ...r }));
-  try { const where = await Store.exportFile(`example-${colKey}.csv`, toCSV(colKey, sample)); toast(`Saved an example CSV to ${where}`); if (T) Store.showExports().catch(() => {}); }
+  };
+  // the example has every collection, so it shows the Collection column too; the last game is on the wishlist
+  sample.games.push({ title: "Panzer Dragoon Saga", platform: "Saturn", region: "PAL", completeness: "Complete in box", target: 400, wish: true });
+  const entries = Object.keys(COLLECTIONS).flatMap(k => sample[k].map(r => ({ colKey: k, item: { added: today(), ...r } })));
+  try { const where = await Store.exportFile(`example-all-collections.csv`, toCSV(Object.keys(COLLECTIONS), entries)); toast(`Saved an example CSV to ${where}`); if (T) Store.showExports().catch(() => {}); }
   catch (e) { toast("Couldn't save the example: " + e, true); }
 }
 async function importCSV(file) {
-  const colKey = ui.col, col = COLLECTIONS[colKey];
   let rows;
   try { rows = parseCSV(await file.text()); } catch (e) { toast("Couldn't read that file: " + e, true); return; }
   if (rows.length < 2) { toast("That file has no rows under its header", true); return; }
-  const norm = t => t.trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
-  const byName = new Map();
-  for (const f of col.fields) { byName.set(norm(f.label), f); byName.set(norm(f.k), f); }
-  byName.set("added", { k: "added" }); byName.set("dateadded", { k: "added" }); byName.set("name", col.fields[0]);
-  const head = rows[0].map(h0 => byName.get(norm(h0)) || null);
-  if (!head.some(f => f && f.k === "title")) { toast("No Title column in that file: the first row must name the columns (see the example CSV)", true); return; }
-  const ignored = rows[0].filter((h0, i) => !head[i] && h0.trim());
-  const seen = new Set(items().map(i => dupKey(colKey, i)));
-  let added = 0, dup = 0, untitled = 0;
+  const norm = t => String(t || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
+  const heads = rows[0].map(norm), colAt = heads.indexOf("collection"), wishAt = heads.indexOf("wishlist");
+  // which collection a row belongs to: its Collection cell (name or key), else the open one
+  const byCol = {}; for (const [k, c] of Object.entries(COLLECTIONS)) { byCol[norm(k)] = k; byCol[norm(c.label)] = k; byCol[norm(c.one)] = k; byCol[norm(c.many || "")] = k; }
+  byCol.movies = "movies"; byCol.tv = "movies"; byCol.movie = "movies"; byCol.book = "books"; byCol.game = "games"; byCol.console = "consoles";
+  const maps = {};
+  const fieldMap = colKey => maps[colKey] ||= (() => {
+    const m = new Map(); for (const f of COLLECTIONS[colKey].fields) { m.set(norm(f.label), f); m.set(norm(f.k), f); }
+    m.set("added", { k: "added" }); m.set("dateadded", { k: "added" }); m.set("name", COLLECTIONS[colKey].fields[0]); return m;
+  })();
+  const used = new Set(), counts = {}, seen = {};
+  let dup = 0, untitled = 0;
   for (const r of rows.slice(1)) {
+    if (!r.some(c => String(c).trim())) continue;
+    const colKey = colAt >= 0 ? byCol[norm(r[colAt])] || ui.col : ui.col, m = fieldMap(colKey);
     const item = { id: uid(), added: today() };
-    head.forEach((f, i) => {
-      if (!f) return; const raw = (r[i] ?? "").trim(); if (!raw) return;
+    rows[0].forEach((h0, i) => {
+      const f = m.get(norm(h0)); if (!f) return; used.add(i);
+      const raw = String(r[i] ?? "").trim(); if (!raw) return;
       if (f.type === "number") { const n = Number(raw.replace(/[^\d.,-]/g, "").replace(",", ".")); if (!Number.isNaN(n)) item[f.k] = n; }
       else if (f.options) item[f.k] = f.options.find(o => o.toLowerCase() === raw.toLowerCase()) || raw;
       else item[f.k] = raw;
     });
     if (!item.title) { untitled++; continue; }
-    for (const k of ["price", "value"]) if (known(item[k])) item[k + "Cur"] = item.keepCur || ui.money.cur;
-    const k = dupKey(colKey, item); if (seen.has(k)) { dup++; continue; }
-    if (ui.shelf === "wish") item.wish = true;
-    seen.add(k); lib[colKey].push(item); added++;
+    for (const k of ["price", "value", "target"]) if (known(item[k])) item[k + "Cur"] = item.keepCur || ui.money.cur;
+    if (wishAt >= 0 ? /^(yes|y|true|1|x|wishlist)$/i.test(String(r[wishAt] || "").trim()) : ui.shelf === "wish") item.wish = true;
+    seen[colKey] ||= new Set(lib[colKey].map(i => dupKey(colKey, i) + (i.wish ? "|w" : "")));
+    const k = dupKey(colKey, item) + (item.wish ? "|w" : ""); if (seen[colKey].has(k)) { dup++; continue; }
+    seen[colKey].add(k); lib[colKey].push(item); counts[colKey] = (counts[colKey] || 0) + 1;
   }
+  if (colAt >= 0) used.add(colAt); if (wishAt >= 0) used.add(wishAt);
+  const ignored = rows[0].filter((h0, i) => !used.has(i) && String(h0).trim());
+  const added = Object.values(counts).reduce((a, b) => a + b, 0);
   if (added) { await persist(); render(); }
-  toast([`Imported ${added} into ${col.label}`, dup && `${dup} already there`, untitled && `${untitled} without a title`, ignored.length && `ignored columns: ${ignored.join(", ")}`].filter(Boolean).join(" · "), !added && !dup);
-}
-$("csv-export").addEventListener("click", () => { settings.close(); exportCSV(); });
+  const into = Object.entries(counts).map(([k, n]) => `${n} into ${COLLECTIONS[k].label}`).join(", ");
+  toast([added ? `Imported ${into}` : "Nothing new to import", dup && `${dup} already there`, untitled && `${untitled} without a title`, ignored.length && `ignored columns: ${ignored.join(", ")}`].filter(Boolean).join(" · "), !added && !dup);
+}$("csv-export").addEventListener("click", () => { settings.close(); exportCSV(false); });
+$("csv-export-all").addEventListener("click", () => { settings.close(); exportCSV(true); });
 $("csv-example").addEventListener("click", () => { settings.close(); exampleCSV(); });
 $("csv-folder").addEventListener("click", () => Store.showExports().catch(e => toast("Couldn't open the folder: " + e, true)));
 $("csv-import").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) { settings.close(); importOther(f); } });
@@ -1192,7 +1231,7 @@ async function importOther(file) {
 for (const b of document.querySelectorAll(".shelf button")) b.addEventListener("click", () => {
   const shelf = b.dataset.shelf === "wish" ? "wish" : "owned"; if ((ui.shelf || "owned") === shelf) return;
   if (ui.sel || ui.isNew) closePanel();
-  swap(() => { ui.shelf = shelf; ui.picked.clear(); keepUi(); Wall.reset(); render(); $("main").scrollTop = 0; });
+  ui.shelf = shelf; ui.picked.clear(); keepUi(); Wall.reset(); render(); $("main").scrollTop = 0;
 });
 $("got-it").addEventListener("click", async () => {
   const item = current(); if (!item?.wish) return;
