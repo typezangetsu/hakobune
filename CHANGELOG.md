@@ -17,6 +17,9 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
   the middle cover; snapping glides in more slowly.
 
 ### Added
+- **Movies & TV**, a fourth collection (DVD, Blu-ray, 4K UHD, VHS, LaserDisc): movie or series / season / box set,
+  season(s), year, format, edition (steelbook, collector's, Criterion…), Blu-ray and DVD regions, discs,
+  studio/distributor, director/creator, condition, purchase details; 2:3 poster covers.
 - Wall zoom: scroll in until one cover fills the view, scroll out and the Wall curves into a globe (also `+`, `-`, `0`;
   trackpad pinch). Sideways scroll and Shift+scroll still pan.
 - Changing view or collection cross-fades the content instead of switching at once (header stays put).

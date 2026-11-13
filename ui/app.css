@@ -90,7 +90,7 @@ body.panel-open main { padding-right: calc(var(--panel-w) + 1.25rem); }
   position: relative; aspect-ratio: var(--ratio, 3 / 4); border-radius: var(--radius); overflow: hidden; background: var(--fill2);
   box-shadow: var(--shadow); display: grid; place-items: center; transition: transform .2s var(--spring), box-shadow .2s ease;
 }
-.books .cover { --ratio: 2 / 3; }
+.books .cover, .movies .cover { --ratio: 2 / 3; }
 .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .25s ease; }
 .cover img.ready { opacity: 1; }
 .cover .ph { padding: .75rem; text-align: center; font-size: 1.375rem; line-height: 1.1; font-weight: 600; letter-spacing: -.02em; color: var(--ink3); overflow-wrap: anywhere; }

@@ -13,6 +13,7 @@
   <div class="tabs" role="tablist" aria-label="Collection">
     <button role="tab" type="button" data-col="games" aria-selected="true">Games <span class="n" id="n-games"></span></button>
     <button role="tab" type="button" data-col="consoles" aria-selected="false">Consoles <span class="n" id="n-consoles"></span></button>
+    <button role="tab" type="button" data-col="movies" aria-selected="false">Movies &amp; TV <span class="n" id="n-movies"></span></button>
     <button role="tab" type="button" data-col="books" aria-selected="false">Books <span class="n" id="n-books"></span></button>
   </div>
   <input id="q" class="search" type="search" placeholder="Search" aria-label="Search this collection" autocomplete="off" spellcheck="false">
@@ -74,7 +75,7 @@
 </aside>
 
 <footer class="status"><span id="count"></span><span class="where" id="where"></span></footer>
-<datalist id="platforms"></datalist><datalist id="makers"></datalist>
+<datalist id="platforms"></datalist><datalist id="makers"></datalist><datalist id="editions"></datalist>
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="app.js"></script>
 </body>

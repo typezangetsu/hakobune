@@ -1,4 +1,4 @@
-/* Memory Archive: one app, two collections (Games, Books). All saving goes through Store: in the desktop app that is
+/* Memory Archive: one app, four collections (Games, Consoles, Movies & TV, Books). All saving goes through Store: in the desktop app that is
    the Rust side (library.json and covers/ in the data folder next to the app); opened as a plain page (layout work) it
    is the browser's own storage. Every edit saves by itself; nothing to remember to press. */
 "use strict";
@@ -55,6 +55,27 @@ const COLLECTIONS = {
     ],
     columns: ["title", "manufacturer", "model", "edition", "region", "condition", "completeness", "price"],
   },
+  movies: {
+    label: "Movies & TV", one: "title", many: "movies and shows", sub: i => [i.format, i.kind === "Movie" || !i.kind ? i.year : [i.kind, i.season].filter(Boolean).join(" ")].filter(Boolean).join(" · "),
+    fields: [
+      { k: "title", label: "Title", wide: true, required: true },
+      { k: "kind", label: "Type", options: ["", "Movie", "TV series", "Season", "Complete series", "Mini-series", "Collection / box set"] },
+      { k: "season", label: "Season(s)" },
+      { k: "year", label: "Year", type: "number" },
+      { k: "format", label: "Format", options: ["", "4K UHD", "4K UHD + Blu-ray", "Blu-ray", "Blu-ray 3D", "DVD", "VHS", "LaserDisc"] },
+      { k: "edition", label: "Edition", list: "editions" },
+      { k: "region", label: "Region", options: ["", "Region free", "A (Americas, East Asia)", "B (Europe, Africa, Oceania)", "C (Asia)", "DVD 1", "DVD 2", "DVD 3", "DVD 4", "DVD 5", "DVD 6"] },
+      { k: "discs", label: "Discs", type: "number" },
+      { k: "studio", label: "Studio / distributor" },
+      { k: "director", label: "Director / creator" },
+      { k: "condition", label: "Condition", options: CONDITION },
+      { k: "boughtFrom", label: "Bought from" },
+      { k: "boughtOn", label: "Bought on", type: "date" },
+      { k: "price", label: "Price", type: "number" },
+      { k: "notes", label: "Notes", type: "textarea", wide: true },
+    ],
+    columns: ["title", "kind", "year", "format", "edition", "region", "condition", "price"],
+  },
   books: {
     label: "Books", one: "book", sub: i => i.author,
     fields: [
@@ -75,9 +96,10 @@ const COLLECTIONS = {
     columns: ["title", "author", "series", "format", "language", "condition", "price"],
   },
 };
+const EDITIONS = ["Standard", "Steelbook", "Collector's edition", "Limited edition", "Special edition", "Director's cut", "Extended edition", "Criterion Collection", "Arrow Video", "Slipcover"];
 const MAKERS = ["Sony", "Nintendo", "Microsoft", "Sega", "Atari", "NEC", "SNK", "Valve", "Panasonic", "Philips", "Bandai", "Analogue"];
 const label = (col, k) => (COLLECTIONS[col].fields.find(f => f.k === k) || { label: k === "added" ? "Recently added" : k }).label;
-const NUMERIC = new Set(["price", "pages"]);
+const NUMERIC = new Set(["price", "pages", "year", "discs"]);
 
 /* ---------- Store ---------- */
 const T = window.__TAURI__;
@@ -99,7 +121,7 @@ const Store = T ? {
 const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
 
 /* ---------- state ---------- */
-let lib = { version: 1, games: [], consoles: [], books: [] };
+let lib = { version: 1, games: [], consoles: [], movies: [], books: [] };
 const pref = (() => { try { return JSON.parse(localStorage.getItem("ma-ui") || "{}"); } catch (e) { return {}; } })();
 const ui = { col: pref.col || "games", view: pref.view || "wall", theme: pref.theme || "system", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
              q: "", sel: null, isNew: false, draft: null };
@@ -173,15 +195,15 @@ function render() {
   for (const b of document.querySelectorAll(".tabs button")) b.setAttribute("aria-selected", String(b.dataset.col === ui.col));
   for (const b of document.querySelectorAll(".seg button")) b.setAttribute("aria-checked", String(b.dataset.view === ui.view));
   for (const c of Object.keys(COLLECTIONS)) $("n-" + c).textContent = lib[c].length || "";
-  $("q").placeholder = "Search " + col.label.toLowerCase();
+  $("q").placeholder = "Search " + (col.many || col.label.toLowerCase());
 
   const sortKeys = ["title", ...col.columns.filter(k => k !== "title"), "added"];
   $("sort").replaceChildren(...sortKeys.map(k => h("option", { value: k, textContent: label(ui.col, k), selected: (ui.sort[ui.col] || "title") === k })));
 
   const empty = !items().length, none = !empty && !list.length;
   $("empty").hidden = !(empty || none);
-  $("empty-title").textContent = empty ? `No ${col.label.toLowerCase()} yet` : "Nothing matches";
-  $("empty-text").textContent = empty ? `Add your first ${col.one}: a ${col.fields[0].label.toLowerCase()} is enough, the rest can wait.` : `No ${col.label.toLowerCase()} match “${ui.q}”.`;
+  $("empty-title").textContent = empty ? `No ${col.many || col.label.toLowerCase()} yet` : "Nothing matches";
+  $("empty-text").textContent = empty ? `Add your first ${col.one}: a ${col.fields[0].label.toLowerCase()} is enough, the rest can wait.` : `No ${col.many || col.label.toLowerCase()} match “${ui.q}”.`;
   $("empty-add").textContent = empty ? `Add a ${col.one}` : "Clear search"; $("empty-add").dataset.act = empty ? "add" : "clear";
 
   const grid = ui.view === "grid", wall = ui.view === "wall";
@@ -204,7 +226,7 @@ function render() {
   }
   markCurrent();
   const total = items().length, spent = items().reduce((s, i) => s + (Number(i.price) || 0), 0);
-  $("count").textContent = total ? `${total} ${total === 1 ? col.one : col.label.toLowerCase()}` + (spent ? ` · ${spent.toFixed(2)} spent` : "") : "";
+  $("count").textContent = total ? `${total} ${total === 1 ? col.one : col.many || col.label.toLowerCase()}` + (spent ? ` · ${spent.toFixed(2)} spent` : "") : "";
 }
 function markCurrent() {
   for (const e of document.querySelectorAll("[data-id]")) e.setAttribute("aria-current", String(e.dataset.id === ui.sel));
@@ -231,7 +253,7 @@ const Wall = (() => {
   const mod = (a, n) => ((a % n) + n) % n;
 
   function geometry() {
-    const ratio = { books: 2 / 3, consoles: 1 }[ui.col] || 3 / 4;
+    const ratio = { books: 2 / 3, movies: 2 / 3, consoles: 1 }[ui.col] || 3 / 4;
     th = Math.round(Math.max(240, Math.min(640, vh * .52))); TW = Math.round(th * ratio);
     const gap = Math.max(6, Math.round(TW * .035)); px = TW + gap; py = th + gap;
     ZMAX = Math.max(1.05, vh * .9 / th); zt = Math.min(zt, ZMAX); z = Math.min(z, ZMAX);
@@ -646,9 +668,10 @@ appear.menu.addEventListener("keydown", e => {
   applyTheme();
   $("platforms").replaceChildren(...PLATFORMS.map(p => h("option", { value: p })));
   $("makers").replaceChildren(...MAKERS.map(p => h("option", { value: p })));
+  $("editions").replaceChildren(...EDITIONS.map(p => h("option", { value: p })));
   try {
     const saved = await Store.load();
-    if (saved && typeof saved === "object") lib = { version: 1, games: [], consoles: [], books: [], ...saved };
+    if (saved && typeof saved === "object") lib = { version: 1, games: [], consoles: [], movies: [], books: [], ...saved };
   } catch (e) { toast("Couldn't read the library: " + e, true); }
   try { $("where").textContent = "Saved in " + await Store.where(); } catch (e) {}
   if (!COLLECTIONS[ui.col]) ui.col = "games";

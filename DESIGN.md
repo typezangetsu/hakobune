@@ -53,8 +53,8 @@ back up.
 - Phone and tablet (changed 2026-11-06): a PWA instead of a native app. The self-hosted version is installable from the
   browser ("Add to Home Screen") on Android and iOS, with no app store, Mac or developer account; the camera scans
   barcodes in the browser (needs HTTPS, which the self-hosted setup has anyway). Same touch-first Wall.
-- Movies (asked for 2026-11-06): a fourth collection for physical DVD, Blu-ray and 4K UHD: format, edition (steelbook,
-  collector's), region, discs, studio/distributor, condition, purchase details; 2:3 cases. Hideable like the others.
+- Movies & TV: built 2026-11-13 as the fourth collection (movies and series: type, season(s), year, format, edition,
+  region, discs, studio, director/creator, condition, purchase details; 2:3 covers).
 - Backlog management (asked for 2026-11-13): track what is still unplayed / unread. Per item a status (Backlog,
   Playing / Reading, Finished, Abandoned, plus On hold), with start and finish dates; an "Up next" list the user
   orders by hand; Backlog filters on the Wall, Grid and List; Stats for backlog size over time, finished per year and
