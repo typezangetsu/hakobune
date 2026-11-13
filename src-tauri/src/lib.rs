@@ -235,6 +235,51 @@ async fn fetch_image(url: String) -> Result<Response, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// Price and barcode look-ups that web pages can't make themselves (the services don't allow pages from other sites
+/// to read their answers). Only https, only these hosts, at most 2 MB of text back. Keys the user entered in Settings
+/// travel in the URL as each service expects.
+#[tauri::command]
+async fn fetch_text(url: String) -> Result<String, String> {
+    const HOSTS: [&str; 6] = [
+        "www.pricecharting.com",
+        "api.upcitemdb.com",
+        "api.upcdatabase.org",
+        "go-upc.com",
+        "api.barcodelookup.com",
+        "www.googleapis.com",
+    ];
+    let host = url
+        .strip_prefix("https://")
+        .and_then(|rest| rest.split(['/', '?']).next())
+        .unwrap_or("");
+    if !HOSTS.contains(&host) {
+        return Err(format!("not a lookup service: {host}"));
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::io::Read;
+        let resp = match ureq::get(&url)
+            .set("User-Agent", "MemoryArchive/0.1 (personal catalogue app)")
+            .set("Accept", "application/json")
+            .call()
+        {
+            Ok(r) => r,
+            Err(ureq::Error::Status(code, r)) => {
+                let body = r.into_string().unwrap_or_default();
+                return Err(format!("{code}: {}", body.chars().take(300).collect::<String>()));
+            }
+            Err(e) => return Err(e.to_string()),
+        };
+        let mut text = String::new();
+        resp.into_reader()
+            .take(2_000_000)
+            .read_to_string(&mut text)
+            .map_err(|e| e.to_string())?;
+        Ok::<String, String>(text)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Another app's export (a zipped CSV or a GAMEYE backup) arrives as raw bytes; see imports.rs.
 #[tauri::command]
 fn open_import(request: Request) -> Result<String, String> {
@@ -254,7 +299,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             info, load, save, put_cover, get_cover, del_cover, export_file, show_exports, fetch_image,
-            open_import
+            open_import, fetch_text
         ])
         .run(tauri::generate_context!())
         .expect("Memory Archive failed to start");

@@ -57,7 +57,7 @@
       </div>
     </div>
     <div class="lookup" id="lookup">
-      <button type="button" class="btn small" id="lookup-btn">Look up online</button>
+      <div class="row"><button type="button" class="btn small" id="lookup-btn">Look up online</button><button type="button" class="btn small" id="scan-btn">Scan a barcode…</button></div>
       <span class="lookup-note" id="lookup-note" aria-live="polite"></span>
       <div class="lookup-results" id="lookup-results"></div>
     </div>
@@ -81,6 +81,20 @@
   <button type="button" class="btn small quiet" id="bulk-done">Done</button>
   <datalist id="bulk-editions"></datalist>
 </div>
+<div class="remind" id="remind" hidden role="status">
+  <p id="remind-text"></p>
+  <div class="row"><button type="button" class="btn small primary" id="remind-import">Import an export…</button><button type="button" class="btn small quiet" id="remind-later">Later</button><button type="button" class="btn small quiet" id="remind-off">Don't remind me</button></div>
+</div>
+<dialog class="scan" id="scan" aria-labelledby="scan-title">
+  <form class="scan-card" id="scan-form">
+    <h2 id="scan-title">Scan a barcode</h2>
+    <p class="hint">Scan with a barcode scanner, or type the digits under the barcode, then press Enter.</p>
+    <input id="scan-code" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="e.g. 711719541028">
+    <video id="scan-video" hidden muted playsinline></video>
+    <p class="hint" id="scan-note" aria-live="polite"></p>
+    <div class="row"><button type="button" class="btn small" id="scan-cam">Use the camera</button><span class="grow"></span><button type="button" class="btn small quiet" onclick="this.closest('dialog').close()">Cancel</button><button type="submit" class="btn small primary">Look up</button></div>
+  </form>
+</dialog>
 <footer class="status"><span id="count"></span><span class="where" id="where"></span></footer>
 <datalist id="platforms"></datalist><datalist id="makers"></datalist><datalist id="editions"></datalist>
 <div class="toast" id="toast" role="status" hidden></div>
@@ -117,6 +131,26 @@
         <h3>Prices</h3>
         <div class="opts"><label class="check">Show prices in <select id="money-cur"><option value="EUR">Euro (€)</option><option value="USD">US dollar ($)</option><option value="JPY">Japanese yen (¥)</option></select></label></div>
         <p class="hint">Every price, current value and profit is converted to this currency at the European Central Bank's rate of the day. An item bought in another currency can keep it: choose it under Currency in that item's panel. <span id="money-rate"></span></p>
+        <h4>Current values</h4>
+        <p class="hint">Without a subscription, current values come from your PriceCharting collection export: export it again and import it whenever you want fresh values. Automatic updates need a PriceCharting API subscription (paid); paste its token here and values update once a day.</p>
+        <div class="opts">
+          <label class="check key">PriceCharting API token <input type="password" data-key="pricecharting" id="key-pricecharting" autocomplete="off" spellcheck="false" placeholder="Paid subscription"></label>
+          <span class="hint" id="pc-status"></span>
+          <label class="check"><input type="checkbox" id="money-remind"> Remind me every 30 minutes to update current values (when there's no token)</label>
+        </div>
+      </section>
+      <section>
+        <h3>Barcode lookup</h3>
+        <p class="hint">Scanned barcodes are looked up on these services, in this order, until one knows the code. Only the barcode is sent.</p>
+        <div class="opts sources">
+          <label class="check"><input type="checkbox" data-source="openlibrary"> Open Library <span class="tag free">Free</span> <span class="n">books, by ISBN</span></label>
+          <label class="check"><input type="checkbox" data-source="googlebooks"> Google Books <span class="tag key">Free key</span> <input type="password" data-key="googlebooks" id="key-googlebooks" placeholder="Google API key (without one it's often over its daily limit)" autocomplete="off" spellcheck="false"></label>
+          <label class="check"><input type="checkbox" data-source="pricecharting"> PriceCharting <span class="tag paid">Paid</span> <span class="n">games and consoles, with current value; uses the token under Prices</span></label>
+          <label class="check"><input type="checkbox" data-source="upcitemdb"> UPCitemdb <span class="tag free">Free</span> <span class="n">100 lookups a day; paid plans for more</span></label>
+          <label class="check"><input type="checkbox" data-source="upcdatabase"> UPC Database <span class="tag key">Free key</span> <input type="password" data-key="upcdatabase" id="key-upcdatabase" placeholder="Key from upcdatabase.org" autocomplete="off" spellcheck="false"></label>
+          <label class="check"><input type="checkbox" data-source="goupc"> Go-UPC <span class="tag paid">Paid</span> <input type="password" data-key="goupc" id="key-goupc" placeholder="Key from go-upc.com" autocomplete="off" spellcheck="false"></label>
+          <label class="check"><input type="checkbox" data-source="barcodelookup"> Barcode Lookup <span class="tag paid">Paid</span> <input type="password" data-key="barcodelookup" id="key-barcodelookup" placeholder="Key from barcodelookup.com" autocomplete="off" spellcheck="false"></label>
+        </div>
       </section>
       <section>
         <h3>Wall</h3>

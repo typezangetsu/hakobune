@@ -10,7 +10,7 @@ const h = (tag, props, ...kids) => {
   e.append(...kids.filter(k => k != null && k !== false)); return e;
 };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };   // local date, not UTC
 
 /* ---------- what each collection holds ---------- */
 const CONDITION = ["", "Sealed", "New", "Like new", "Good", "Fair", "Poor"];
@@ -28,6 +28,7 @@ const COLLECTIONS = {
       { k: "region", label: "Region", options: ["", "PAL", "NTSC-U", "NTSC-J", "Region free"] },
       { k: "condition", label: "Condition", options: CONDITION },
       { k: "completeness", label: "Completeness", options: ["", "Complete in box", "Game and case", "Game only", "Sealed"] },
+      { k: "barcode", label: "Barcode (UPC / EAN)" },
       { k: "boughtFrom", label: "Bought from" },
       { k: "boughtOn", label: "Bought on", type: "date" },
       { k: "price", label: "Price", type: "number" },
@@ -50,6 +51,7 @@ const COLLECTIONS = {
       { k: "completeness", label: "Completeness", options: ["", "Complete in box", "Boxed, missing parts", "Console and cables", "Console only"] },
       { k: "modded", label: "Modified", options: ["", "No", "Yes"] },
       { k: "storage", label: "Storage" },
+      { k: "barcode", label: "Barcode (UPC / EAN)" },
       { k: "boughtFrom", label: "Bought from" },
       { k: "boughtOn", label: "Bought on", type: "date" },
       { k: "price", label: "Price", type: "number" },
@@ -73,6 +75,7 @@ const COLLECTIONS = {
       { k: "studio", label: "Studio / distributor" },
       { k: "director", label: "Director / creator" },
       { k: "condition", label: "Condition", options: CONDITION },
+      { k: "barcode", label: "Barcode (UPC / EAN)" },
       { k: "boughtFrom", label: "Bought from" },
       { k: "boughtOn", label: "Bought on", type: "date" },
       { k: "price", label: "Price", type: "number" },
@@ -140,6 +143,7 @@ const Store = T ? {
   showExports: () => T.core.invoke("show_exports"),
   fetchImage: url => T.core.invoke("fetch_image", { url }),          // → ArrayBuffer
   openImport: async bytes => JSON.parse(await T.core.invoke("open_import", bytes)),   // zip or GAMEYE backup → JSON
+  fetchText: url => T.core.invoke("fetch_text", { url }),           // price and barcode services, see lib.rs
 } : {
   where: async () => "this browser (development)",
   load: async () => { try { return JSON.parse(localStorage.getItem("ma-library") || "null"); } catch (e) { return null; } },
@@ -152,6 +156,7 @@ const Store = T ? {
   showExports: async () => {},
   fetchImage: async url => (await fetch(url)).arrayBuffer(),
   openImport: async () => { throw new Error("zips and GAMEYE backups open in the desktop app; in the browser, unzip the CSV first"); },
+  fetchText: async url => { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status}: ${(await r.text()).slice(0, 200)}`); return r.text(); },
 };
 const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
 
@@ -159,11 +164,13 @@ const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onl
 let lib = { version: 1, games: [], consoles: [], movies: [], books: [] };
 const pref = (() => { try { return JSON.parse(localStorage.getItem("ma-ui") || "{}"); } catch (e) { return {}; } })();
 const ui = { col: pref.col || "games", view: pref.view || "wall", theme: pref.theme || "system", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
-             money: { cur: "EUR", rates: {}, ratesOn: "", ...(pref.money || {}) },
+             money: { cur: "EUR", rates: {}, ratesOn: "", remind: true, ...(pref.money || {}) },
+             keys: { pricecharting: "", googlebooks: "", upcdatabase: "", goupc: "", barcodelookup: "", ...(pref.keys || {}) },
+             sources: { openlibrary: true, googlebooks: true, upcitemdb: true, upcdatabase: true, pricecharting: true, goupc: true, barcodelookup: true, ...(pref.sources || {}) },
              vhs: { fx: "full", noise: true, hs: true, scan: true, stamp: false, ...(pref.vhs || {}) }, hiddenCols: pref.hiddenCols || [],
              wallLabel: pref.wallLabel !== false, q: "", sel: null, isNew: false, draft: null };
 ui.picked = new Set();
-const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, sort: ui.sort, dir: ui.dir, money: ui.money, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel })); } catch (e) {} };
+const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, sort: ui.sort, dir: ui.dir, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel })); } catch (e) {} };
 const items = () => lib[ui.col];
 
 function toast(msg, err) {
@@ -788,6 +795,10 @@ function syncSettings() {
   $("csv-export").textContent = `Export ${col.label} as CSV`;
   $("csv-import-label").firstChild.textContent = `Import into ${col.label}…`;
   $("money-cur").value = ui.money.cur;
+  $("money-remind").checked = ui.money.remind !== false;
+  for (const el of document.querySelectorAll("[data-key]")) el.value = ui.keys[el.dataset.key] || "";
+  for (const el of document.querySelectorAll("[data-source]")) el.checked = ui.sources[el.dataset.source] !== false;
+  $("pc-status").textContent = ui.keys.pricecharting ? (ui.money.autoOn ? `Updated automatically, last on ${ui.money.autoOn}.` : "Current values will update automatically.") : "";
   $("money-rate").textContent = ui.money.ratesOn ? `Rates of ${ui.money.ratesOn}: 1 US$ = ${ui.money.rates.EUR} € = ${ui.money.rates.JPY} ¥.` : "No exchange rates yet: they're fetched when you're online.";
   $("csv-example").textContent = `Save an example ${col.label} CSV`;
   $("csv-folder").hidden = !T;
@@ -800,6 +811,9 @@ document.querySelector(".theme-pick").addEventListener("click", e => {
   ui.theme = b.dataset.theme; keepUi(); applyTheme();
 });
 $("vhs-opts").addEventListener("change", e => { const k = e.target.dataset.vhs; if (!k) return; ui.vhs[k] = e.target.type === "checkbox" ? e.target.checked : e.target.value; keepUi(); applyTheme(); });
+$("money-remind").addEventListener("change", e => { ui.money.remind = e.target.checked; keepUi(); });
+for (const el of document.querySelectorAll("[data-key]")) el.addEventListener("change", () => { ui.keys[el.dataset.key] = el.value.trim(); keepUi(); syncSettings(); if (el.dataset.key === "pricecharting" && ui.keys.pricecharting) PriceUpdates.run(true); });
+for (const el of document.querySelectorAll("[data-source]")) el.addEventListener("change", () => { ui.sources[el.dataset.source] = el.checked; keepUi(); });
 $("money-cur").addEventListener("change", async e => {
   ui.money.cur = e.target.value; keepUi();
   if (!rateOf(ui.money.cur)) await refreshRates();
@@ -834,6 +848,7 @@ $("col-toggles").addEventListener("change", e => {
   try { $("where").textContent = "Saved in " + await Store.where(); } catch (e) {}
   try { $("about").textContent = `Memory Archive ${T ? "v" + await T.app.getVersion() : "(browser preview)"}. Your library and covers live in the data folder${T ? "" : " of this browser"}: ${$("where").textContent.replace(/^Saved in /, "")}`; } catch (e) {}
   if (ui.money.ratesOn !== today()) refreshRates().then(ok => ok && render());   // once a day, for the conversions
+  PriceUpdates.start();
   if (ui.hiddenCols.includes(ui.col)) ui.col = Object.keys(COLLECTIONS).find(c => !ui.hiddenCols.includes(c)) || "games";
   if (!COLLECTIONS[ui.col]) ui.col = "games";
   render();
@@ -1189,6 +1204,169 @@ $("bulk-undo").addEventListener("click", async () => {
   bulkUndo = null; await persist(); render(); toast("Undone");
 });
 $("bulk-done").addEventListener("click", () => { ui.picked.clear(); bulkUndo = null; $("bulk-edition").value = ""; $("bulk-edition-clear").checked = false; render(); });
+
+/* ---------- keeping current values current. With a PriceCharting API token (paid subscription, Settings → Prices)
+   every item that came from a PriceCharting export (or was matched by barcode) is updated once a day, one request a
+   second. Without one, a reminder every 30 minutes, while the app is open, says how old the values are and how to
+   update them: export the collection from PriceCharting again and import it. ---------- */
+const PC_API = "https://www.pricecharting.com/api/product";
+// which PriceCharting price fits the copy: sealed = new, complete = complete in box, otherwise loose
+const pcPriceKey = i => /sealed/i.test(i.completeness || "") || i.condition === "Sealed" ? "new-price" : /complete in box/i.test(i.completeness || "") ? "cib-price" : "loose-price";
+const PriceUpdates = (() => {
+  let timer = 0, running = false;
+  const tracked = () => ["games", "consoles"].flatMap(c => lib[c]).filter(i => i.pcId && i.valueAuto !== false);
+  const oldest = () => tracked().map(i => i.valueOn).filter(Boolean).sort()[0];
+  function remind() {
+    if (ui.keys.pricecharting || ui.money.remind === false || !tracked().length) return;
+    const on = oldest(), days = on ? Math.floor((Date.parse(today()) - Date.parse(on)) / 864e5) : null;
+    $("remind-text").textContent = `Current values are from ${on}${days ? ` (${days} day${days === 1 ? "" : "s"} ago)` : " (today)"}. To update them, export your collection from PriceCharting again and import it here. Automatic updates need a PriceCharting API subscription (paid); its token goes in Settings → Prices.`;
+    $("remind").hidden = false;
+  }
+  async function run(force) {
+    const token = ui.keys.pricecharting; if (!token || running) return;
+    if (!force && ui.money.autoOn === today()) return;
+    running = true; let done = 0, failed = 0, firstErr = "";
+    const list = tracked();
+    for (const i of list) {
+      try {
+        const r = JSON.parse(await Store.fetchText(`${PC_API}?t=${encodeURIComponent(token)}&id=${encodeURIComponent(i.pcId)}`));
+        if (r.status && r.status !== "success") throw new Error(r["error-message"] || r.status);
+        const cents = Number(r[pcPriceKey(i)]);
+        if (cents > 0) { i.value = cents / 100; i.valueCur = "USD"; i.valueAuto = true; i.valueOn = today(); done++; }
+      } catch (e) { failed++; firstErr ||= String(e.message || e); if (/401|403|invalid|token/i.test(firstErr)) break; }
+      $("where").textContent = `Updating current values… ${done + failed} of ${list.length}`;
+      await new Promise(r => setTimeout(r, 1100));
+    }
+    running = false;
+    if (done) { ui.money.autoOn = today(); keepUi(); await persist(); render(); }
+    try { $("where").textContent = "Saved in " + await Store.where(); } catch (e) {}
+    if (done || failed) toast([done && `Current values updated for ${done}`, failed && `${failed} couldn't be updated (${firstErr})`].filter(Boolean).join(" · "), !done);
+  }
+  return {
+    run, remind,
+    start() {
+      clearInterval(timer);
+      timer = setInterval(() => { remind(); run(); }, 30 * 60 * 1000);
+      run();
+    },
+  };
+})();
+$("remind-import").addEventListener("click", () => { $("remind").hidden = true; $("csv-import").click(); });
+$("remind-later").addEventListener("click", () => { $("remind").hidden = true; });
+$("remind-off").addEventListener("click", () => { $("remind").hidden = true; ui.money.remind = false; keepUi(); toast("No more reminders. Turn them back on in Settings → Prices."); });
+
+/* ---------- barcodes: type it, scan it with a barcode scanner (it types like a keyboard and presses Enter) or with
+   the camera, then look it up. Books use their ISBN; everything else asks the barcode services switched on in
+   Settings → Barcode lookup, in order, until one knows the code. ---------- */
+const isIsbn = c => /^(97[89])\d{10}$/.test(c) || /^\d{9}[\dX]$/i.test(c);
+const KNOWN_PLATFORMS = [...PLATFORMS].sort((a, b) => b.length - a.length);
+function guessPlatform(title) {         // "Kingdom Hearts III - PlayStation 4 (PS4)" → title + platform
+  const ps = { ps5: "PlayStation 5", ps4: "PlayStation 4", ps3: "PlayStation 3", ps2: "PlayStation 2", "nintendo switch": "Nintendo Switch", "xbox series x": "Xbox Series X|S" };
+  let t = String(title || ""), platform = "";
+  for (const p of KNOWN_PLATFORMS) if (t.toLowerCase().includes(p.toLowerCase())) { platform = p; break; }
+  if (!platform) for (const [k, v] of Object.entries(ps)) if (new RegExp(`\\b${k}\\b`, "i").test(t)) { platform = v; break; }
+  if (platform) t = t.replace(new RegExp(`\\s*[-–:(\\[]?\\s*(${platform.replace(/[|]/g, "\\|")}|${Object.keys(ps).join("|")})\\s*[)\\]]?`, "ig"), " ");
+  return { title: t.replace(/\s+/g, " ").replace(/[\s\-–:,]+$/, "").trim(), platform, raw: String(title || "").replace(/\s+/g, " ").trim() };
+}
+const BARCODE_SOURCES = [
+  { id: "openlibrary", name: "Open Library", books: true, async find(code) {
+      const r = await getJSON(`https://openlibrary.org/search.json?isbn=${code}&fields=title,author_name,first_publish_year,number_of_pages_median,publisher,cover_i&limit=1`);
+      const d = r.docs?.[0]; if (!d) return null;
+      return { title: d.title, fields: { author: (d.author_name || []).join(", "), pages: d.number_of_pages_median, isbn: code },
+        thumb: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-S.jpg` : "", image: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg` : "" };
+    } },
+  { id: "googlebooks", name: "Google Books", books: true, async find(code) {
+      const r = JSON.parse(await Store.fetchText(`https://www.googleapis.com/books/v1/volumes?q=isbn:${code}&maxResults=1${ui.keys.googlebooks ? "&key=" + encodeURIComponent(ui.keys.googlebooks) : ""}`));
+      const v = r.items?.[0]?.volumeInfo; if (!v) return null;
+      return { title: [v.title, v.subtitle].filter(Boolean).join(": "), fields: { author: (v.authors || []).join(", "), pages: v.pageCount, isbn: code, language: v.language }, thumb: v.imageLinks?.smallThumbnail?.replace(/^http:/, "https:") || "" };
+    } },
+  { id: "pricecharting", name: "PriceCharting", needs: "pricecharting", async find(code) {
+      const r = JSON.parse(await Store.fetchText(`${PC_API}?t=${encodeURIComponent(ui.keys.pricecharting)}&upc=${code}`));
+      if (r.status !== "success" || !r["product-name"]) return null;
+      const { platform, region } = platformFrom(r["console-name"]), [title, edition] = splitEdition(r["product-name"]);
+      const item = { platform, region, edition, barcode: code, pcId: String(r.id), valueAuto: true, valueCur: "USD", valueOn: today() };
+      const cents = Number(r["cib-price"] || r["loose-price"]); if (cents > 0) item.value = cents / 100;
+      return { title, fields: item, detail: [r["console-name"], cents > 0 && `about US$${(cents / 100).toFixed(2)} complete`].filter(Boolean).join(" · ") };
+    } },
+  { id: "upcitemdb", name: "UPCitemdb", async find(code) {
+      const r = JSON.parse(await Store.fetchText(`https://api.upcitemdb.com/prod/trial/lookup?upc=${code}`));
+      const it = r.items?.[0]; if (!it) return null;
+      const g = guessPlatform(it.title);
+      return { title: g.title, raw: g.raw, fields: { platform: g.platform, barcode: code, manufacturer: it.brand }, thumb: it.images?.[0] || "", detail: it.brand || "" };
+    } },
+  { id: "upcdatabase", name: "UPC Database", needs: "upcdatabase", async find(code) {
+      const r = JSON.parse(await Store.fetchText(`https://api.upcdatabase.org/product/${code}?apikey=${encodeURIComponent(ui.keys.upcdatabase)}`));
+      const t = r.title || r.description; if (!r.success && !t) return null; if (!t) return null;
+      const g = guessPlatform(t);
+      return { title: g.title, raw: g.raw, fields: { platform: g.platform, barcode: code, manufacturer: r.brand }, detail: r.brand || "" };
+    } },
+  { id: "goupc", name: "Go-UPC", needs: "goupc", async find(code) {
+      const r = JSON.parse(await Store.fetchText(`https://go-upc.com/api/v1/code/${code}?key=${encodeURIComponent(ui.keys.goupc)}`));
+      const pr = r.product; if (!pr?.name) return null;
+      const g = guessPlatform(pr.name);
+      return { title: g.title, raw: g.raw, fields: { platform: g.platform, barcode: code, manufacturer: pr.brand }, thumb: pr.imageUrl || "", detail: [pr.brand, pr.category].filter(Boolean).join(" · ") };
+    } },
+  { id: "barcodelookup", name: "Barcode Lookup", needs: "barcodelookup", async find(code) {
+      const r = JSON.parse(await Store.fetchText(`https://api.barcodelookup.com/v3/products?barcode=${code}&key=${encodeURIComponent(ui.keys.barcodelookup)}`));
+      const pr = r.products?.[0]; if (!pr?.title) return null;
+      const g = guessPlatform(pr.title);
+      return { title: g.title, raw: g.raw, fields: { platform: g.platform, barcode: code, manufacturer: pr.brand }, thumb: pr.images?.[0] || "", detail: [pr.brand, pr.category].filter(Boolean).join(" · ") };
+    } },
+];
+async function lookupBarcode(code) {
+  code = String(code || "").replace(/[^0-9Xx]/g, "").toUpperCase();
+  if (code.length < 8) { $("lookup-note").textContent = "That doesn't look like a barcode: UPC and EAN codes have 8 to 13 digits."; return; }
+  const item = current(); if (!item) return;
+  const books = ui.col === "books" || isIsbn(code);
+  if (ui.col === "books") item.isbn = code; else item.barcode = code;
+  refreshPanel(item); if (!ui.isNew) persist();
+  const sources = BARCODE_SOURCES.filter(s => !!s.books === books && ui.sources[s.id] !== false && (!s.needs || ui.keys[s.needs]));
+  $("lookup-results").replaceChildren(); const tried = [];
+  for (const s of sources) {
+    $("lookup-note").textContent = `Looking up ${code} on ${s.name}…`;
+    try {
+      const r = await s.find(code); tried.push(s.name);
+      if (r) {
+        r.image = r.image && /^https:\/\/covers\.openlibrary\.org\//.test(r.image) ? r.image : undefined;   // only covers the app may download
+        if (ui.col !== "games" && r.raw) r.title = r.raw;                  // a console's name includes its platform
+        for (const k of Object.keys(r.fields)) if (r.fields[k] == null || r.fields[k] === "") delete r.fields[k];
+        $("lookup-note").textContent = `Found on ${s.name}. Pick it to fill the empty fields, or use Look up online for more details.`;
+        const b = h("button", { type: "button" }, h("span", { className: "th" }), h("span", {}, h("b", { textContent: r.title }), h("small", { textContent: [s.name, r.detail].filter(Boolean).join(" · ") })));
+        if (r.thumb) b.querySelector(".th").style.backgroundImage = `url("${r.thumb}")`;
+        b.addEventListener("click", () => applyLookup(r));
+        $("lookup-results").replaceChildren(b);
+        return;
+      }
+    } catch (e) { tried.push(`${s.name} (${String(e.message || e).slice(0, 80)})`); }
+  }
+  const off = BARCODE_SOURCES.filter(s => !!s.books === books && s.needs && !ui.keys[s.needs]).map(s => s.name);
+  $("lookup-note").textContent = `${code} wasn't found on ${tried.join(", ") || "any service"}.` + (off.length ? ` More services can be added in Settings → Barcode lookup (${off.join(", ")}: these need a key).` : "");
+}
+// the scan window: a field that a barcode scanner types into, and the camera
+const scanDlg = $("scan");
+let camReader = null;
+function stopCamera() { try { camReader?.reset(); } catch (e) {} camReader = null; $("scan-video").hidden = true; $("scan-cam").textContent = "Use the camera"; }
+$("scan-btn").addEventListener("click", () => { $("scan-code").value = ""; $("scan-note").textContent = ""; scanDlg.showModal(); $("scan-code").focus(); });
+scanDlg.addEventListener("close", stopCamera);
+$("scan-form").addEventListener("submit", e => { e.preventDefault(); const c = $("scan-code").value.trim(); if (!c) return; scanDlg.close(); lookupBarcode(c); });
+function loadZXing() {
+  return window.ZXing ? Promise.resolve() : new Promise((ok, no) => document.head.appendChild(h("script", { src: "vendor/zxing.min.js", onload: ok, onerror: () => no(new Error("the scanner library didn't load")) })));
+}
+$("scan-cam").addEventListener("click", async () => {
+  if (camReader) return stopCamera();
+  $("scan-note").textContent = "Starting the camera…";
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("this system doesn't let the app use a camera");
+    await loadZXing();
+    camReader = new ZXing.BrowserMultiFormatReader();
+    $("scan-video").hidden = false; $("scan-cam").textContent = "Stop the camera";
+    $("scan-note").textContent = "Hold the barcode up to the camera, flat and well lit.";
+    await camReader.decodeFromVideoDevice(undefined, $("scan-video"), res => {
+      if (!res) return;
+      const c = res.getText(); stopCamera(); scanDlg.close(); lookupBarcode(c);
+    });
+  } catch (e) { stopCamera(); $("scan-note").textContent = "The camera didn't start: " + (e.message || e) + ". A barcode scanner, or typing the digits, works too."; }
+});
 
 /* ---------- online lookup: Open Library for books, Wikidata for games, consoles, movies and series. Search by the
    title typed in; pick a result to fill the empty fields (your own entries are never overwritten) and, when the item

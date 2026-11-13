@@ -451,3 +451,29 @@ main { view-transition-name: content; }
 .lookup-results b { display: block; font-size: .8125rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lookup-results small { display: block; font-size: .75rem; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bulk:not([hidden]) ~ .toast { bottom: calc(var(--status-h) + 4.5rem); }   /* the toast sits above the bulk bar, not on it */
+
+/* ---- reminder about current values, barcode scan window, barcode sources ---- */
+.remind { position: fixed; z-index: 5; right: 1rem; bottom: calc(var(--status-h) + .75rem); width: min(26rem, calc(100vw - 2rem)); padding: .875rem 1rem;
+  border-radius: .875rem; background: var(--surface); box-shadow: 0 0 0 1px var(--line), 0 16px 40px rgba(0, 0, 0, .22); display: grid; gap: .625rem; font-size: .8125rem; animation: bulk-in .3s var(--spring); }
+.remind p { margin: 0; line-height: 1.45; }
+.remind .row, .scan .row, .lookup .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.scan { border: 0; padding: 0; border-radius: 1rem; background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 30px 80px rgba(0, 0, 0, .45); width: min(26rem, calc(100vw - 2rem)); }
+.scan[open] { animation: settings-in .28s var(--spring); }
+.scan::backdrop { background: rgba(0, 0, 0, .38); }
+.scan-card { display: grid; gap: .75rem; padding: 1.125rem 1.25rem 1.25rem; }
+.scan h2 { margin: 0; font-size: 1.125rem; letter-spacing: -.01em; }
+.scan .hint { margin: 0; font-size: .8125rem; color: var(--ink2); }
+.scan .hint:empty { display: none; }
+#scan-code { height: 2.5rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--bg); padding: 0 .75rem; font-size: 1.125rem; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+#scan-video { width: 100%; aspect-ratio: 4 / 3; border-radius: .5rem; background: #000; object-fit: cover; }
+.grow { flex: 1; }
+.settings h4 { margin: .5rem 0 0; font-size: .8125rem; font-weight: 600; }
+.check.key, .sources .check { flex-wrap: wrap; }
+.check.key input, .sources input[type="password"] { flex: 1; min-width: 10rem; width: auto; height: 1.75rem; border: 1px solid var(--line); border-radius: .375rem; background: var(--bg); padding: 0 .5rem; font-size: .8125rem; color: var(--ink); }
+.tag { font-size: .6875rem; font-weight: 600; padding: .0625rem .375rem; border-radius: .25rem; letter-spacing: .02em; }
+.tag.free { background: color-mix(in srgb, #1a7f37 14%, transparent); color: #1a7f37; }
+.tag.key { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.tag.paid { background: color-mix(in srgb, #b26a00 16%, transparent); color: #b26a00; }
+:root[data-theme="vhs"] .remind, :root[data-theme="vhs"] .scan { border-radius: 0; background: var(--face); box-shadow: var(--out), 3px 3px 0 rgba(0, 0, 0, .3); }
+:root[data-theme="vhs"] #scan-code, :root[data-theme="vhs"] .check.key input, :root[data-theme="vhs"] .sources input[type="password"] { border: 0; border-radius: 0; background: #fff; box-shadow: var(--in); }
+:root[data-theme="vhs"] .tag { border-radius: 0; }

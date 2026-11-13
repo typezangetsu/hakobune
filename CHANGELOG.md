@@ -38,6 +38,13 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
   of the day (fetched once a day). An item can keep its own currency instead (Currency, in its panel). A **Profit**
   column (current value minus what you paid), and the status bar adds up spent, worth now and profit. Importing a
   newer export refreshes current values, except ones typed by hand.
+- **Keeping current values current**: with a PriceCharting API token (paid subscription, Settings → Prices) the
+  values of items that came from a PriceCharting export update once a day. Without one, a reminder every 30 minutes
+  (while the app is open; can be switched off) says how old the values are and how to refresh them with a new export.
+- **Barcodes**: a Barcode field on games, consoles and movies, and "Scan a barcode…" in the panel: a barcode scanner
+  or typed digits, or the camera. Books are looked up by ISBN on Open Library and Google Books; everything else on
+  PriceCharting, UPCitemdb, UPC Database, Go-UPC and Barcode Lookup, in that order, each marked Free, Free key or
+  Paid in Settings → Barcode lookup, where keys go and services can be switched off.
 - **Bulk edit** in the List view: tick items (shift-click ticks a run, the header box ticks everything shown), then
   set region and edition on all of them at once, or remove the edition. Undo puts each item back as it was.
 - **VHS** appearance: an old file-sharing client from around 1999 under a camcorder recording. Grey bevelled windows,
