@@ -213,18 +213,22 @@ body.view-wall.panel-open main { padding-right: var(--panel-w); }
 .icon.appear { width: 2rem; height: 2rem; font-size: 1rem; background: var(--fill); color: var(--ink); }
 @media (prefers-reduced-transparency: reduce) { .menu { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--surface); } }
 
-/* ---- Wall lighting: a soft spotlight fixed in the middle (covers pass under it as the Wall moves) and the edges
-   falling into shadow. Neither catches clicks; the hover label stays above both. ---- */
-:root { --spot: rgba(255, 255, 255, .6); --vig: rgba(0, 0, 0, .34); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --spot: rgba(255, 255, 255, .45); --vig: rgba(0, 0, 0, .82); } }
-:root[data-theme="dark"] { --spot: rgba(255, 255, 255, .45); --vig: rgba(0, 0, 0, .82); }
+/* ---- Wall lighting: a soft glow behind the middle of the Wall, a sheen on the cover resting in the middle, and the
+   edges falling into shadow. No blend modes: a blended layer over moving covers is recomposited every time the
+   covers stop or start, and in the app's webview that showed as the light flickering when the Wall came to rest.
+   The sheen fades in with opacity only, which the compositor handles without repainting. ---- */
+:root { --glow: rgba(255, 255, 255, .7); --spot: rgba(255, 255, 255, .26); --vig: rgba(0, 0, 0, .34); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --glow: rgba(255, 255, 255, .11); --spot: rgba(255, 255, 255, .2); --vig: rgba(0, 0, 0, .82); } }
+:root[data-theme="dark"] { --glow: rgba(255, 255, 255, .11); --spot: rgba(255, 255, 255, .2); --vig: rgba(0, 0, 0, .82); }
 .wall::before, .wall::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
-/* the light lies on top of the covers and brightens what's under it (soft light keeps the colours of a cover photo) */
-.wall::before { z-index: 1800; mix-blend-mode: soft-light; background: radial-gradient(ellipse 22% 42% at 50% 48%, var(--spot), transparent 72%); }
+.wall::before { z-index: -1; background: radial-gradient(ellipse 30% 50% at 50% 50%, var(--glow), transparent 70%); }
 .wall::after { z-index: 1900; background: radial-gradient(ellipse 64% 72% at 50% 50%, transparent 30%, var(--vig) 100%); }
+.tile::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .4s ease;
+  background: radial-gradient(ellipse 90% 60% at 50% 30%, var(--spot), transparent 72%); }
+.tile.center::after { opacity: 1; }
 .tile { transition: box-shadow .3s ease; }
 .tile.center { box-shadow: 0 2px 6px rgba(0, 0, 0, .22), 0 32px 80px rgba(0, 0, 0, .5); }
-@media (prefers-contrast: more) { .wall::before, .wall::after { display: none; } }
+@media (prefers-contrast: more) { .wall::before, .wall::after, .tile::after { display: none; } }
 .consoles .cover { --ratio: 1 / 1; }
 
 /* ---- Changing view or collection: only the content area transitions; the header doesn't move ---- */
