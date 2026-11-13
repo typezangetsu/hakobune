@@ -31,6 +31,7 @@ const COLLECTIONS = {
       { k: "boughtFrom", label: "Bought from" },
       { k: "boughtOn", label: "Bought on", type: "date" },
       { k: "price", label: "Price", type: "number" },
+      { k: "keepCur", label: "Currency", options: ["", "EUR", "USD", "JPY"], labels: { "": "As in Settings", EUR: "Always euro (€)", USD: "Always US dollar ($)", JPY: "Always yen (¥)" } },
       { k: "value", label: "Current value", type: "number" },
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
@@ -52,6 +53,7 @@ const COLLECTIONS = {
       { k: "boughtFrom", label: "Bought from" },
       { k: "boughtOn", label: "Bought on", type: "date" },
       { k: "price", label: "Price", type: "number" },
+      { k: "keepCur", label: "Currency", options: ["", "EUR", "USD", "JPY"], labels: { "": "As in Settings", EUR: "Always euro (€)", USD: "Always US dollar ($)", JPY: "Always yen (¥)" } },
       { k: "value", label: "Current value", type: "number" },
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
@@ -74,6 +76,7 @@ const COLLECTIONS = {
       { k: "boughtFrom", label: "Bought from" },
       { k: "boughtOn", label: "Bought on", type: "date" },
       { k: "price", label: "Price", type: "number" },
+      { k: "keepCur", label: "Currency", options: ["", "EUR", "USD", "JPY"], labels: { "": "As in Settings", EUR: "Always euro (€)", USD: "Always US dollar ($)", JPY: "Always yen (¥)" } },
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
     columns: ["title", "kind", "year", "format", "edition", "region", "condition", "price"],
@@ -93,6 +96,7 @@ const COLLECTIONS = {
       { k: "boughtFrom", label: "Bought from" },
       { k: "boughtOn", label: "Bought on", type: "date" },
       { k: "price", label: "Price", type: "number" },
+      { k: "keepCur", label: "Currency", options: ["", "EUR", "USD", "JPY"], labels: { "": "As in Settings", EUR: "Always euro (€)", USD: "Always US dollar ($)", JPY: "Always yen (¥)" } },
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
     columns: ["title", "author", "series", "format", "language", "condition", "price"],
@@ -104,9 +108,21 @@ const label = (col, k) => (COLLECTIONS[col].fields.find(f => f.k === k) || { lab
 const NUMERIC = new Set(["price", "value", "profit", "pages", "year", "discs"]);
 // profit: what a copy is worth now against what was paid for it, when both are known
 const known = v => v !== "" && v != null && !isNaN(v);
-const profitOf = i => known(i.value) && known(i.price) ? Math.round((i.value - i.price) * 100) / 100 : undefined;
-const valueOf = (i, k) => k === "profit" ? profitOf(i) : i[k];
-const signed = n => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toFixed(2);
+/* Money: every amount is kept in the currency it was entered or imported in (price + priceCur, value + valueCur)
+   and shown in the currency chosen in Settings, converted at the European Central Bank's rate of the day. An item
+   can keep its own currency instead (keepCur, in its panel); totals are always in the Settings currency. */
+const CURRENCIES = ["EUR", "USD", "JPY"];
+const rateOf = cur => cur === "USD" ? 1 : ui.money.rates?.[cur];
+const convert = (n, from, to) => from === to ? n : rateOf(from) && rateOf(to) ? n / rateOf(from) * rateOf(to) : undefined;
+const roundIn = (n, cur) => n === undefined ? undefined : cur === "JPY" ? Math.round(n) : Math.round(n * 100) / 100;
+const shownCur = i => i.keepCur || ui.money.cur;
+const amountIn = (i, k, cur) => known(i[k]) ? roundIn(convert(Number(i[k]), i[k + "Cur"] || ui.money.cur, cur), cur) : undefined;
+const profitIn = (i, cur) => { const v = amountIn(i, "value", cur), p = amountIn(i, "price", cur); return v !== undefined && p !== undefined ? roundIn(v - p, cur) : undefined; };
+const profitOf = i => profitIn(i, ui.money.cur);
+const MONEY = new Set(["price", "value", "profit"]);
+const valueOf = (i, k, cur = ui.money.cur) => k === "profit" ? profitIn(i, cur) : MONEY.has(k) ? amountIn(i, k, cur) : i[k];
+const plain = (n, cur) => cur === "JPY" ? String(Math.round(n)) : n.toFixed(2);
+const signed = (n, cur = ui.money.cur) => (n > 0 ? "+" : n < 0 ? "−" : "") + plain(Math.abs(n), cur);
 const money = (n, cur) => { try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur }).format(n); } catch (e) { return `${n.toFixed(2)} ${cur}`; } };
 // an import that couldn't tell an item's platform (or a console's maker) marks it, so it can be found and fixed
 const CHECK_TEXT = { platform: "Platform unknown: the import couldn't tell which. Choose the right one.", manufacturer: "Maker unknown: the import couldn't tell which. Choose the right one." };
@@ -146,6 +162,7 @@ const ui = { col: pref.col || "games", view: pref.view || "wall", theme: pref.th
              money: { cur: "EUR", rates: {}, ratesOn: "", ...(pref.money || {}) },
              vhs: { fx: "full", noise: true, hs: true, scan: true, stamp: false, ...(pref.vhs || {}) }, hiddenCols: pref.hiddenCols || [],
              wallLabel: pref.wallLabel !== false, q: "", sel: null, isNew: false, draft: null };
+ui.picked = new Set();
 const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, sort: ui.sort, dir: ui.dir, money: ui.money, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel })); } catch (e) {} };
 const items = () => lib[ui.col];
 
@@ -238,22 +255,24 @@ function render() {
       coverEl(i), h("span", { className: "t", textContent: i.title || "Untitled" }), h("span", { className: "s", textContent: (i.check ? "⚠ " : "") + (col.sub(i) || ""), title: i.check ? CHECK_TEXT[i.check] : "" }))));
   } else {
     const k = ui.sort[ui.col] || "title", dir = ui.dir[ui.col] || 1;
-    $("list-head").replaceChildren(h("th", { className: "thumb" }), ...col.columns.map(c => h("th", {
+    const allOn = list.length && list.every(i => ui.picked.has(i.id));
+    $("list-head").replaceChildren(h("th", { className: "pick" }, h("input", { type: "checkbox", className: "pick-all", checked: !!allOn, ariaLabel: "Select all shown" })), h("th", { className: "thumb" }), ...col.columns.map(c => h("th", {
       textContent: label(ui.col, c), className: NUMERIC.has(c) ? "num" : "", dataset: { k: c },
       ariaSort: c === k ? (dir > 0 ? "ascending" : "descending") : "none" })));
-    $("list-body").replaceChildren(...list.map(i => h("tr", { dataset: { id: i.id }, tabIndex: 0 },
+    $("list-body").replaceChildren(...list.map(i => h("tr", { dataset: { id: i.id }, tabIndex: 0, className: ui.picked.has(i.id) ? "picked" : "" },
+      h("td", { className: "pick" }, h("input", { type: "checkbox", className: "pick-one", checked: ui.picked.has(i.id), ariaLabel: "Select " + (i.title || "item") })),
       h("td", { className: "thumb" }, coverEl(i)),
       ...col.columns.map(c => {
-        const v = valueOf(i, c), cash = c === "price" || c === "value" || c === "profit";
-        let text = cash && known(v) ? (c === "profit" ? signed(v) : Number(v).toFixed(2)) : (v ?? "");
+        const cur = shownCur(i), v = valueOf(i, c, cur), cash = MONEY.has(c);
+        let text = cash && known(v) ? (c === "profit" ? signed(v, cur) : plain(v, cur)) + (i.keepCur ? " " + cur : "") : (v ?? "");
         if (c === i.check) text = "⚠ " + text;
         return h("td", { className: [NUMERIC.has(c) ? "num" : "", c === "profit" && v ? (v > 0 ? "gain" : "loss") : "", c === i.check ? "check" : ""].join(" ").trim(),
           textContent: text, title: c === i.check ? CHECK_TEXT[i.check] : String(text) });
       }))));
   }
-  markCurrent();
+  markCurrent(); renderBulk();
   const total = items().length, cur = ui.money.cur, sum = f => items().reduce((s, i) => s + (Number(f(i)) || 0), 0);
-  const spent = sum(i => i.price), worth = sum(i => i.value), both = items().filter(i => profitOf(i) !== undefined), profit = both.reduce((s, i) => s + profitOf(i), 0);
+  const spent = sum(i => amountIn(i, "price", cur)), worth = sum(i => amountIn(i, "value", cur)), both = items().filter(i => profitOf(i) !== undefined), profit = both.reduce((s, i) => s + profitOf(i), 0);
   const unsure = items().filter(i => i.check).length;
   $("count").textContent = total ? [`${total} ${total === 1 ? col.one : col.many || col.label.toLowerCase()}`, spent && `${money(spent, cur)} spent`, worth && `worth ${money(worth, cur)} now`,
     both.length && `${profit >= 0 ? "profit" : "loss"} ${money(Math.abs(profit), cur)} on ${both.length} with both prices`, unsure && `⚠ ${unsure} to check`].filter(Boolean).join(" · ") : "";
@@ -561,17 +580,16 @@ const Wall = (() => {
 
 /* ---------- side panel ---------- */
 function fieldEl(f, item) {
-  const v = item[f.k] ?? "";
+  const cur = shownCur(item), v = (MONEY.has(f.k) ? amountIn(item, f.k, cur) : item[f.k]) ?? (known(item[f.k]) ? item[f.k] : "") ?? "";
   let input;
-  if (f.options) input = h("select", { name: f.k }, ...[...f.options, ...(v && !f.options.includes(v) ? [v] : [])].map(o => h("option", { value: o, textContent: o || "—", selected: o === v })));
+  if (f.options) input = h("select", { name: f.k }, ...[...f.options, ...(v && !f.options.includes(v) ? [v] : [])].map(o => h("option", { value: o, textContent: f.labels?.[o] ?? (o || "—"), selected: o === v })));
   else if (f.type === "textarea") input = h("textarea", { name: f.k, value: v, rows: 4 });
-  else input = h("input", { name: f.k, value: v, type: f.type || "text", step: f.k === "price" ? "0.01" : undefined, min: f.type === "number" ? "0" : undefined });
+  else input = h("input", { name: f.k, value: v, type: f.type || "text", step: MONEY.has(f.k) ? (cur === "JPY" ? "1" : "0.01") : undefined, min: f.type === "number" ? "0" : undefined });
   if (f.list) input.setAttribute("list", f.list);
   if (f.k === "title") input.placeholder = "Required";
   const extra = [];
-  if (f.k === "value" && item.valueUsd) extra.push(h("small", { className: "note", textContent: valueNote(item) }));
   if (f.k === item.check) { input.classList.add("check"); extra.push(h("small", { className: "note warn", textContent: "⚠ " + CHECK_TEXT[item.check] })); }
-  return h("label", { className: "field" + (f.wide ? " wide" : "") }, h("span", { textContent: f.label + (f.k === "value" || f.k === "price" ? ` (${ui.money.cur})` : "") }), input, ...extra);
+  return h("label", { className: "field" + (f.wide ? " wide" : "") }, h("span", { textContent: f.label + (MONEY.has(f.k) ? ` (${cur})` : "") }), input, ...extra);
 }
 
 function openPanel(id, isNew) {
@@ -617,7 +635,9 @@ $("form").addEventListener("input", e => {
   if (!f || !item) return;
   const v = readField(f, e.target);
   if (v === undefined) delete item[f.k]; else item[f.k] = v;
-  if (f.k === "value") delete item.valueUsd;                         // typed by hand: no longer follows the imported price
+  if (MONEY.has(f.k)) { if (v === undefined) delete item[f.k + "Cur"]; else item[f.k + "Cur"] = shownCur(item); }   // typed in the currency shown
+  if (f.k === "value") item.valueAuto = false;                       // typed by hand: an import won't overwrite it
+  if (f.k === "keepCur") { clearTimeout(editTimer); persist(); render(); if (!ui.isNew) openPanel(item.id); return; }
   if (f.k === item.check && v && v !== "Unknown") { delete item.check; e.target.classList.remove("check"); e.target.closest(".field").querySelector(".warn")?.remove(); }
   e.target.closest(".field").classList.toggle("invalid", f.required && !v);
   if (f.k === "title") $("panel-title").textContent = v || (ui.isNew ? `New ${COLLECTIONS[ui.col].one}` : "Untitled");
@@ -678,7 +698,7 @@ $("empty-add").addEventListener("click", e => { if (e.currentTarget.dataset.act 
 for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("click", () => {
   if (ui.col === b.dataset.col) return;
   if (ui.sel || ui.isNew) closePanel();
-  swap(() => { ui.col = b.dataset.col; $("q").value = ui.q = ""; keepUi(); Wall.reset(); render(); $("main").scrollTop = 0; });
+  swap(() => { ui.col = b.dataset.col; ui.picked.clear(); bulkUndo = null; $("q").value = ui.q = ""; keepUi(); Wall.reset(); render(); $("main").scrollTop = 0; });
 });
 // switching view or collection: the old content fades and sinks back while the new one rises in (a cross-fade with
 // reduced motion); the header stays put
@@ -768,7 +788,7 @@ function syncSettings() {
   $("csv-export").textContent = `Export ${col.label} as CSV`;
   $("csv-import-label").firstChild.textContent = `Import into ${col.label}…`;
   $("money-cur").value = ui.money.cur;
-  $("money-rate").textContent = ui.money.ratesOn ? `Rates of ${ui.money.ratesOn}: 1 US$ = ${ui.money.rates.EUR} € = ${ui.money.rates.JPY} ¥.` : "";
+  $("money-rate").textContent = ui.money.ratesOn ? `Rates of ${ui.money.ratesOn}: 1 US$ = ${ui.money.rates.EUR} € = ${ui.money.rates.JPY} ¥.` : "No exchange rates yet: they're fetched when you're online.";
   $("csv-example").textContent = `Save an example ${col.label} CSV`;
   $("csv-folder").hidden = !T;
 }
@@ -783,7 +803,8 @@ $("vhs-opts").addEventListener("change", e => { const k = e.target.dataset.vhs; 
 $("money-cur").addEventListener("change", async e => {
   ui.money.cur = e.target.value; keepUi();
   if (!rateOf(ui.money.cur)) await refreshRates();
-  applyRates(); await persist(); render(); syncSettings();
+  if (!rateOf(ui.money.cur)) toast("Couldn't get today's exchange rates: amounts in other currencies show as they were entered until you're online", true);
+  render(); syncSettings();
   if (ui.sel) openPanel(ui.sel);
 });
 $("wall-label-on").addEventListener("change", e => { ui.wallLabel = e.target.checked; keepUi(); Wall.draw(); });
@@ -803,9 +824,16 @@ $("col-toggles").addEventListener("change", e => {
   try {
     const saved = await Store.load();
     if (saved && typeof saved === "object") lib = { version: 1, games: [], consoles: [], movies: [], books: [], ...saved };
+    // amounts saved before they carried their currency were in the Settings currency of the time
+    for (const c of Object.keys(COLLECTIONS)) for (const i of lib[c] || []) {
+      if (known(i.price) && !i.priceCur) i.priceCur = ui.money.cur;
+      if (i.valueUsd) { i.value = i.valueUsd; i.valueCur = "USD"; i.valueAuto = true; delete i.valueUsd; }
+      else if (known(i.value) && !i.valueCur) i.valueCur = ui.money.cur;
+    }
   } catch (e) { toast("Couldn't read the library: " + e, true); }
   try { $("where").textContent = "Saved in " + await Store.where(); } catch (e) {}
   try { $("about").textContent = `Memory Archive ${T ? "v" + await T.app.getVersion() : "(browser preview)"}. Your library and covers live in the data folder${T ? "" : " of this browser"}: ${$("where").textContent.replace(/^Saved in /, "")}`; } catch (e) {}
+  if (ui.money.ratesOn !== today()) refreshRates().then(ok => ok && render());   // once a day, for the conversions
   if (ui.hiddenCols.includes(ui.col)) ui.col = Object.keys(COLLECTIONS).find(c => !ui.hiddenCols.includes(c)) || "games";
   if (!COLLECTIONS[ui.col]) ui.col = "games";
   render();
@@ -886,7 +914,7 @@ const csvCell = v => { const t = v == null ? "" : String(v); return /[",;\r\n]/.
 function toCSV(colKey, rows) {
   const col = COLLECTIONS[colKey], keys = [...col.fields.map(f => f.k), "added"];
   const head = keys.map(k => csvCell(label(colKey, k) === "Recently added" ? "Added" : label(colKey, k)));
-  return "﻿" + [head.join(","), ...rows.map(r => keys.map(k => csvCell(r[k])).join(","))].join("\r\n") + "\r\n";
+  return "﻿" + [head.join(","), ...rows.map(r => keys.map(k => csvCell(MONEY.has(k) ? amountIn(r, k, shownCur(r)) : r[k])).join(","))].join("\r\n") + "\r\n";
 }
 function parseCSV(text) {
   text = text.replace(/^﻿/, "");
@@ -949,6 +977,7 @@ async function importCSV(file) {
       else item[f.k] = raw;
     });
     if (!item.title) { untitled++; continue; }
+    for (const k of ["price", "value"]) if (known(item[k])) item[k + "Cur"] = item.keepCur || ui.money.cur;
     const k = dupKey(colKey, item); if (seen.has(k)) { dup++; continue; }
     seen.add(k); lib[colKey].push(item); added++;
   }
@@ -1003,7 +1032,8 @@ function fromPriceCharting(r) {
     title, edition, region,
     condition: PC_CONDITION[String(r["condition-string"] || "").toLowerCase()] || r["condition-string"] || "",
     completeness: boxed(colKey, { box: inc.includes("box"), manual: inc.includes("manual"), sealed: /\b(new|sealed)\b/.test(inc) && !inc.includes("item") }),
-    price: cents("cost-basis-in-pennies"), valueUsd: cents("price-in-pennies"), valueOn: today(),
+    price: cents("cost-basis-in-pennies"), priceCur: cents("cost-basis-in-pennies") ? "USD" : undefined,
+    value: cents("price-in-pennies"), valueCur: cents("price-in-pennies") ? "USD" : undefined, valueAuto: cents("price-in-pennies") ? true : undefined, valueOn: today(),
     boughtOn: /^\d{4}-\d\d-\d\d$/.test(r["date-purchased"] || "") ? r["date-purchased"] : "",
     added: /^\d{4}-\d\d-\d\d$/.test(r["date-entered"] || "") ? r["date-entered"] : "",
     notes: r.notes || "", pcId: r.id || "",
@@ -1021,7 +1051,7 @@ function fromGameye(r) {
   return placeItem(colKey, platform, {
     title, edition, region: GE_REGION[r.country] || "",
     completeness: boxed(colKey, { box: !!(mask & 2), manual: !!(mask & 4) }),
-    price: Number(r.paid) > 0 ? Number(r.paid) / 100 : undefined,
+    price: Number(r.paid) > 0 ? Number(r.paid) / 100 : undefined, priceCur: Number(r.paid) > 0 ? ui.money.cur : undefined,
     added: r.created ? new Date(r.created * 1000).toISOString().slice(0, 10) : "", notes,
   });
 }
@@ -1048,24 +1078,14 @@ function findSame(colKey, item, addedNow) {
   const lk = looseKey(colKey, item), loose = list.filter(i => looseKey(colKey, i) === lk && sameEdition(i, item));
   return loose.length === 1 ? loose[0] : null;
 }
-const KEEP_FRESH = new Set(["valueUsd", "valueOn", "pcId"]);
-/* Current values from imports are in US dollars. They are kept in dollars and shown in your currency (euro, US
-   dollar or yen) at the European Central Bank's rate of the day, fetched from Frankfurter (frankfurter.dev) on each import; the panel
-   shows all three. Without a connection the last rates are used. */
-const CURRENCIES = ["EUR", "USD", "JPY"];
-async function refreshRates() {
+const FRESH_VALUE = new Set(["value", "valueCur", "valueAuto", "valueOn"]);
+async function refreshRates() {             // European Central Bank rates of the day, via Frankfurter
   try {
     const r = await getJSON("https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,JPY");
     if (r.rates?.EUR) { ui.money.rates = { USD: 1, ...r.rates }; ui.money.ratesOn = r.date || today(); keepUi(); return true; }
   } catch (e) {}
   return false;
 }
-const rateOf = cur => cur === "USD" ? 1 : ui.money.rates?.[cur];
-function applyRates() {                     // every imported value, in your currency
-  const rate = rateOf(ui.money.cur); if (!rate) return;
-  for (const k of ["games", "consoles"]) for (const i of lib[k]) if (i.valueUsd) i.value = Math.round(i.valueUsd * rate * (ui.money.cur === "JPY" ? 1 : 100)) / (ui.money.cur === "JPY" ? 1 : 100);
-}
-const valueNote = i => CURRENCIES.filter(c => rateOf(c)).map(c => money(i.valueUsd * rateOf(c), c)).join(" · ") + (ui.money.ratesOn ? ` (rates of ${ui.money.ratesOn})` : "");
 async function importOther(file) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const binary = (bytes[0] === 0x50 && bytes[1] === 0x4b) || new TextDecoder().decode(bytes.slice(0, 15)) === "SQLite format 3";
@@ -1082,7 +1102,7 @@ async function importOther(file) {
       rows = t.slice(1).filter(r => r.some(Boolean)).map(r => fromPriceCharting(Object.fromEntries(head.map((k, i) => [k, (r[i] ?? "").trim()]))));
     }
   } catch (e) { toast("Couldn't read that file: " + (e.message || e), true); return; }
-  const valued = rows.some(r => r.item.valueUsd), fresh = valued && await refreshRates();
+  const valued = rows.some(r => r.item.valueAuto);
   const counts = { games: 0, consoles: 0 }; let updated = 0, same = 0;
   const addedNow = new Set();
   for (const { colKey, item } of rows) {
@@ -1093,22 +1113,82 @@ async function importOther(file) {
       let changed = false;
       for (const [k, v] of Object.entries(item)) {
         if (k === "added") continue;
-        if (KEEP_FRESH.has(k) ? old[k] !== v : old[k] == null || old[k] === "") { old[k] = v; changed = true; }
+        // current values follow the newest import unless one was typed by hand; everything else only fills gaps
+        const fresh = FRESH_VALUE.has(k) ? old.valueAuto !== false : k === "pcId";
+        if (fresh ? old[k] !== v : old[k] == null || old[k] === "") { old[k] = v; changed = true; }
       }
       changed ? updated++ : same++;
     } else {
       item.id = uid(); item.added ||= today(); lib[colKey].push(item); addedNow.add(item.id); counts[colKey]++;
     }
   }
-  if (valued) applyRates();
   if (counts.games || counts.consoles || updated || valued) { await persist(); render(); }
   const unsure = rows.filter(r => r.item.check && lib[r.colKey].includes(r.item)).length;
   const added = [counts.games && `${counts.games} ${counts.games === 1 ? "game" : "games"}`, counts.consoles && `${counts.consoles} ${counts.consoles === 1 ? "console" : "consoles"}`].filter(Boolean).join(" and ");
   toast([added ? `Imported ${added}` : "Nothing new to import", updated && `${updated} already here, filled in`, same && `${same} unchanged`,
-    unsure && `⚠ ${unsure} with an unknown platform, marked to check`, valued && !rateOf(ui.money.cur) && "current values are in US$ until today's exchange rate can be fetched (try again online)",
-    valued && !fresh && rateOf(ui.money.cur) && `current values use the rates of ${ui.money.ratesOn}`].filter(Boolean).join(" · "), valued && !rateOf(ui.money.cur));
+    unsure && `⚠ ${unsure} with an unknown platform, marked to check`, valued && "current values updated"].filter(Boolean).join(" · "));
   return { added: counts, updated, same };
 }
+
+/* ---------- bulk edit: in the List view, tick items (shift-click ticks a run), then set region and edition on all
+   of them at once. Undo puts back exactly what each item had. ---------- */
+let bulkUndo = null, lastPick = -1;
+function renderBulk() {
+  const col = COLLECTIONS[ui.col], n = [...ui.picked].filter(id => items().some(i => i.id === id)).length;
+  $("bulk").hidden = ui.view !== "list" || !n;
+  if ($("bulk").hidden) return;
+  $("bulk-n").textContent = `${n} ${n === 1 ? col.one : col.many || col.label.toLowerCase()} selected`;
+  const reg = col.fields.find(f => f.k === "region");
+  $("bulk-region-wrap").hidden = !reg;
+  if (reg && $("bulk-region").dataset.col !== ui.col) {
+    $("bulk-region").replaceChildren(h("option", { value: "\u0000keep", textContent: "Leave as it is" }), ...reg.options.map(o => h("option", { value: o, textContent: o || "None" })));
+    $("bulk-region").dataset.col = ui.col;
+  }
+  const eds = new Set([...items().map(i => i.edition).filter(Boolean), ...(ui.col === "movies" ? EDITIONS : [])]);
+  $("bulk-editions").replaceChildren(...[...eds].sort().map(e => h("option", { value: e })));
+  $("bulk-apply").textContent = `Apply to ${n}`;
+  $("bulk-undo").hidden = !bulkUndo;
+}
+$("list").addEventListener("click", e => {
+  const box = e.target.closest("input.pick-one, input.pick-all, td.pick, th.pick"); if (!box) return;
+  e.stopPropagation();                                          // ticking never opens the panel
+  const list = visible();
+  if (box.matches(".pick-all, th.pick")) {
+    const on = !list.every(i => ui.picked.has(i.id));
+    for (const i of list) on ? ui.picked.add(i.id) : ui.picked.delete(i.id);
+  } else {
+    const id = box.closest("tr").dataset.id, at = list.findIndex(i => i.id === id), on = !ui.picked.has(id);
+    const run = e.shiftKey && lastPick >= 0 ? list.slice(Math.min(at, lastPick), Math.max(at, lastPick) + 1) : [list[at]];
+    for (const i of run) on ? ui.picked.add(i.id) : ui.picked.delete(i.id);
+    lastPick = at;
+  }
+  bulkUndo = null; render();
+}, true);
+$("bulk-edition").addEventListener("input", () => { if ($("bulk-edition").value) $("bulk-edition-clear").checked = false; });
+$("bulk-edition-clear").addEventListener("change", e => { if (e.target.checked) $("bulk-edition").value = ""; });
+$("bulk-apply").addEventListener("click", async () => {
+  const col = COLLECTIONS[ui.col], region = $("bulk-region-wrap").hidden ? "\u0000keep" : $("bulk-region").value;
+  const edition = $("bulk-edition").value.trim(), clearEd = $("bulk-edition-clear").checked;
+  if (region === "\u0000keep" && !edition && !clearEd) { toast("Choose a region or an edition to set first", true); return; }
+  const picked = items().filter(i => ui.picked.has(i.id));
+  bulkUndo = picked.map(i => ({ i, region: i.region, edition: i.edition }));
+  for (const i of picked) {
+    if (region !== "\u0000keep") { if (region) i.region = region; else delete i.region; }
+    if (edition) i.edition = edition; else if (clearEd) delete i.edition;
+  }
+  await persist(); render();
+  const what = [region !== "\u0000keep" && (region ? `region ${region}` : "no region"), edition ? `edition “${edition}”` : clearEd && "no edition"].filter(Boolean).join(" and ");
+  toast(`Set ${what} on ${picked.length} ${picked.length === 1 ? col.one : col.many || col.label.toLowerCase()}`);
+});
+$("bulk-undo").addEventListener("click", async () => {
+  if (!bulkUndo) return;
+  for (const { i, region, edition } of bulkUndo) {
+    if (region === undefined) delete i.region; else i.region = region;
+    if (edition === undefined) delete i.edition; else i.edition = edition;
+  }
+  bulkUndo = null; await persist(); render(); toast("Undone");
+});
+$("bulk-done").addEventListener("click", () => { ui.picked.clear(); bulkUndo = null; $("bulk-edition").value = ""; $("bulk-edition-clear").checked = false; render(); });
 
 /* ---------- online lookup: Open Library for books, Wikidata for games, consoles, movies and series. Search by the
    title typed in; pick a result to fill the empty fields (your own entries are never overwritten) and, when the item

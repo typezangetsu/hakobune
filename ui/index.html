@@ -71,6 +71,16 @@
   </form>
 </aside>
 
+<div class="bulk" id="bulk" hidden role="region" aria-label="Edit the selected items">
+  <span class="bulk-n" id="bulk-n"></span>
+  <label id="bulk-region-wrap">Region <select id="bulk-region"></select></label>
+  <label>Edition <input id="bulk-edition" list="bulk-editions" placeholder="Leave as it is" autocomplete="off"></label>
+  <label class="check"><input type="checkbox" id="bulk-edition-clear"> Remove edition</label>
+  <button type="button" class="btn small primary" id="bulk-apply">Apply</button>
+  <button type="button" class="btn small quiet" id="bulk-undo" hidden>Undo</button>
+  <button type="button" class="btn small quiet" id="bulk-done">Done</button>
+  <datalist id="bulk-editions"></datalist>
+</div>
 <footer class="status"><span id="count"></span><span class="where" id="where"></span></footer>
 <datalist id="platforms"></datalist><datalist id="makers"></datalist><datalist id="editions"></datalist>
 <div class="toast" id="toast" role="status" hidden></div>
@@ -105,8 +115,8 @@
       </section>
       <section>
         <h3>Prices</h3>
-        <div class="opts"><label class="check">Currency you pay in <select id="money-cur"><option value="EUR">Euro (€)</option><option value="USD">US dollar ($)</option><option value="JPY">Japanese yen (¥)</option></select></label></div>
-        <p class="hint">Prices you paid are in this currency. Current values are kept in all three and shown in this one, at the European Central Bank's rate of the day, fetched on each import. Profit is the current value minus what you paid. <span id="money-rate"></span></p>
+        <div class="opts"><label class="check">Show prices in <select id="money-cur"><option value="EUR">Euro (€)</option><option value="USD">US dollar ($)</option><option value="JPY">Japanese yen (¥)</option></select></label></div>
+        <p class="hint">Every price, current value and profit is converted to this currency at the European Central Bank's rate of the day. An item bought in another currency can keep it: choose it under Currency in that item's panel. <span id="money-rate"></span></p>
       </section>
       <section>
         <h3>Wall</h3>

@@ -33,10 +33,13 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
   region, edition, completeness, condition, price paid, purchase date and notes carry over. Items already in the
   library are matched and filled in instead of added twice; nothing typed by hand is overwritten. An item whose
   platform (or a console's maker) couldn't be read comes in as "Unknown" and is marked ⚠ until it's set.
-- **Current value and profit** on games and consoles. Imported current values are kept in US dollars and shown in
-  your currency (euro, US dollar or yen, Settings → Prices) at the European Central Bank's rate of the day; the panel
-  shows the value in all three. A Profit column (current value minus what you paid), and the status bar adds up
-  spent, worth now and profit. Importing a newer export refreshes the values.
+- **Prices in euro, US dollar or yen** (Settings → Prices): every price paid, current value and profit is kept in the
+  currency it was entered or imported in and shown converted to the chosen one at the European Central Bank's rate
+  of the day (fetched once a day). An item can keep its own currency instead (Currency, in its panel). A **Profit**
+  column (current value minus what you paid), and the status bar adds up spent, worth now and profit. Importing a
+  newer export refreshes current values, except ones typed by hand.
+- **Bulk edit** in the List view: tick items (shift-click ticks a run, the header box ticks everything shown), then
+  set region and edition on all of them at once, or remove the edition. Undo puts each item back as it was.
 - **VHS** appearance: an old file-sharing client from around 1999 under a camcorder recording. Grey bevelled windows,
   an icon toolbar (Wall, Grid, List, Add, Settings), a search row, tabbed collections, a dense table with a navy
   selection, a segmented status bar, and the side panel and Settings as windows with navy title strips. Over it all:
