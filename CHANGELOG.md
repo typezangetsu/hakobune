@@ -5,12 +5,21 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 ## Unreleased
 
 ### Fixed
+- Wall: clicking a cover away from the middle could glide to a different cover (another copy of the same title, or a
+  neighbour): it now glides to the exact cover clicked.
 - The empty-collection message sat higher in Wall than in Grid and List.
 - Dropdown lists were white with light text in dark mode.
 - The side panel scrolled only its fields and kept the previous item's position, hiding the Title: now the whole panel
   scrolls and every item opens at the top.
 
+### Changed
+- Wall: covers sit closer together and the middle one is bigger; darker edges and a stronger spotlight and shadow on
+  the middle cover; snapping glides in more slowly.
+
 ### Added
+- Wall zoom: scroll in until one cover fills the view, scroll out and the Wall curves into a globe (also `+`, `-`, `0`;
+  trackpad pinch). Sideways scroll and Shift+scroll still pan.
+- Changing view or collection cross-fades the content instead of switching at once (header stays put).
 - **Consoles**, a third collection next to Games and Books: maker, model number, edition/colour, region, serial
   number, condition, completeness, modified, storage, purchase details.
 - Wall lighting: a soft spotlight on the cover in the middle and the edges falling into shadow; covers move through the

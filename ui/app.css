@@ -215,14 +215,28 @@ body.view-wall.panel-open main { padding-right: var(--panel-w); }
 
 /* ---- Wall lighting: a soft spotlight fixed in the middle (covers pass under it as the Wall moves) and the edges
    falling into shadow. Neither catches clicks; the hover label stays above both. ---- */
-:root { --spot: rgba(255, 255, 255, .55); --vig: rgba(0, 0, 0, .14); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --spot: rgba(255, 255, 255, .42); --vig: rgba(0, 0, 0, .62); } }
-:root[data-theme="dark"] { --spot: rgba(255, 255, 255, .42); --vig: rgba(0, 0, 0, .62); }
+:root { --spot: rgba(255, 255, 255, .6); --vig: rgba(0, 0, 0, .34); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --spot: rgba(255, 255, 255, .45); --vig: rgba(0, 0, 0, .82); } }
+:root[data-theme="dark"] { --spot: rgba(255, 255, 255, .45); --vig: rgba(0, 0, 0, .82); }
 .wall::before, .wall::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
 /* the light lies on top of the covers and brightens what's under it (soft light keeps the colours of a cover photo) */
-.wall::before { z-index: 1800; mix-blend-mode: soft-light; background: radial-gradient(ellipse 24% 40% at 50% 50%, var(--spot), transparent 75%); }
-.wall::after { z-index: 1900; background: radial-gradient(ellipse 72% 78% at 50% 50%, transparent 38%, var(--vig) 100%); }
+.wall::before { z-index: 1800; mix-blend-mode: soft-light; background: radial-gradient(ellipse 22% 42% at 50% 48%, var(--spot), transparent 72%); }
+.wall::after { z-index: 1900; background: radial-gradient(ellipse 64% 72% at 50% 50%, transparent 30%, var(--vig) 100%); }
 .tile { transition: box-shadow .3s ease; }
-.tile.center { box-shadow: 0 2px 4px rgba(0, 0, 0, .18), 0 24px 64px rgba(0, 0, 0, .38); }
+.tile.center { box-shadow: 0 2px 6px rgba(0, 0, 0, .22), 0 32px 80px rgba(0, 0, 0, .5); }
 @media (prefers-contrast: more) { .wall::before, .wall::after { display: none; } }
 .consoles .cover { --ratio: 1 / 1; }
+
+/* ---- Changing view or collection: only the content area transitions; the header doesn't move ---- */
+main { view-transition-name: content; }
+::view-transition-group(root) { animation: none; }
+::view-transition-old(content) { animation: vt-out .18s cubic-bezier(.4, 0, 1, 1) both; }
+::view-transition-new(content) { animation: vt-in .34s cubic-bezier(.2, .8, .2, 1) .06s both; }
+@keyframes vt-out { to { opacity: 0; transform: scale(.985); filter: blur(4px); } }
+@keyframes vt-in { from { opacity: 0; transform: scale(1.015); filter: blur(4px); } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(content) { animation: vt-fade-out .16s ease both; }
+  ::view-transition-new(content) { animation: vt-fade-in .2s ease both; }
+  @keyframes vt-fade-out { to { opacity: 0; } }
+  @keyframes vt-fade-in { from { opacity: 0; } }
+}

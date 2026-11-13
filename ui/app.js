@@ -220,18 +220,21 @@ function markCurrent() {
 const Wall = (() => {
   const root = $("wall"), label = $("wall-label");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
-  const K = .28;                 // how fast covers shrink with distance (in covers from the middle)
+  const K = .34;                 // how fast covers shrink with distance (in covers from the middle)
   const DECEL = .998;            // scroll-view deceleration per ms, used to project a flick
-  const RESPONSE = 420;          // spring response (ms), critically damped: no overshoot
+  const RESPONSE = 640;          // spring response (ms), critically damped: no overshoot; slow enough to glide into place
+  const ZMIN = .3;               // zoomed all the way out: the Wall curves into a globe
   let list = [], TW = 300, th = 400, px = 340, py = 440, C = 1, R = 1, vw = 0, vh = 0;
+  let z = 1, zt = 1, ZMAX = 1.7; // zoom (1 = the normal Wall); all the way in, one cover fills the view
   let cam = { x: 0, y: 0 }, vel = { x: 0, y: 0 }, target = null, raf = 0, last = 0, wheelT = 0;
-  let pool = [], drag = null, hoverEl = null, centerEl = null, pressEl = null, placed = false, key = "";
+  let pool = [], drag = null, hoverEl = null, centerEl = null, pressEl = null, placed = false, key = "", picked = null;
   const mod = (a, n) => ((a % n) + n) % n;
 
   function geometry() {
     const ratio = { books: 2 / 3, consoles: 1 }[ui.col] || 3 / 4;
-    th = Math.round(Math.max(220, Math.min(560, vh * .44))); TW = Math.round(th * ratio);
-    const gap = Math.round(TW * .1); px = TW + gap; py = th + gap;
+    th = Math.round(Math.max(240, Math.min(640, vh * .52))); TW = Math.round(th * ratio);
+    const gap = Math.max(6, Math.round(TW * .035)); px = TW + gap; py = th + gap;
+    ZMAX = Math.max(1.05, vh * .9 / th); zt = Math.min(zt, ZMAX); z = Math.min(z, ZMAX);
     const n = Math.max(1, list.length);
     // a fixed wide shape, so resizing the window or opening the panel never re-arranges the covers
     C = Math.max(1, Math.round(Math.sqrt(n * 1.8 * py / px)));
@@ -295,28 +298,42 @@ const Wall = (() => {
   function draw() {
     if (root.hidden || !list.length) { for (const t of pool) t.style.display = "none"; label.hidden = true; return; }
     const n = list.length, cx = vw / 2, cy = vh / 2, flat = still.matches;
-    // how far out (in covers) something can still land on screen once the edges are packed in
-    const reach = u => flat ? u + 1 : (Math.exp(K * (u + 1)) - 1) / K + 1;
-    const rx = reach(vw / 2 / px), ry = reach(vh / 2 / py);
+    // zooming in flattens the Wall (one cover, no shrinking); zooming out bends it onto a globe: covers slide round
+    // the edge, foreshorten and fade, and the ones past the horizon are gone
+    const zin = z > 1 ? Math.min(1, (z - 1) / (ZMAX - 1)) : 0;
+    const Kz = flat ? 0 : K * (1 - zin);
+    const g0 = z < 1 && !flat ? (1 - z) / (1 - ZMIN) : 0, g = g0 * g0 * (3 - 2 * g0);   // how much globe (eased)
+    const Rg = Math.min(vw, vh) * (.46 + 1.6 * (1 - g));                                     // globe radius on screen
+    const reach = u => Kz < 1e-3 ? u + 1 : (Math.exp(Kz * (u + 1)) - 1) / Kz + 1;
+    const gReach = g > 0 ? Rg * Math.PI / 2 / z : 0;                                         // world px to the horizon
+    const rx = Math.max(reach(vw / 2 / (px * z)), gReach / px) + 1, ry = Math.max(reach(vh / 2 / (py * z)), gReach / py) + 1;
     const wc = { x: cam.x + cx, y: cam.y + cy };
     const j0 = Math.floor((wc.y - th / 2) / py - ry), j1 = Math.ceil((wc.y - th / 2) / py + ry);
     const i0 = Math.floor((wc.x - TW / 2) / px - rx - 1), i1 = Math.ceil((wc.x - TW / 2) / px + rx);
     let used = 0, best = null, bestD = Infinity;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const c = cellXY(i, j), dx = c.x - wc.x, dy = c.y - wc.y;
-      const d = Math.hypot(dx / px, dy / py);                       // distance from the middle, in covers
-      const s = flat ? 1 : 1 / (1 + K * d);                          // size
-      const pack = flat || d < 1e-4 ? 1 : Math.log(1 + K * d) / (K * d);   // positions follow the shrinking sizes
-      const sx = cx + dx * pack, sy = cy + dy * pack, hw = TW * s / 2, hh = th * s / 2;
-      if (sx + hw < 0 || sx - hw > vw || sy + hh < 0 || sy - hh > vh) continue;
-      const o = Math.max(.14, 1 / (1 + .95 * Math.pow(d, 1.35)));   // the middle one bright, the rest fading out
+      const c = cellXY(i, j), dx = (c.x - wc.x) * z, dy = (c.y - wc.y) * z;   // flat offset on screen
+      const d = Math.hypot(dx / (px * z), dy / (py * z));                     // distance from the middle, in covers
+      // the Wall: smaller with distance, positions packed to follow the sizes (Apple Watch home screen)
+      const s1 = 1 / (1 + Kz * d), pack = Kz < 1e-3 || d < 1e-4 ? 1 : Math.log(1 + Kz * d) / (Kz * d);
+      let sx = dx * pack, sy = dy * pack, s = s1, o = Math.max(.14, 1 / (1 + .95 * Math.pow(d, 1.35)) + zin * .5);
+      if (g > 0) {
+        // the globe: a cover at flat distance r sits at angle r / Rg round the sphere
+        const r = Math.hypot(dx, dy), th2 = Math.min(Math.PI / 2, r / Rg), k = r > 1e-4 ? Rg * Math.sin(th2) / r : 1, cs = Math.cos(th2);
+        sx += (dx * k - sx) * g; sy += (dy * k - sy) * g; s += (cs - s) * g;
+        o += (Math.pow(cs, .7) - o) * g;
+      }
+      s *= z; o = Math.min(1, o);
+      sx += cx; sy += cy;
+      const hw = TW * s / 2, hh = th * s / 2;
+      if (s < .02 || o < .03 || sx + hw < 0 || sx - hw > vw || sy + hh < 0 || sy - hh > vh) continue;
       const k = mod(mod(j, R) * C + mod(i, C), C * R), item = list[k % n];
       const t = tileFor(used++); fill(t, item);
       const sp = t === pressEl ? s * .95 : s;                          // pressed: shrinks the moment it's touched
       t.style.display = ""; t.style.width = TW + "px"; t.style.height = th + "px";
       t.style.transform = `translate3d(${sx - TW / 2}px, ${sy - th / 2}px, 0) scale(${sp})`;
       t.style.opacity = o; t.style.zIndex = Math.round(1000 - d * 10);
-      t.sx = sx; t.sy = sy; t.sc = s;
+      t.sx = sx; t.sy = sy; t.sc = s; t.ci = i; t.cj = j;
       if (d < bestD) { bestD = d; best = t; }
     }
     for (let k = used; k < pool.length; k++) pool[k].style.display = "none";
@@ -348,8 +365,9 @@ const Wall = (() => {
       }
       if (Math.hypot(cam.x - target.x, cam.y - target.y) < .3 && Math.hypot(vel.x, vel.y) < .01) { cam = target; target = null; vel = { x: 0, y: 0 }; }
     }
+    if (z !== zt) { z += (zt - z) * (1 - Math.exp(-dt / 90)); if (Math.abs(zt - z) < .001) z = zt; }
     draw();
-    if (target) kick(); else last = 0;
+    if (target || z !== zt) kick(); else last = 0;
   }
   const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
   const moving = () => !!target;
@@ -371,7 +389,7 @@ const Wall = (() => {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < (drag.touch ? 10 : 6)) return;   // hysteresis before it counts as a drag
     if (!drag.moved) { drag.moved = true; root.classList.add("dragging"); label.hidden = true; pressEl = null; if (drag.touch) hoverEl = null; }
-    cam.x = drag.cam.x - dx; cam.y = drag.cam.y - dy;
+    cam.x = drag.cam.x - dx / z; cam.y = drag.cam.y - dy / z;
     drag.hist.push({ x: e.clientX, y: e.clientY, t: e.timeStamp }); if (drag.hist.length > 6) drag.hist.shift();
     draw();
   });
@@ -382,26 +400,36 @@ const Wall = (() => {
     if (d.moved) {
       // release speed over the last ~80 ms; project where it would coast to, settle on the cover nearest that point
       const now = e.timeStamp, hs = d.hist.filter(p => now - p.t < 80), a = hs[0], b = hs[hs.length - 1];
-      const v = a && b && b.t > a.t ? { x: -(b.x - a.x) / (b.t - a.t), y: -(b.y - a.y) / (b.t - a.t) } : { x: 0, y: 0 };
+      const v = a && b && b.t > a.t ? { x: -(b.x - a.x) / (b.t - a.t) / z, y: -(b.y - a.y) / (b.t - a.t) / z } : { x: 0, y: 0 };
       const f = DECEL / (1 - DECEL);
       vel = v; moveTo(snapTarget({ x: cam.x + v.x * f, y: cam.y + v.y * f }), true);
     } else if (d.stop) {
       moveTo(snapTarget(cam));                                      // stopped mid-glide: settle where it is
     } else if (e.type === "pointerup") {
       const t = document.elementFromPoint(e.clientX, e.clientY)?.closest(".tile") || pressed;
-      if (t) openPanel(t.dataset.id);
+      // a cover can show up more than once (the wrap repeats the list); glide to the one that was clicked
+      if (t) { picked = { id: t.dataset.id, i: t.ci, j: t.cj }; openPanel(t.dataset.id); }
     }
     draw();
   };
   root.addEventListener("pointerup", end);
   root.addEventListener("pointercancel", end);
   root.addEventListener("pointerleave", () => { if (!drag) { hoverEl = null; showLabel(); } });
+  // scrolling zooms (in toward one cover, out to the globe); sideways scrolling and Shift+scroll still pan
+  function zoomTo(v) {
+    zt = Math.max(ZMIN, Math.min(ZMAX, v));
+    if (still.matches) { z = zt; draw(); } else kick();
+  }
   root.addEventListener("wheel", e => {
-    e.preventDefault(); target = null; vel = { x: 0, y: 0 };
+    e.preventDefault();
     const k = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? vh : 1;
-    cam.x += (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * k; cam.y += (e.shiftKey && !e.deltaX ? 0 : e.deltaY) * k;
-    hoverEl = null; draw();
-    clearTimeout(wheelT); wheelT = setTimeout(() => moveTo(snapTarget(cam)), 140);   // when the wheel stops, settle
+    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      target = null; vel = { x: 0, y: 0 };
+      cam.x += (e.deltaX || e.deltaY) * k / z; hoverEl = null; draw();
+      clearTimeout(wheelT); wheelT = setTimeout(() => moveTo(snapTarget(cam)), 140);
+      return;
+    }
+    zoomTo(zt * Math.exp(-e.deltaY * k * (e.ctrlKey ? .01 : .0015)));   // ctrlKey = trackpad pinch
   }, { passive: false });
   root.addEventListener("keydown", e => {
     if (typing(e.target) && e.target !== root) return;
@@ -410,6 +438,9 @@ const Wall = (() => {
       e.preventDefault(); root.classList.add("kbd"); const from = target || cam;
       moveTo(snapTarget({ x: from.x + step[0], y: from.y + step[1] }), true);
     } else if (e.key === "Enter" && centerEl) { e.preventDefault(); openPanel(centerEl.dataset.id); }
+    else if ((e.key === "+" || e.key === "=") && !e.ctrlKey && !e.metaKey) { e.preventDefault(); zoomTo(zt * 1.25); }
+    else if (e.key === "-" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); zoomTo(zt / 1.25); }
+    else if (e.key === "0" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); zoomTo(1); }
   });
   new ResizeObserver(() => {
     const ow = vw, oh = vh, otw = TW; measure();
@@ -422,7 +453,12 @@ const Wall = (() => {
   }).observe(root);
   still.addEventListener("change", draw);
 
-  return { set, draw, focus: id => { const k = list.findIndex(i => i.id === id); if (k >= 0) centerOn(k, true); },
+  function focus(id) {
+    const p = picked; picked = null;
+    if (p && p.id === id) { moveTo(camFor(cellXY(p.i, p.j))); return; }
+    const k = list.findIndex(i => i.id === id); if (k >= 0) centerOn(k, true);
+  }
+  return { set, draw, focus,
            reset: () => { placed = false; } };
 })();
 
@@ -540,9 +576,18 @@ $("empty-add").addEventListener("click", e => { if (e.currentTarget.dataset.act 
 for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("click", () => {
   if (ui.col === b.dataset.col) return;
   if (ui.sel || ui.isNew) closePanel();
-  ui.col = b.dataset.col; $("q").value = ui.q = ""; keepUi(); Wall.reset(); render(); $("main").scrollTop = 0;
+  swap(() => { ui.col = b.dataset.col; $("q").value = ui.q = ""; keepUi(); Wall.reset(); render(); $("main").scrollTop = 0; });
 });
-for (const b of document.querySelectorAll(".seg button")) b.addEventListener("click", () => { ui.view = b.dataset.view; keepUi(); render(); });
+// switching view or collection: the old content fades and sinks back while the new one rises in (a cross-fade with
+// reduced motion); the header stays put
+function swap(change) {
+  if (!document.startViewTransition) { change(); return; }
+  document.startViewTransition(change);
+}
+for (const b of document.querySelectorAll(".seg button")) b.addEventListener("click", () => {
+  if (ui.view === b.dataset.view) return;
+  swap(() => { ui.view = b.dataset.view; keepUi(); render(); });
+});
 $("q").addEventListener("input", e => { ui.q = e.target.value; render(); });
 $("sort").addEventListener("change", e => { ui.sort[ui.col] = e.target.value; delete ui.dir[ui.col]; keepUi(); render(); });
 $("list-head").addEventListener("click", e => {
