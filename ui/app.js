@@ -131,7 +131,7 @@ const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onl
 let lib = { version: 1, games: [], consoles: [], movies: [], books: [] };
 const pref = (() => { try { return JSON.parse(localStorage.getItem("ma-ui") || "{}"); } catch (e) { return {}; } })();
 const ui = { col: pref.col || "games", view: pref.view || "wall", theme: pref.theme || "system", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
-             vhs: { scan: true, osd: true, track: true, bleed: true, ...(pref.vhs || {}) }, hiddenCols: pref.hiddenCols || [],
+             vhs: { fx: "full", noise: true, hs: true, scan: true, stamp: false, ...(pref.vhs || {}) }, hiddenCols: pref.hiddenCols || [],
              wallLabel: pref.wallLabel !== false, q: "", sel: null, isNew: false, draft: null };
 const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, sort: ui.sort, dir: ui.dir, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel })); } catch (e) {} };
 const items = () => lib[ui.col];
@@ -414,22 +414,7 @@ const Wall = (() => {
     for (const t of spare) if (t.style.display !== "none") t.style.display = "none";
     live = next;
     if (centerEl !== best) { centerEl?.classList.remove("center"); best?.classList.add("center"); centerEl = best; }
-    if (vhsOn()) osd(best);
     showLabel();
-  }
-
-  // VHS on-screen display: what the "tape" is doing, and a counter that is the spotlight cover's place in the collection
-  let lastCam = null, lastZ = 1, osdMode = "", osdCount = "";
-  function osd(best) {
-    const dx = lastCam ? cam.x - lastCam.x : 0, dz = z - lastZ; lastCam = { ...cam }; lastZ = z;
-    let mode = "PLAY ▶";
-    if (Math.abs(dz) > 1e-4) mode = dz > 0 ? "ZOOM +" : "ZOOM −";
-    else if (Math.abs(dx) > .5) mode = dx > 0 ? "FF ▶▶" : "REW ◀◀";
-    else if (drag || target) mode = "SLOW ▶";
-    if (mode !== osdMode) { osdMode = mode; $("osd-mode").textContent = mode; }
-    const k = best ? mod(mod(best.cj, R) * C + mod(best.ci, C), C * R) % list.length : 0, t = k * 97;
-    const c = `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
-    if (c !== osdCount) { osdCount = c; $("osd-count").textContent = c; }
   }
 
   function showLabel() {
@@ -711,32 +696,39 @@ document.addEventListener("keydown", e => {
 /* ---------- appearance: Match the system, Light, Dark or VHS (the window's title bar follows) ---------- */
 const vhsOn = () => ui.theme === "vhs";
 function applyTheme() {
-  const t = ui.theme, de = document.documentElement;
+  const t = ui.theme, de = document.documentElement, fx = t === "vhs" && ui.vhs.fx !== "off";
   if (t === "light" || t === "dark" || t === "vhs") de.dataset.theme = t; else delete de.dataset.theme;
-  for (const k of ["scan", "osd", "track", "bleed"]) de.classList.toggle("fx-" + k, t === "vhs" && !!ui.vhs[k]);
+  de.classList.toggle("fx-light", fx && ui.vhs.fx === "light");
+  de.classList.toggle("fx-full", fx && ui.vhs.fx !== "light");
+  for (const k of ["noise", "hs", "scan", "stamp"]) de.classList.toggle("fx-" + k, fx && !!ui.vhs[k]);
   for (const b of document.querySelectorAll(".theme-pick [data-theme]")) b.setAttribute("aria-checked", String(b.dataset.theme === t));
   $("vhs-opts").disabled = t !== "vhs";
-  try { T?.window.getCurrentWindow().setTheme(t === "system" ? null : t === "vhs" ? "dark" : t); } catch (e) {}
-  vhsClock(); Wall.draw();
+  try { T?.window.getCurrentWindow().setTheme(t === "system" ? null : t === "vhs" ? "light" : t); } catch (e) {}
+  Footage.set(fx && !!ui.vhs.noise, fx && !!ui.vhs.stamp); Wall.draw();
 }
-// the VCR clock in the corner: AM/PM time over the date, like a camcorder
-let clockT = 0;
-function vhsClock() {
-  clearInterval(clockT);
-  if (!vhsOn()) return;
-  const tick = () => {
-    const d = new Date(), hh = d.getHours(), mm = String(d.getMinutes()).padStart(2, "0");
-    const mon = ["JAN.", "FEB.", "MAR.", "APR.", "MAY", "JUN.", "JUL.", "AUG.", "SEP.", "OCT.", "NOV.", "DEC."][d.getMonth()];
-    $("osd-date").textContent = `${hh < 12 ? "AM" : "PM"} ${(hh % 12) || 12}:${mm}\n${mon} ${d.getDate()} ${d.getFullYear()}`;
-  };
-  tick(); clockT = setInterval(tick, 15000);
-}
+/* VHS footage: grain is a small canvas of random greys, redrawn about 20 times a second and stretched over the window,
+   so it reads soft like tape noise; the date stamp is a camcorder's, bottom left. Both stop when switched off. */
+const Footage = (() => {
+  const c = $("ft-noise"), g = c.getContext("2d"), img = g.createImageData(c.width, c.height);
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  let grain = false, last = 0, clock = 0;
+  function paint() { const p = img.data; for (let i = 0; i < p.length; i += 4) { p[i] = p[i + 1] = p[i + 2] = Math.random() * 255 | 0; p[i + 3] = 255; } g.putImageData(img, 0, 0); }
+  function loop(t) { if (!grain) return; if (t - last > 50) { paint(); last = t; } requestAnimationFrame(loop); }
+  function tick() {
+    const d = new Date(), mon = ["JAN.", "FEB.", "MAR.", "APR.", "MAY", "JUN.", "JUL.", "AUG.", "SEP.", "OCT.", "NOV.", "DEC."][d.getMonth()];
+    $("ft-stamp").textContent = `${mon} ${d.getDate()} ${d.getFullYear()}  ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+  return { set(noise, stamp) {
+    if (noise && !grain) { grain = true; paint(); if (!still.matches) requestAnimationFrame(loop); } else if (!noise) grain = false;
+    clearInterval(clock); if (stamp) { tick(); clock = setInterval(tick, 15000); }
+  } };
+})();
 
 /* ---------- settings ---------- */
 const settings = $("settings");
 function syncSettings() {
   applyTheme();
-  for (const c of document.querySelectorAll("[data-vhs]")) c.checked = !!ui.vhs[c.dataset.vhs];
+  for (const c of document.querySelectorAll("[data-vhs]")) { if (c.type === "checkbox") c.checked = !!ui.vhs[c.dataset.vhs]; else c.value = ui.vhs[c.dataset.vhs]; }
   $("wall-label-on").checked = ui.wallLabel;
   const shown = Object.keys(COLLECTIONS).filter(k => !ui.hiddenCols.includes(k));
   $("col-toggles").replaceChildren(...Object.keys(COLLECTIONS).map(k => {
@@ -758,7 +750,7 @@ document.querySelector(".theme-pick").addEventListener("click", e => {
   const b = e.target.closest("[data-theme]"); if (!b) return;
   ui.theme = b.dataset.theme; keepUi(); applyTheme();
 });
-$("vhs-opts").addEventListener("change", e => { const k = e.target.dataset.vhs; if (!k) return; ui.vhs[k] = e.target.checked; keepUi(); applyTheme(); });
+$("vhs-opts").addEventListener("change", e => { const k = e.target.dataset.vhs; if (!k) return; ui.vhs[k] = e.target.type === "checkbox" ? e.target.checked : e.target.value; keepUi(); applyTheme(); });
 $("wall-label-on").addEventListener("change", e => { ui.wallLabel = e.target.checked; keepUi(); Wall.draw(); });
 $("col-toggles").addEventListener("change", e => {
   const k = e.target.dataset.col; if (!k) return;

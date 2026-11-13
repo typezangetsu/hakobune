@@ -28,9 +28,12 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 ### Added
 - **Settings** (⚙ in the top bar, replaces the ◐ menu): Appearance, VHS effects, which collections are shown, the Wall's
   title label, import/export, examples, and About (version and where the data lives).
-- **VHS** appearance: violet-black and hot magenta with monospace lettering; scanlines, a tracking band rolling down the
-  Wall, colour bleed on the cover in the spotlight, and a VCR on-screen display (PLAY / FF / REW / ZOOM, a tape counter
-  for the cover's place in the collection, the clock and date). Each effect can be switched off.
+- **VHS** appearance: an old file-sharing client from around 1999 under a camcorder recording. Grey bevelled windows,
+  an icon toolbar (Wall, Grid, List, Add, Settings), a search row, tabbed collections, a dense table with a navy
+  selection, a segmented status bar, and the side panel and Settings as windows with navy title strips. Over it all:
+  a cold blue-grey wash, soft washed-out covers, red and blue fringes on text and covers, grain, dark corners and red
+  head-switching lines along the bottom. Footage strength (Full, Light, Off), grain, head-switching lines, scanlines
+  and a camcorder date stamp are set in Settings.
 - **CSV import and export** per collection, plus "Save an example CSV" with two filled-in rows to copy the format from.
   Exports go to an Exports folder in the data folder (with a button to open it). Import matches columns by name in any
   order or case, reads semicolon files from European Excel, skips rows already in the collection and says which

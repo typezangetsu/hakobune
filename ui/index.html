@@ -32,8 +32,6 @@
 <main id="main">
   <div class="wall" id="wall" hidden aria-label="Wall of covers: drag or scroll in any direction, arrow keys move, Enter opens the cover in the middle" tabindex="0">
     <div class="wall-label" id="wall-label" hidden><b></b><span></span></div>
-    <div class="vhs-osd" aria-hidden="true"><span class="osd-mode" id="osd-mode">PLAY ▶</span><span class="osd-sp">SP</span><span class="osd-count" id="osd-count">0:00:00</span><span class="osd-date" id="osd-date"></span></div>
-    <div class="vhs-track" aria-hidden="true"></div>
   </div>
   <section class="grid" id="grid" aria-label="Collection"></section>
   <table class="list" id="list" hidden><thead><tr id="list-head"></tr></thead><tbody id="list-body"></tbody></table>
@@ -92,11 +90,12 @@
           <button type="button" role="radio" data-theme="vhs" aria-checked="false"><span class="sw sw-vhs"></span>VHS</button>
         </div>
         <fieldset class="opts" id="vhs-opts">
-          <legend>VHS effects</legend>
+          <legend>VHS footage, laid over the whole window like a camcorder recording</legend>
+          <label class="check">Strength <select id="vhs-fx" data-vhs="fx"><option value="full">Full</option><option value="light">Light: easier to read</option><option value="off">Off: only the layout</option></select></label>
+          <label class="check"><input type="checkbox" id="vhs-noise" data-vhs="noise"> Grain</label>
+          <label class="check"><input type="checkbox" id="vhs-hs" data-vhs="hs"> Head-switching lines along the bottom</label>
           <label class="check"><input type="checkbox" id="vhs-scan" data-vhs="scan"> Scanlines</label>
-          <label class="check"><input type="checkbox" id="vhs-osd" data-vhs="osd"> On-screen display on the Wall (PLAY, tape counter, date)</label>
-          <label class="check"><input type="checkbox" id="vhs-track" data-vhs="track"> Tracking noise rolling down the Wall</label>
-          <label class="check"><input type="checkbox" id="vhs-bleed" data-vhs="bleed"> Colour bleed on the cover in the spotlight</label>
+          <label class="check"><input type="checkbox" id="vhs-stamp" data-vhs="stamp"> Camcorder date stamp</label>
         </fieldset>
       </section>
       <section>
@@ -130,6 +129,10 @@
     </div>
   </form>
 </dialog>
+<div class="footage" aria-hidden="true">
+  <div class="ft-tint"></div><canvas class="ft-noise" id="ft-noise" width="320" height="200"></canvas><div class="ft-scan"></div>
+  <div class="ft-vig"></div><div class="ft-hs"><b></b><i></i><i></i><i></i></div><div class="ft-stamp" id="ft-stamp"></div>
+</div>
 <script src="app.js"></script>
 
 </body>
