@@ -249,7 +249,7 @@ const Wall = (() => {
   let list = [], TW = 300, th = 400, px = 340, py = 440, C = 1, R = 1, vw = 0, vh = 0;
   let z = 1, zt = 1, ZMAX = 1.7; // zoom (1 = the normal Wall); all the way in, one cover fills the view
   let cam = { x: 0, y: 0 }, vel = { x: 0, y: 0 }, target = null, raf = 0, last = 0, wheelT = 0;
-  let pool = [], drag = null, hoverEl = null, centerEl = null, pressEl = null, placed = false, key = "", picked = null;
+  let pool = [], drag = null, centerEl = null, pressEl = null, placed = false, key = "", picked = null;
   const mod = (a, n) => ((a % n) + n) % n;
 
   function geometry() {
@@ -372,12 +372,13 @@ const Wall = (() => {
     }
     for (let k = used; k < pool.length; k++) pool[k].style.display = "none";
     if (centerEl !== best) { centerEl?.classList.remove("center"); best?.classList.add("center"); centerEl = best; }
-    if (hoverEl && hoverEl.style.display === "none") hoverEl = null;
     showLabel();
   }
 
   function showLabel() {
-    const t = drag?.moved ? null : hoverEl;
+    // the title shows only for the cover resting in the spotlight: not on hover, not while the Wall moves or zooms,
+    // and not while the side panel already shows it
+    const t = drag || target || z !== zt || ui.sel || ui.isNew ? null : centerEl;
     if (!t) { label.hidden = true; return; }
     const item = list.find(i => i.id === t.dataset.id); if (!item) { label.hidden = true; return; }
     label.querySelector("b").textContent = item.title || "Untitled";
@@ -415,14 +416,14 @@ const Wall = (() => {
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, cam: { ...cam }, moved: false, stop: wasMoving, touch: e.pointerType !== "mouse",
              hist: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }] };
     // feedback on the press itself; a touch has no hover, so the press also shows the title
-    if (!wasMoving) { pressEl = e.target.closest(".tile"); if (drag.touch) hoverEl = pressEl; }
+    if (!wasMoving) pressEl = e.target.closest(".tile");
     draw();
   });
   root.addEventListener("pointermove", e => {
-    if (!drag || e.pointerId !== drag.id) { const t = e.target.closest?.(".tile"); if (t !== hoverEl) { hoverEl = t; showLabel(); } return; }
+    if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < (drag.touch ? 10 : 6)) return;   // hysteresis before it counts as a drag
-    if (!drag.moved) { drag.moved = true; root.classList.add("dragging"); label.hidden = true; pressEl = null; if (drag.touch) hoverEl = null; }
+    if (!drag.moved) { drag.moved = true; root.classList.add("dragging"); label.hidden = true; pressEl = null; }
     cam.x = drag.cam.x - dx / z; cam.y = drag.cam.y - dy / z;
     drag.hist.push({ x: e.clientX, y: e.clientY, t: e.timeStamp }); if (drag.hist.length > 6) drag.hist.shift();
     draw();
@@ -430,7 +431,6 @@ const Wall = (() => {
   const end = e => {
     if (!drag || e.pointerId !== drag.id) return;
     const d = drag, pressed = pressEl; drag = null; pressEl = null; root.classList.remove("dragging");
-    if (d.touch) hoverEl = null;
     if (d.moved) {
       // release speed over the last ~80 ms; project where it would coast to, settle on the cover nearest that point
       const now = e.timeStamp, hs = d.hist.filter(p => now - p.t < 80), a = hs[0], b = hs[hs.length - 1];
@@ -448,7 +448,6 @@ const Wall = (() => {
   };
   root.addEventListener("pointerup", end);
   root.addEventListener("pointercancel", end);
-  root.addEventListener("pointerleave", () => { if (!drag) { hoverEl = null; showLabel(); } });
   // scrolling zooms (in toward one cover, out to the globe); sideways scrolling and Shift+scroll still pan
   function zoomTo(v) {
     zt = Math.max(ZMIN, Math.min(ZMAX, v));
@@ -459,11 +458,10 @@ const Wall = (() => {
     const k = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? vh : 1;
     if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
       target = null; vel = { x: 0, y: 0 };
-      cam.x += (e.deltaX || e.deltaY) * k / z; hoverEl = null; draw();
+      cam.x += (e.deltaX || e.deltaY) * k / z; draw();
       clearTimeout(wheelT); wheelT = setTimeout(() => moveTo(snapTarget(cam)), 140);
       return;
     }
-    hoverEl = null; label.hidden = true;   // covers move under the pointer: the old label would point at the wrong one
     zoomTo(zt * Math.exp(-e.deltaY * k * (e.ctrlKey ? .01 : .0015)));   // ctrlKey = trackpad pinch
   }, { passive: false });
   root.addEventListener("keydown", e => {

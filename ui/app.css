@@ -187,6 +187,8 @@ body.view-wall.panel-open main { padding-right: var(--panel-w); }
   background: var(--glass); -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%);
   box-shadow: var(--shadow); display: flex; flex-direction: column; text-align: center; transform-origin: 50% 0;
 }
+@keyframes label-in { from { opacity: 0; } }
+.wall-label:not([hidden]) { animation: label-in .3s ease; }
 .wall-label b { font-size: .8125rem; font-weight: 600; letter-spacing: -.005em; line-height: 1.25; }
 .wall-label span { font-size: .6875rem; color: var(--ink2); }
 .wall-label span:empty { display: none; }

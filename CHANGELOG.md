@@ -16,6 +16,8 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
   scrolls and every item opens at the top.
 
 ### Changed
+- Wall: the title label no longer follows the pointer; it shows only under the cover resting in the spotlight, fades in
+  once the Wall stops, and hides while it moves, zooms or the side panel is open.
 - Wall: covers sit closer together and the middle one is bigger; darker edges and a stronger spotlight and shadow on
   the middle cover; snapping glides in more slowly.
 
