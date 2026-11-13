@@ -67,6 +67,10 @@ back up.
 
 ## Status
 
+- 2026-11-13: Settings window, VHS appearance, CSV import/export with an example file, online lookup (Open Library,
+  Wikidata; covers fetched by the Rust side, hosts allow-listed), hideable collections, Movies & TV, Wall zoom and the 3D
+  globe, 100 generated examples.
+
 - 2026-11-06: first working version: Games | Books, Grid | List, search and sort, side panel with autosave, own cover
   photos, portable data folder (Rust side in src-tauri/src/lib.rs); the Wall as the default view; touch: press feedback,
   tap to open, flick to glide. Next: online lookup (Open Library, Wikidata),

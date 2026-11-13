@@ -151,6 +151,88 @@ fn del_cover(dir: State<'_, DataDir>, name: String) -> Result<(), String> {
     }
 }
 
+/// File names chosen by the interface for exports; anything else is refused, so nothing can be written outside the
+/// Exports folder.
+fn export_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
+    let ok = !name.is_empty()
+        && name.len() <= 80
+        && !name.starts_with('.')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
+    if !ok {
+        return Err(format!("not an export name: {name}"));
+    }
+    let folder = dir.join("Exports");
+    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    Ok(folder.join(name))
+}
+
+/// CSV exports (and the example CSV) go to an "Exports" folder inside the data folder; returns the full path.
+#[tauri::command]
+fn export_file(dir: State<'_, DataDir>, name: String, text: String) -> Result<String, String> {
+    let path = export_path(&dir.0, &name)?;
+    fs::write(&path, text.as_bytes()).map_err(|e| e.to_string())?;
+    Ok(path.display().to_string())
+}
+
+/// Opens the Exports folder in the system's file manager.
+#[tauri::command]
+fn show_exports(dir: State<'_, DataDir>) -> Result<(), String> {
+    let folder = dir.0.join("Exports");
+    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let opener = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(opener)
+        .arg(&folder)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Cover pictures found by the online lookup are downloaded here rather than in the page, because those sites don't
+/// all let a web page read their images. Only https, only the lookup's own hosts (redirects to their file servers are
+/// followed), at most 15 MB.
+#[tauri::command]
+async fn fetch_image(url: String) -> Result<Response, String> {
+    const HOSTS: [&str; 4] = [
+        "covers.openlibrary.org",
+        "commons.wikimedia.org",
+        "upload.wikimedia.org",
+        "archive.org",
+    ];
+    let host = url
+        .strip_prefix("https://")
+        .and_then(|rest| rest.split('/').next())
+        .unwrap_or("");
+    let allowed = HOSTS
+        .iter()
+        .any(|h| host == *h || host.ends_with(&format!(".{h}")));
+    if !allowed {
+        return Err(format!("not a lookup picture: {url}"));
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::io::Read;
+        let resp = ureq::get(&url)
+            .set("User-Agent", "MemoryArchive/0.1 (personal catalogue app)")
+            .call()
+            .map_err(|e| e.to_string())?;
+        let mut bytes = Vec::new();
+        resp.into_reader()
+            .take(15_000_000)
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+        Ok::<Response, String>(Response::new(bytes))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -160,7 +242,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            info, load, save, put_cover, get_cover, del_cover
+            info, load, save, put_cover, get_cover, del_cover, export_file, show_exports, fetch_image
         ])
         .run(tauri::generate_context!())
         .expect("Memory Archive failed to start");

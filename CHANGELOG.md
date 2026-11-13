@@ -26,6 +26,19 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
   the middle cover; snapping glides in more slowly.
 
 ### Added
+- **Settings** (⚙ in the top bar, replaces the ◐ menu): Appearance, VHS effects, which collections are shown, the Wall's
+  title label, import/export, examples, and About (version and where the data lives).
+- **VHS** appearance: violet-black and hot magenta with monospace lettering; scanlines, a tracking band rolling down the
+  Wall, colour bleed on the cover in the spotlight, and a VCR on-screen display (PLAY / FF / REW / ZOOM, a tape counter
+  for the cover's place in the collection, the clock and date). Each effect can be switched off.
+- **CSV import and export** per collection, plus "Save an example CSV" with two filled-in rows to copy the format from.
+  Exports go to an Exports folder in the data folder (with a button to open it). Import matches columns by name in any
+  order or case, reads semicolon files from European Excel, skips rows already in the collection and says which
+  columns it ignored.
+- **Online lookup** in the side panel: books from Open Library, games, consoles, movies and series from Wikidata. Pick a
+  result to fill the empty fields (your own entries are never overwritten) and, when the item has no cover yet, the
+  cover picture (downloaded by the app itself).
+- Collections can be hidden in Settings (their items stay).
 - **Movies & TV**, a fourth collection (DVD, Blu-ray, 4K UHD, VHS, LaserDisc): movie or series / season / box set,
   season(s), year, format, edition (steelbook, collector's, Criterion…), Blu-ray and DVD regions, discs,
   studio/distributor, director/creator, condition, purchase details; 2:3 poster covers.

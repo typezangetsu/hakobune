@@ -25,24 +25,15 @@
   <label class="sort">Sort
     <select id="sort" aria-label="Sort by"></select>
   </label>
-  <div class="menu-wrap">
-    <button type="button" class="icon appear" id="appear-btn" aria-label="Appearance" aria-haspopup="menu" aria-expanded="false" title="Appearance">◐</button>
-    <div class="menu" id="appear-menu" role="menu" aria-label="Appearance" inert>
-      <div class="hd">Appearance</div>
-      <button type="button" role="menuitemradio" data-theme="system" aria-checked="true">Match the system</button>
-      <button type="button" role="menuitemradio" data-theme="light" aria-checked="false">Light</button>
-      <button type="button" role="menuitemradio" data-theme="dark" aria-checked="false">Dark</button>
-      <div class="hd">Examples</div>
-      <button type="button" role="menuitem" id="examples-add">Add 100 examples</button>
-      <button type="button" role="menuitem" id="examples-remove">Remove examples</button>
-    </div>
-  </div>
+  <button type="button" class="icon gear" id="settings-btn" aria-label="Settings" title="Settings" aria-haspopup="dialog">⚙</button>
   <button type="button" class="btn primary" id="add">Add</button>
 </header>
 
 <main id="main">
   <div class="wall" id="wall" hidden aria-label="Wall of covers: drag or scroll in any direction, arrow keys move, Enter opens the cover in the middle" tabindex="0">
     <div class="wall-label" id="wall-label" hidden><b></b><span></span></div>
+    <div class="vhs-osd" aria-hidden="true"><span class="osd-mode" id="osd-mode">PLAY ▶</span><span class="osd-sp">SP</span><span class="osd-count" id="osd-count">0:00:00</span><span class="osd-date" id="osd-date"></span></div>
+    <div class="vhs-track" aria-hidden="true"></div>
   </div>
   <section class="grid" id="grid" aria-label="Collection"></section>
   <table class="list" id="list" hidden><thead><tr id="list-head"></tr></thead><tbody id="list-body"></tbody></table>
@@ -67,6 +58,11 @@
         <button type="button" class="btn small quiet" id="photo-clear">Remove</button>
       </div>
     </div>
+    <div class="lookup" id="lookup">
+      <button type="button" class="btn small" id="lookup-btn">Look up online</button>
+      <span class="lookup-note" id="lookup-note" aria-live="polite"></span>
+      <div class="lookup-results" id="lookup-results"></div>
+    </div>
     <div class="fields" id="fields"></div>
     </div>
     <div class="panel-foot">
@@ -80,6 +76,61 @@
 <footer class="status"><span id="count"></span><span class="where" id="where"></span></footer>
 <datalist id="platforms"></datalist><datalist id="makers"></datalist><datalist id="editions"></datalist>
 <div class="toast" id="toast" role="status" hidden></div>
+<dialog class="settings" id="settings" aria-labelledby="settings-title">
+  <form method="dialog" class="settings-card">
+    <div class="settings-head">
+      <h2 id="settings-title">Settings</h2>
+      <button class="icon" value="close" aria-label="Close (Esc)">✕</button>
+    </div>
+    <div class="settings-body">
+      <section>
+        <h3>Appearance</h3>
+        <div class="theme-pick" role="radiogroup" aria-label="Appearance">
+          <button type="button" role="radio" data-theme="system" aria-checked="true"><span class="sw sw-system"></span>Match the system</button>
+          <button type="button" role="radio" data-theme="light" aria-checked="false"><span class="sw sw-light"></span>Light</button>
+          <button type="button" role="radio" data-theme="dark" aria-checked="false"><span class="sw sw-dark"></span>Dark</button>
+          <button type="button" role="radio" data-theme="vhs" aria-checked="false"><span class="sw sw-vhs"></span>VHS</button>
+        </div>
+        <fieldset class="opts" id="vhs-opts">
+          <legend>VHS effects</legend>
+          <label class="check"><input type="checkbox" id="vhs-scan" data-vhs="scan"> Scanlines</label>
+          <label class="check"><input type="checkbox" id="vhs-osd" data-vhs="osd"> On-screen display on the Wall (PLAY, tape counter, date)</label>
+          <label class="check"><input type="checkbox" id="vhs-track" data-vhs="track"> Tracking noise rolling down the Wall</label>
+          <label class="check"><input type="checkbox" id="vhs-bleed" data-vhs="bleed"> Colour bleed on the cover in the spotlight</label>
+        </fieldset>
+      </section>
+      <section>
+        <h3>Collections</h3>
+        <p class="hint">Hidden collections keep everything in them; show them again any time.</p>
+        <div class="opts" id="col-toggles"></div>
+      </section>
+      <section>
+        <h3>Wall</h3>
+        <div class="opts"><label class="check"><input type="checkbox" id="wall-label-on"> Show the title under the cover in the spotlight</label></div>
+      </section>
+      <section>
+        <h3>Import and export</h3>
+        <p class="hint" id="csv-hint">CSV files open in Excel, Numbers, LibreOffice and Google Sheets. The first row names the columns; Title is the only one needed. Rows already in the collection (same title and the same platform, author or format) are skipped.</p>
+        <div class="row">
+          <button type="button" class="btn small" id="csv-export">Export as CSV</button>
+          <label class="btn small" id="csv-import-label">Import CSV…<input type="file" id="csv-import" accept=".csv,text/csv" hidden></label>
+          <button type="button" class="btn small quiet" id="csv-example">Save an example CSV</button>
+          <button type="button" class="btn small quiet" id="csv-folder" hidden>Open the Exports folder</button>
+        </div>
+      </section>
+      <section>
+        <h3>Examples</h3>
+        <p class="hint">Made-up items with generated posters, to try the Wall and the globe with a full library. Removing deletes only these, in every collection.</p>
+        <div class="row"><button type="button" class="btn small" id="examples-add">Add 100 examples</button><button type="button" class="btn small quiet" id="examples-remove">Remove examples</button></div>
+      </section>
+      <section>
+        <h3>About</h3>
+        <p class="hint" id="about">Memory Archive</p>
+      </section>
+    </div>
+  </form>
+</dialog>
 <script src="app.js"></script>
+
 </body>
 </html>

@@ -110,6 +110,9 @@ const Store = T ? {
   putCover: (name, bytes) => T.core.invoke("put_cover", bytes, { headers: { name } }),
   getCover: name => T.core.invoke("get_cover", { name }),           // → ArrayBuffer
   delCover: name => T.core.invoke("del_cover", { name }),
+  exportFile: (name, text) => T.core.invoke("export_file", { name, text }),   // → full path
+  showExports: () => T.core.invoke("show_exports"),
+  fetchImage: url => T.core.invoke("fetch_image", { url }),          // → ArrayBuffer
 } : {
   where: async () => "this browser (development)",
   load: async () => { try { return JSON.parse(localStorage.getItem("ma-library") || "null"); } catch (e) { return null; } },
@@ -117,6 +120,10 @@ const Store = T ? {
   putCover: async (name, bytes) => localStorage.setItem("ma-cover-" + name, await toDataURL(new Blob([bytes]))),
   getCover: async name => { const d = localStorage.getItem("ma-cover-" + name); return d ? (await fetch(d)).arrayBuffer() : null; },
   delCover: async name => localStorage.removeItem("ma-cover-" + name),
+  // browser preview: a download instead of the Exports folder
+  exportFile: async (name, text) => { const a = h("a", { href: URL.createObjectURL(new Blob([text], { type: "text/csv" })), download: name }); a.click(); return name; },
+  showExports: async () => {},
+  fetchImage: async url => (await fetch(url)).arrayBuffer(),
 };
 const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
 
@@ -124,8 +131,9 @@ const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onl
 let lib = { version: 1, games: [], consoles: [], movies: [], books: [] };
 const pref = (() => { try { return JSON.parse(localStorage.getItem("ma-ui") || "{}"); } catch (e) { return {}; } })();
 const ui = { col: pref.col || "games", view: pref.view || "wall", theme: pref.theme || "system", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
-             q: "", sel: null, isNew: false, draft: null };
-const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, sort: ui.sort, dir: ui.dir })); } catch (e) {} };
+             vhs: { scan: true, osd: true, track: true, bleed: true, ...(pref.vhs || {}) }, hiddenCols: pref.hiddenCols || [],
+             wallLabel: pref.wallLabel !== false, q: "", sel: null, isNew: false, draft: null };
+const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, sort: ui.sort, dir: ui.dir, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel })); } catch (e) {} };
 const items = () => lib[ui.col];
 
 function toast(msg, err) {
@@ -192,7 +200,7 @@ function visible() {
 function render() {
   const col = COLLECTIONS[ui.col], list = visible();
   document.body.className = ui.col + (ui.sel || ui.isNew ? " panel-open" : "");
-  for (const b of document.querySelectorAll(".tabs button")) b.setAttribute("aria-selected", String(b.dataset.col === ui.col));
+  for (const b of document.querySelectorAll(".tabs button")) { b.setAttribute("aria-selected", String(b.dataset.col === ui.col)); b.hidden = ui.hiddenCols.includes(b.dataset.col); }
   for (const b of document.querySelectorAll(".seg button")) b.setAttribute("aria-checked", String(b.dataset.view === ui.view));
   for (const c of Object.keys(COLLECTIONS)) $("n-" + c).textContent = lib[c].length || "";
   $("q").placeholder = "Search " + (col.many || col.label.toLowerCase());
@@ -406,13 +414,28 @@ const Wall = (() => {
     for (const t of spare) if (t.style.display !== "none") t.style.display = "none";
     live = next;
     if (centerEl !== best) { centerEl?.classList.remove("center"); best?.classList.add("center"); centerEl = best; }
+    if (vhsOn()) osd(best);
     showLabel();
+  }
+
+  // VHS on-screen display: what the "tape" is doing, and a counter that is the spotlight cover's place in the collection
+  let lastCam = null, lastZ = 1, osdMode = "", osdCount = "";
+  function osd(best) {
+    const dx = lastCam ? cam.x - lastCam.x : 0, dz = z - lastZ; lastCam = { ...cam }; lastZ = z;
+    let mode = "PLAY ▶";
+    if (Math.abs(dz) > 1e-4) mode = dz > 0 ? "ZOOM +" : "ZOOM −";
+    else if (Math.abs(dx) > .5) mode = dx > 0 ? "FF ▶▶" : "REW ◀◀";
+    else if (drag || target) mode = "SLOW ▶";
+    if (mode !== osdMode) { osdMode = mode; $("osd-mode").textContent = mode; }
+    const k = best ? mod(mod(best.cj, R) * C + mod(best.ci, C), C * R) % list.length : 0, t = k * 97;
+    const c = `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+    if (c !== osdCount) { osdCount = c; $("osd-count").textContent = c; }
   }
 
   function showLabel() {
     // the title shows only for the cover resting in the spotlight: not on hover, not while the Wall moves or zooms,
     // and not while the side panel already shows it
-    const t = drag || target || z !== zt || ui.sel || ui.isNew ? null : centerEl;
+    const t = !ui.wallLabel || drag || target || z !== zt || ui.sel || ui.isNew ? null : centerEl;
     if (!t) { label.hidden = true; return; }
     const item = list.find(i => i.id === t.dataset.id); if (!item) { label.hidden = true; return; }
     label.querySelector("b").textContent = item.title || "Untitled";
@@ -533,7 +556,7 @@ const Wall = (() => {
 function fieldEl(f, item) {
   const v = item[f.k] ?? "";
   let input;
-  if (f.options) input = h("select", { name: f.k }, ...f.options.map(o => h("option", { value: o, textContent: o || "—", selected: o === v })));
+  if (f.options) input = h("select", { name: f.k }, ...[...f.options, ...(v && !f.options.includes(v) ? [v] : [])].map(o => h("option", { value: o, textContent: o || "—", selected: o === v })));
   else if (f.type === "textarea") input = h("textarea", { name: f.k, value: v, rows: 4 });
   else input = h("input", { name: f.k, value: v, type: f.type || "text", step: f.k === "price" ? "0.01" : undefined, min: f.type === "number" ? "0" : undefined });
   if (f.list) input.setAttribute("list", f.list);
@@ -554,7 +577,7 @@ function openPanel(id, isNew) {
   $("delete").hidden = isNew; $("delete").classList.remove("armed"); $("delete").textContent = "Delete";
   $("create").hidden = !isNew; $("create").textContent = `Add ${col.one}`;
   $("saved").textContent = "";
-  if (id !== openPanel.last) $("panel-body").scrollTop = 0;   // each item starts at the top (title first)
+  if (id !== openPanel.last) { $("panel-body").scrollTop = 0; $("lookup-results").replaceChildren(); $("lookup-note").textContent = ""; }   // each item starts at the top (title first)
   openPanel.last = isNew ? null : id;
   const p = $("panel"); p.inert = false; p.classList.add("open");
   render();
@@ -667,6 +690,7 @@ $("list-body").addEventListener("keydown", e => { if (e.key === "Enter" && e.tar
 const typing = el => el && (el.matches("input, textarea, select") || el.isContentEditable);
 document.addEventListener("keydown", e => {
   const mod = e.ctrlKey || e.metaKey;
+  if (settings.open) return;                       // the Settings window handles its own keys (Esc closes it)
   if (e.key === "Escape") {
     if (ui.sel || ui.isNew) { e.preventDefault(); closePanel(); }
     else if (document.activeElement === $("q") && ui.q) { $("q").value = ui.q = ""; render(); }
@@ -684,29 +708,63 @@ document.addEventListener("keydown", e => {
   }
 });
 
-/* ---------- appearance: Match the system, Light or Dark (the window's title bar follows) ---------- */
+/* ---------- appearance: Match the system, Light, Dark or VHS (the window's title bar follows) ---------- */
+const vhsOn = () => ui.theme === "vhs";
 function applyTheme() {
-  const t = ui.theme;
-  if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
-  for (const b of document.querySelectorAll("#appear-menu [data-theme]")) b.setAttribute("aria-checked", String(b.dataset.theme === t));
-  try { T?.window.getCurrentWindow().setTheme(t === "system" ? null : t); } catch (e) {}
+  const t = ui.theme, de = document.documentElement;
+  if (t === "light" || t === "dark" || t === "vhs") de.dataset.theme = t; else delete de.dataset.theme;
+  for (const k of ["scan", "osd", "track", "bleed"]) de.classList.toggle("fx-" + k, t === "vhs" && !!ui.vhs[k]);
+  for (const b of document.querySelectorAll(".theme-pick [data-theme]")) b.setAttribute("aria-checked", String(b.dataset.theme === t));
+  $("vhs-opts").disabled = t !== "vhs";
+  try { T?.window.getCurrentWindow().setTheme(t === "system" ? null : t === "vhs" ? "dark" : t); } catch (e) {}
+  vhsClock(); Wall.draw();
 }
-const appear = { btn: $("appear-btn"), menu: $("appear-menu") };
-function menuOpen(open) {
-  appear.menu.classList.toggle("open", open); appear.menu.inert = !open; appear.btn.setAttribute("aria-expanded", String(open));
-  if (open) appear.menu.querySelector('[aria-checked="true"]')?.focus();
+// the VCR clock in the corner: AM/PM time over the date, like a camcorder
+let clockT = 0;
+function vhsClock() {
+  clearInterval(clockT);
+  if (!vhsOn()) return;
+  const tick = () => {
+    const d = new Date(), hh = d.getHours(), mm = String(d.getMinutes()).padStart(2, "0");
+    const mon = ["JAN.", "FEB.", "MAR.", "APR.", "MAY", "JUN.", "JUL.", "AUG.", "SEP.", "OCT.", "NOV.", "DEC."][d.getMonth()];
+    $("osd-date").textContent = `${hh < 12 ? "AM" : "PM"} ${(hh % 12) || 12}:${mm}\n${mon} ${d.getDate()} ${d.getFullYear()}`;
+  };
+  tick(); clockT = setInterval(tick, 15000);
 }
-appear.btn.addEventListener("click", () => menuOpen(!appear.menu.classList.contains("open")));
-appear.menu.addEventListener("click", e => {
-  if (e.target.closest("#examples-add, #examples-remove")) return;
+
+/* ---------- settings ---------- */
+const settings = $("settings");
+function syncSettings() {
+  applyTheme();
+  for (const c of document.querySelectorAll("[data-vhs]")) c.checked = !!ui.vhs[c.dataset.vhs];
+  $("wall-label-on").checked = ui.wallLabel;
+  const shown = Object.keys(COLLECTIONS).filter(k => !ui.hiddenCols.includes(k));
+  $("col-toggles").replaceChildren(...Object.keys(COLLECTIONS).map(k => {
+    const on = !ui.hiddenCols.includes(k), n = lib[k].length;
+    const box = h("input", { type: "checkbox", checked: on, disabled: on && shown.length === 1, dataset: { col: k } });
+    return h("label", { className: "check" }, box, ` ${COLLECTIONS[k].label}`, h("span", { className: "n", textContent: n ? ` ${n}` : "" }));
+  }));
+  const col = COLLECTIONS[ui.col];
+  $("examples-add").textContent = `Add 100 examples to ${col.label}`;
+  $("csv-export").textContent = `Export ${col.label} as CSV`;
+  $("csv-import-label").firstChild.textContent = `Import CSV into ${col.label}…`;
+  $("csv-example").textContent = `Save an example ${col.label} CSV`;
+  $("csv-folder").hidden = !T;
+}
+$("settings-btn").addEventListener("click", () => { syncSettings(); settings.showModal(); });
+settings.addEventListener("click", e => { if (e.target === settings) settings.close(); });   // click outside the card
+$("settings-btn").addEventListener("keydown", e => e.stopPropagation());
+document.querySelector(".theme-pick").addEventListener("click", e => {
   const b = e.target.closest("[data-theme]"); if (!b) return;
-  ui.theme = b.dataset.theme; keepUi(); applyTheme(); menuOpen(false); appear.btn.focus();
+  ui.theme = b.dataset.theme; keepUi(); applyTheme();
 });
-document.addEventListener("pointerdown", e => { if (appear.menu.classList.contains("open") && !e.target.closest(".menu-wrap")) menuOpen(false); });
-appear.menu.addEventListener("keydown", e => {
-  const items = [...appear.menu.querySelectorAll("button")], i = items.indexOf(document.activeElement);
-  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus(); }
-  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); menuOpen(false); appear.btn.focus(); }
+$("vhs-opts").addEventListener("change", e => { const k = e.target.dataset.vhs; if (!k) return; ui.vhs[k] = e.target.checked; keepUi(); applyTheme(); });
+$("wall-label-on").addEventListener("change", e => { ui.wallLabel = e.target.checked; keepUi(); Wall.draw(); });
+$("col-toggles").addEventListener("change", e => {
+  const k = e.target.dataset.col; if (!k) return;
+  ui.hiddenCols = e.target.checked ? ui.hiddenCols.filter(c => c !== k) : [...ui.hiddenCols, k];
+  if (ui.hiddenCols.includes(ui.col)) { if (ui.sel || ui.isNew) closePanel(); ui.col = Object.keys(COLLECTIONS).find(c => !ui.hiddenCols.includes(c)); Wall.reset(); }
+  keepUi(); render(); syncSettings();
 });
 
 /* ---------- start ---------- */
@@ -720,6 +778,8 @@ appear.menu.addEventListener("keydown", e => {
     if (saved && typeof saved === "object") lib = { version: 1, games: [], consoles: [], movies: [], books: [], ...saved };
   } catch (e) { toast("Couldn't read the library: " + e, true); }
   try { $("where").textContent = "Saved in " + await Store.where(); } catch (e) {}
+  try { $("about").textContent = `Memory Archive ${T ? "v" + await T.app.getVersion() : "(browser preview)"}. Your library and covers live in the data folder${T ? "" : " of this browser"}: ${$("where").textContent.replace(/^Saved in /, "")}`; } catch (e) {}
+  if (ui.hiddenCols.includes(ui.col)) ui.col = Object.keys(COLLECTIONS).find(c => !ui.hiddenCols.includes(c)) || "games";
   if (!COLLECTIONS[ui.col]) ui.col = "games";
   render();
 })();
@@ -777,7 +837,7 @@ async function addExamples() {
     }
     await persist(); render(); toast(`Added 100 example ${COLLECTIONS[colKey].many || COLLECTIONS[colKey].label.toLowerCase()}`);
   } catch (err) { toast("Couldn't add the examples: " + err, true); }
-  finally { btn.disabled = false; btn.textContent = "Add 100 examples"; }
+  finally { btn.disabled = false; btn.textContent = `Add 100 examples to ${COLLECTIONS[ui.col].label}`; }
 }
 async function removeExamples() {
   let gone = 0;
@@ -789,5 +849,178 @@ async function removeExamples() {
   if (ui.sel && !current()) closePanel();
   await persist(); render(); toast(gone ? `Removed ${gone} examples` : "No examples to remove");
 }
-$("examples-add").addEventListener("click", () => { menuOpen(false); addExamples(); });
-$("examples-remove").addEventListener("click", () => { menuOpen(false); removeExamples(); });
+$("examples-add").addEventListener("click", () => { settings.close(); addExamples(); });
+$("examples-remove").addEventListener("click", () => { settings.close(); removeExamples(); });
+
+/* ---------- CSV: export, import, example. Columns are the field names as shown in the app (Title, Platform, …);
+   import also accepts the internal names, in any order and any case. Excel-friendly: UTF-8 with a BOM, CRLF, and
+   files saved by European Excel (semicolons) read fine. ---------- */
+const csvCell = v => { const t = v == null ? "" : String(v); return /[",;\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+function toCSV(colKey, rows) {
+  const col = COLLECTIONS[colKey], keys = [...col.fields.map(f => f.k), "added"];
+  const head = keys.map(k => csvCell(label(colKey, k) === "Recently added" ? "Added" : label(colKey, k)));
+  return "﻿" + [head.join(","), ...rows.map(r => keys.map(k => csvCell(r[k])).join(","))].join("\r\n") + "\r\n";
+}
+function parseCSV(text) {
+  text = text.replace(/^﻿/, "");
+  const first = text.split(/\r?\n/, 1)[0], sep = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ";" : ",";
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === sep) { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += c;
+  }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(c => c.trim() !== ""));
+}
+const csvName = (colKey, what) => `${what}-${colKey}-${today()}.csv`;
+const dupKey = (colKey, i) => [i.title, i.platform || i.author || i.format || i.manufacturer || ""].map(v => String(v || "").trim().toLowerCase()).join("|");
+async function exportCSV() {
+  const colKey = ui.col, rows = items().filter(i => !i.example);
+  if (!rows.length) { toast(`Nothing to export: ${COLLECTIONS[colKey].label} has no items of your own yet`); return; }
+  try { const where = await Store.exportFile(csvName(colKey, "memory-archive"), toCSV(colKey, rows)); toast(`Exported ${rows.length} to ${where}`); }
+  catch (e) { toast("Couldn't export: " + e, true); }
+}
+async function exampleCSV() {
+  const colKey = ui.col;
+  const sample = {
+    games: [{ title: "The Legend of Zelda: Ocarina of Time", platform: "Nintendo 64", region: "PAL", condition: "Good", completeness: "Complete in box", boughtFrom: "Flea market", boughtOn: "2024-05-12", price: 45, notes: "Gold cartridge" },
+            { title: "Metal Gear Solid", platform: "PlayStation", edition: "Platinum", region: "PAL", condition: "Fair", completeness: "Game and case", price: 12.5 }],
+    consoles: [{ title: "PlayStation 2 Slim", manufacturer: "Sony", model: "SCPH-90004", edition: "Black", region: "PAL", condition: "Good", completeness: "Console and cables", modded: "No", storage: "8 MB memory card", price: 60 },
+               { title: "Game Boy Advance SP", manufacturer: "Nintendo", model: "AGS-001", edition: "Cobalt blue", region: "PAL", condition: "Like new", completeness: "Complete in box", modded: "Yes", notes: "Backlit screen mod" }],
+    movies: [{ title: "Blade Runner", kind: "Movie", year: 1982, format: "4K UHD", edition: "Steelbook", region: "Region free", discs: 3, studio: "Warner Bros.", director: "Ridley Scott", condition: "New", price: 29.99 },
+             { title: "Twin Peaks", kind: "Complete series", season: "1-3", format: "Blu-ray", region: "B (Europe, Africa, Oceania)", discs: 21, director: "David Lynch, Mark Frost", condition: "Good" }],
+    books: [{ title: "Dune", author: "Frank Herbert", series: "Dune", format: "Paperback", language: "English", pages: 617, isbn: "9780441172719", condition: "Good", price: 9.99 },
+            { title: "Akira, Vol. 1", author: "Katsuhiro Otomo", series: "Akira", format: "Comic / manga", language: "English", pages: 364, isbn: "9781935429005", condition: "Like new" }],
+  }[colKey].map(r => ({ added: today(), ...r }));
+  try { const where = await Store.exportFile(`example-${colKey}.csv`, toCSV(colKey, sample)); toast(`Saved an example CSV to ${where}`); if (T) Store.showExports().catch(() => {}); }
+  catch (e) { toast("Couldn't save the example: " + e, true); }
+}
+async function importCSV(file) {
+  const colKey = ui.col, col = COLLECTIONS[colKey];
+  let rows;
+  try { rows = parseCSV(await file.text()); } catch (e) { toast("Couldn't read that file: " + e, true); return; }
+  if (rows.length < 2) { toast("That file has no rows under its header", true); return; }
+  const norm = t => t.trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
+  const byName = new Map();
+  for (const f of col.fields) { byName.set(norm(f.label), f); byName.set(norm(f.k), f); }
+  byName.set("added", { k: "added" }); byName.set("dateadded", { k: "added" }); byName.set("name", col.fields[0]);
+  const head = rows[0].map(h0 => byName.get(norm(h0)) || null);
+  if (!head.some(f => f && f.k === "title")) { toast("No Title column in that file: the first row must name the columns (see the example CSV)", true); return; }
+  const ignored = rows[0].filter((h0, i) => !head[i] && h0.trim());
+  const seen = new Set(items().map(i => dupKey(colKey, i)));
+  let added = 0, dup = 0, untitled = 0;
+  for (const r of rows.slice(1)) {
+    const item = { id: uid(), added: today() };
+    head.forEach((f, i) => {
+      if (!f) return; const raw = (r[i] ?? "").trim(); if (!raw) return;
+      if (f.type === "number") { const n = Number(raw.replace(/[^\d.,-]/g, "").replace(",", ".")); if (!Number.isNaN(n)) item[f.k] = n; }
+      else if (f.options) item[f.k] = f.options.find(o => o.toLowerCase() === raw.toLowerCase()) || raw;
+      else item[f.k] = raw;
+    });
+    if (!item.title) { untitled++; continue; }
+    const k = dupKey(colKey, item); if (seen.has(k)) { dup++; continue; }
+    seen.add(k); lib[colKey].push(item); added++;
+  }
+  if (added) { await persist(); render(); }
+  toast([`Imported ${added} into ${col.label}`, dup && `${dup} already there`, untitled && `${untitled} without a title`, ignored.length && `ignored columns: ${ignored.join(", ")}`].filter(Boolean).join(" · "), !added && !dup);
+}
+$("csv-export").addEventListener("click", () => { settings.close(); exportCSV(); });
+$("csv-example").addEventListener("click", () => { settings.close(); exampleCSV(); });
+$("csv-folder").addEventListener("click", () => Store.showExports().catch(e => toast("Couldn't open the folder: " + e, true)));
+$("csv-import").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) { settings.close(); importCSV(f); } });
+
+/* ---------- online lookup: Open Library for books, Wikidata for games, consoles, movies and series. Search by the
+   title typed in; pick a result to fill the empty fields (your own entries are never overwritten) and, when the item
+   has no cover yet, the picture. ---------- */
+const WD = "https://www.wikidata.org/w/api.php?origin=*&format=json&";
+const WD_TYPES = {
+  games: ["Q7889"],
+  consoles: ["Q8076", "Q941818", "Q1137264"],
+  movies: ["Q11424", "Q5398426", "Q1259759", "Q506240", "Q202866", "Q24862", "Q63952888", "Q581714", "Q117467246", "Q24856"],
+};
+const SERIES = new Set(["Q5398426", "Q1259759", "Q63952888", "Q581714", "Q117467246"]);
+const commons = (file, w) => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}?width=${w}`;
+async function getJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} from ${new URL(url).host}`); return r.json(); }
+async function lookupBooks(q) {
+  const d = await getJSON(`https://openlibrary.org/search.json?limit=8&fields=title,author_name,first_publish_year,isbn,number_of_pages_median,cover_i,series&q=${encodeURIComponent(q)}`);
+  return (d.docs || []).map(b => ({
+    title: b.title, detail: [b.author_name?.slice(0, 2).join(", "), b.first_publish_year].filter(Boolean).join(" · "),
+    thumb: b.cover_i && `https://covers.openlibrary.org/b/id/${b.cover_i}-S.jpg`, image: b.cover_i && `https://covers.openlibrary.org/b/id/${b.cover_i}-L.jpg`,
+    fields: { author: b.author_name?.slice(0, 3).join(", "), pages: b.number_of_pages_median, isbn: (b.isbn || []).find(i => i.length === 13) || b.isbn?.[0], series: b.series?.[0] },
+  }));
+}
+async function lookupWikidata(q, colKey) {
+  const s = await getJSON(WD + `action=wbsearchentities&language=en&uselang=en&type=item&limit=25&search=${encodeURIComponent(q)}`);
+  const ids = (s.search || []).map(x => x.id); if (!ids.length) return [];
+  const e = await getJSON(WD + `action=wbgetentities&props=labels|descriptions|claims&languages=en&ids=${ids.join("|")}`);
+  const val = (en, p) => (en.claims?.[p] || []).map(c => c.mainsnak?.datavalue?.value).filter(Boolean);
+  const types = new Set(WD_TYPES[colKey]);
+  // Wikidata files things under many specific types ("home video game console", "anime television series"…), so a
+  // matching description counts too
+  const desc = { games: /video game/i, consoles: /console/i, movies: /\bfilm\b|movie|television series|tv series|miniseries|anime/i }[colKey];
+  const hits = ids.map(id => e.entities[id]).filter(en => en && (val(en, "P31").some(v => types.has(v.id)) || desc.test(en.descriptions?.en?.value || ""))).slice(0, 8);
+  const refs = new Set(); for (const en of hits) for (const p of ["P400", "P178", "P57", "P272", "P176"]) for (const v of val(en, p)) refs.add(v.id);
+  const names = new Map();
+  if (refs.size) { const l = await getJSON(WD + `action=wbgetentities&props=labels&languages=en&ids=${[...refs].slice(0, 50).join("|")}`); for (const [id, en] of Object.entries(l.entities || {})) names.set(id, en.labels?.en?.value); }
+  const nm = (en, p, n = 3) => val(en, p).map(v => names.get(v.id)).filter(Boolean).slice(0, n);
+  return hits.map(en => {
+    const year = val(en, "P577").map(v => v.time?.slice(1, 5)).filter(Boolean).sort()[0], img = val(en, "P3383")[0] || val(en, "P18")[0];   // film poster, else the main image
+    const series = val(en, "P31").some(v => SERIES.has(v.id));
+    const r = { title: en.labels?.en?.value || q, thumb: img && commons(img, 120), image: img && commons(img, 900), fields: {} };
+    if (colKey === "games") { const pl = nm(en, "P400", 4); r.detail = [pl.join(", "), nm(en, "P178", 1)[0], year].filter(Boolean).join(" · "); if (pl.length === 1) r.fields.platform = pl[0]; }
+    if (colKey === "consoles") { const mk = nm(en, "P176", 1)[0]; r.detail = [mk, year].filter(Boolean).join(" · "); r.fields.manufacturer = mk; }
+    if (colKey === "movies") {
+      const dir = nm(en, "P57", 2).join(", "); r.detail = [series ? "Series" : "Movie", year, dir].filter(Boolean).join(" · ");
+      Object.assign(r.fields, { kind: series ? "TV series" : "Movie", year: year && Number(year), director: dir || undefined, studio: nm(en, "P272", 1)[0] });
+    }
+    if (!r.detail) r.detail = en.descriptions?.en?.value || "";
+    return r;
+  });
+}
+function refreshPanel(item) {
+  const col = COLLECTIONS[ui.col];
+  $("fields").replaceChildren(...col.fields.map(f => fieldEl(f, item)));
+  $("cover-preview").replaceWith(Object.assign(coverEl(item), { id: "cover-preview", className: "cover big" }));
+  $("photo-clear").hidden = !item.cover;
+  $("panel-title").textContent = item.title || (ui.isNew ? `New ${col.one}` : "Untitled");
+}
+async function applyLookup(r) {
+  const item = current(); if (!item) return;
+  const col = COLLECTIONS[ui.col]; let filled = 0;
+  item.title = r.title;
+  for (const [k, v] of Object.entries(r.fields)) if (v != null && v !== "" && (item[k] == null || item[k] === "") && col.fields.some(f => f.k === k)) { item[k] = v; filled++; }
+  $("lookup-results").replaceChildren(); $("lookup-note").textContent = "";
+  let coverNote = "";
+  if (r.image && !item.cover) {
+    $("lookup-note").textContent = "Getting the cover…";
+    try {
+      const bytes = await shrink(new Blob([await Store.fetchImage(r.image)])), name = item.id + ".jpg";
+      await Store.putCover(name, bytes); if (urls.has(name)) { URL.revokeObjectURL(urls.get(name)); urls.delete(name); }
+      item.cover = name; coverNote = " and the cover";
+    } catch (e) { coverNote = " (couldn't get the cover: " + e + ")"; }
+    $("lookup-note").textContent = "";
+  } else if (r.image) coverNote = " (kept your own cover)";
+  refreshPanel(item);
+  if (!ui.isNew) { await persist(); render(); }
+  toast(`Filled ${filled} field${filled === 1 ? "" : "s"}${coverNote}`);
+}
+$("lookup-btn").addEventListener("click", async () => {
+  const item = current(), q = (item?.title || "").trim();
+  if (!q) { $("lookup-note").textContent = "Type a title first, then look it up."; $("form").elements.title.focus(); return; }
+  const btn = $("lookup-btn"); btn.disabled = true; $("lookup-note").textContent = "Searching…"; $("lookup-results").replaceChildren();
+  try {
+    const res = ui.col === "books" ? await lookupBooks(q) : await lookupWikidata(q, ui.col);
+    $("lookup-note").textContent = res.length ? `${res.length} found on ${ui.col === "books" ? "Open Library" : "Wikidata"}; pick one to fill the empty fields` : `Nothing found for “${q}”. Try a shorter title.`;
+    $("lookup-results").replaceChildren(...res.map(r => {
+      const b = h("button", { type: "button" }, h("span", { className: "th" }), h("span", {}, h("b", { textContent: r.title }), h("small", { textContent: r.detail || "" })));
+      if (r.thumb) b.querySelector(".th").style.backgroundImage = `url("${r.thumb}")`;
+      b.addEventListener("click", () => applyLookup(r));
+      return b;
+    }));
+  } catch (e) { $("lookup-note").textContent = "The lookup didn't work (offline?): " + e.message; }
+  finally { btn.disabled = false; }
+});
