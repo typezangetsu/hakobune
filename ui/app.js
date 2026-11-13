@@ -197,11 +197,22 @@ function persist() {
   return saving;
 }
 
-/* ---------- covers: one blob URL per file, made once ---------- */
+/* ---------- covers. In the app the webview reads each cover straight from the covers folder (Tauri's asset
+   protocol): nothing is copied into the page's memory and the webview caches and frees pictures itself. A replaced
+   cover gets a new file name, so a cached old picture can't show. The browser preview keeps one blob URL per file. */
 const urls = new Map();
+const coversDir = T ? T.core.invoke("covers_dir").catch(() => null) : Promise.resolve(null);
+const newCoverName = (item, bytes) => `${item.id}-${Date.now().toString(36)}.${bytes.ext || "jpg"}`;
+async function setCover(item, bytes) {          // store a new picture and drop the one it replaces
+  const name = newCoverName(item, bytes), old = item.cover;
+  await Store.putCover(name, bytes); item.cover = name;
+  if (old && old !== name) { Store.delCover(old).catch(() => {}); if (urls.has(old)) { URL.revokeObjectURL(urls.get(old)); urls.delete(old); } }
+}
 async function coverURL(name) {
   if (!name) return null;
   if (urls.has(name)) return urls.get(name);
+  const dir = await coversDir;
+  if (dir) { const u = T.core.convertFileSrc(dir + name); urls.set(name, u); return u; }
   try {
     const buf = await Store.getCover(name);
     if (!buf) return null;
@@ -226,8 +237,12 @@ async function shrink(file) {
   const s = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
   const c = h("canvas", { width: Math.round(bmp.width * s), height: Math.round(bmp.height * s) });
   c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
-  const blob = await new Promise(r => c.toBlob(r, "image/jpeg", .86));
-  return new Uint8Array(await blob.arrayBuffer());
+  // WebP is about a third smaller than JPEG at the same look; where the webview can't write WebP it hands back
+  // another format, and JPEG is used instead
+  let blob = await new Promise(r => c.toBlob(r, "image/webp", .82));
+  if (!blob || blob.type !== "image/webp") blob = await new Promise(r => c.toBlob(r, "image/jpeg", .86));
+  const out = new Uint8Array(await blob.arrayBuffer()); out.ext = blob.type === "image/webp" ? "webp" : "jpg";
+  return out;
 }
 
 /* ---------- list of what's shown ---------- */
@@ -694,10 +709,7 @@ $("photo").addEventListener("change", async e => {
   const file = e.target.files[0], item = current(); e.target.value = "";
   if (!file || !item) return;
   try {
-    const bytes = await shrink(file), name = item.id + ".jpg";
-    await Store.putCover(name, bytes);
-    if (urls.has(name)) { URL.revokeObjectURL(urls.get(name)); urls.delete(name); }
-    item.cover = name; $("photo-clear").hidden = false;
+    await setCover(item, await shrink(file)); $("photo-clear").hidden = false;
     $("cover-preview").replaceWith(Object.assign(coverEl(item), { id: "cover-preview", className: "cover big" }));
     if (!ui.isNew) { await persist(); render(); }
   } catch (err) { toast("Couldn't use that picture: " + err, true); }
@@ -1529,9 +1541,7 @@ async function applyLookup(r) {
   if (r.image && !item.cover) {
     $("lookup-note").textContent = "Getting the cover…";
     try {
-      const bytes = await shrink(new Blob([await Store.fetchImage(r.image)])), name = item.id + ".jpg";
-      await Store.putCover(name, bytes); if (urls.has(name)) { URL.revokeObjectURL(urls.get(name)); urls.delete(name); }
-      item.cover = name; coverNote = " and the cover";
+      await setCover(item, await shrink(new Blob([await Store.fetchImage(r.image)]))); coverNote = " and the cover";
     } catch (e) { coverNote = " (couldn't get the cover: " + e + ")"; }
     $("lookup-note").textContent = "";
   } else if (r.image) coverNote = " (kept your own cover)";

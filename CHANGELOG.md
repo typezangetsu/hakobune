@@ -51,6 +51,10 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
   says so once. "I bought it" moves it into the collection.
 - **Stats** view: totals (count, spent, worth now, profit), and bars for platform or format, region, completeness,
   condition, the most valuable items, the biggest gains and losses, and purchases by year.
+- **Lighter on memory and disk**: covers are read by the window straight from the covers folder instead of being
+  copied into the app's memory, and new covers are saved as WebP (about half the size of the JPEGs before; older
+  covers stay as they are). A replaced cover's old file is deleted. The Windows build no longer makes a second (MSI)
+  installer next to the setup program and the portable exe.
 - **Bulk edit** in the List view: tick items (shift-click ticks a run, the header box ticks everything shown), then
   set region and edition on all of them at once, or remove the edition. Undo puts each item back as it was.
 - **VHS** appearance: an old file-sharing client from around 1999 under a camcorder recording. Grey bevelled windows,

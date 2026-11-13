@@ -96,6 +96,12 @@ fn cover_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
     }
 }
 
+/// The covers folder, ending in a path separator, so the page can point the webview straight at a cover file.
+#[tauri::command]
+fn covers_dir(dir: State<'_, DataDir>) -> String {
+    format!("{}{}", dir.0.join("covers").display(), std::path::MAIN_SEPARATOR)
+}
+
 #[tauri::command]
 fn info(dir: State<'_, DataDir>) -> String {
     dir.0.display().to_string()
@@ -294,11 +300,15 @@ pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             let dir = data_dir(app.handle());
+            // the webview may read the covers folder and nothing else (see covers_dir)
+            let covers = dir.join("covers");
+            let _ = fs::create_dir_all(&covers);
+            app.asset_protocol_scope().allow_directory(&covers, true)?;
             app.manage(DataDir(dir));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            info, load, save, put_cover, get_cover, del_cover, export_file, show_exports, fetch_image,
+            info, covers_dir, load, save, put_cover, get_cover, del_cover, export_file, show_exports, fetch_image,
             open_import, fetch_text
         ])
         .run(tauri::generate_context!())
