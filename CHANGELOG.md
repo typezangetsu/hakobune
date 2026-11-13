@@ -5,6 +5,10 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 ## Unreleased
 
 ### Fixed
+- Wall: covers flickered while zooming out from one poster and while spinning the globe. Each cover on screen now keeps
+  its own element (it no longer swaps titles and reloads its picture every frame), a new picture replaces the old one
+  only once it's decoded, and the 3D perspective is built into each cover instead of changing on the Wall every frame.
+- Wall: rings (banding) in the dark glow and vignette; a faint grain now smooths them.
 - Wall: the spotlight flickered when the Wall came to rest on a cover. The light no longer uses a blend mode: a glow
   sits behind the covers and the middle cover gets its own sheen, which fades in.
 - Wall: clicking a cover away from the middle could glide to a different cover (another copy of the same title, or a

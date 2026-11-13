@@ -238,7 +238,15 @@ function markCurrent() {
    their distance from it, and the smaller ones are packed closer (like the Apple Watch home screen), so the edges stay
    full. A drag follows the pointer 1:1; on release the Wall projects where the flick was heading, picks the cover
    nearest that point and springs there carrying the release speed. A press while it's moving only stops it. Only the
-   covers on screen exist as elements (a reused pool). Reduced motion: no distortion, and it jumps instead of gliding. */
+   covers on screen exist as elements, and each stays tied to its spot on the Wall while that spot is on screen
+   (so a moving, zooming or spinning Wall never swaps titles between elements or reloads their pictures). Reduced motion: no distortion, and it jumps instead of gliding. */
+// a faint film grain over the Wall's light and shadow: dark radial gradients have too few shades of near-black and show
+// rings (banding); random +-1 shade noise breaks them up
+(() => {
+  const c = document.createElement("canvas"); c.width = c.height = 160; const g = c.getContext("2d"), d = g.createImageData(160, 160);
+  for (let k = 0; k < d.data.length; k += 4) { const v = Math.random() < .5 ? 0 : 255; d.data[k] = d.data[k + 1] = d.data[k + 2] = v; d.data[k + 3] = 2 + Math.random() * 4; }
+  g.putImageData(d, 0, 0); document.documentElement.style.setProperty("--grain", `url(${c.toDataURL()})`);
+})();
 const Wall = (() => {
   const root = $("wall"), label = $("wall-label");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -249,7 +257,7 @@ const Wall = (() => {
   let list = [], TW = 300, th = 400, px = 340, py = 440, C = 1, R = 1, vw = 0, vh = 0;
   let z = 1, zt = 1, ZMAX = 1.7; // zoom (1 = the normal Wall); all the way in, one cover fills the view
   let cam = { x: 0, y: 0 }, vel = { x: 0, y: 0 }, target = null, raf = 0, last = 0, wheelT = 0;
-  let pool = [], drag = null, centerEl = null, pressEl = null, placed = false, key = "", picked = null;
+  let live = new Map(), spare = [], drag = null, centerEl = null, pressEl = null, placed = false, key = "", picked = null;
   const mod = (a, n) => ((a % n) + n) % n;
 
   function geometry() {
@@ -302,23 +310,36 @@ const Wall = (() => {
     draw();
   }
 
-  function tileFor(n) {
-    while (pool.length <= n) { const t = h("div", { className: "tile" }, h("span", { className: "ph" })); t.img = null; t.cover = null; root.append(t); pool.push(t); }
-    return pool[n];
+  function newTile() {
+    const t = h("div", { className: "tile" }, h("span", { className: "ph" })); t.img = null; t.cover = null; root.append(t); return t;
   }
   function fill(t, item) {
     if (t.itemId === item.id && t.cover === (item.cover || null)) return;
     t.itemId = item.id; t.dataset.id = item.id; t.cover = item.cover || null;
     t.querySelector(".ph").textContent = initials(item.title);
-    if (t.img) { t.img.remove(); t.img = null; }
-    if (item.cover) {
-      const want = item.cover;
-      coverURL(want).then(u => { if (!u || t.cover !== want) return; const img = h("img", { alt: "", draggable: false, decoding: "async", src: u }); t.img = img; t.append(img); });
-    }
+    if (!item.cover) { t.img?.remove(); t.img = null; return; }
+    // keep the old picture until the new one is decoded, so a cover never shows blank for a frame
+    const want = item.cover;
+    coverURL(want).then(async u => {
+      if (!u || t.cover !== want) return;
+      const img = h("img", { alt: "", draggable: false, src: u });
+      try { await img.decode(); } catch (_) {}
+      if (t.cover !== want) return;
+      t.img?.remove(); t.img = img; t.append(img);
+    });
   }
+  // CSS 4x4 matrices, column-major as matrix3d() takes them
+  const M = {
+    mul(a, b) { const r = new Array(16); for (let c = 0; c < 4; c++) for (let w = 0; w < 4; w++) { let v = 0; for (let k = 0; k < 4; k++) v += a[k * 4 + w] * b[c * 4 + k]; r[c * 4 + w] = v; } return r; },
+    t: (x, y, zz) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, zz, 1],
+    s: k => [k, 0, 0, 0, 0, k, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    rx: a => { const c = Math.cos(a), n = Math.sin(a); return [1, 0, 0, 0, 0, c, n, 0, 0, -n, c, 0, 0, 0, 0, 1]; },
+    ry: a => { const c = Math.cos(a), n = Math.sin(a); return [c, 0, -n, 0, 0, 1, 0, 0, n, 0, c, 0, 0, 0, 0, 1]; },
+    p: d => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -1 / d, 0, 0, 0, 1],
+  };
 
   function draw() {
-    if (root.hidden || !list.length) { for (const t of pool) t.style.display = "none"; label.hidden = true; return; }
+    if (root.hidden || !list.length) { for (const t of live.values()) { t.style.display = "none"; spare.push(t); } live.clear(); label.hidden = true; return; }
     const n = list.length, cx = vw / 2, cy = vh / 2, flat = still.matches;
     // zooming in flattens the Wall (one cover, no shrinking); zooming out wraps it round a real sphere: every cover
     // sits on the surface and turns away from you toward the edge, the far side is hidden, and dragging spins it
@@ -327,7 +348,6 @@ const Wall = (() => {
     const g0 = z < 1 && !flat ? (1 - z) / (1 - ZMIN) : 0, g = g0 * g0 * (3 - 2 * g0);   // how much globe (eased)
     // globe radius on screen: huge (so, flat) as the zoom-out starts, a ball filling most of the height at the end
     const Rg = g > 0 ? Math.min(4e4, Math.min(vw, vh) * .44 / Math.pow(g, 1.5)) : Infinity, P = Rg * 2.6;  // P: camera distance
-    root.style.perspective = g > 0 ? P + "px" : "";
     const reach = u => Kz < 1e-3 ? u + 1 : (Math.exp(Kz * (u + 1)) - 1) / Kz + 1;
     const arc = half => Rg * Math.asin(Math.min(1, (half + TW * z) / Rg)) / z;            // world px to the visible edge
     let rx = reach(vw / 2 / (px * z)) + 1, ry = reach(vh / 2 / (py * z)) + 1;
@@ -335,7 +355,7 @@ const Wall = (() => {
     const wc = { x: cam.x + cx, y: cam.y + cy };
     const j0 = Math.floor((wc.y - th / 2) / py - ry), j1 = Math.ceil((wc.y - th / 2) / py + ry);
     const i0 = Math.floor((wc.x - TW / 2) / px - rx - 1), i1 = Math.ceil((wc.x - TW / 2) / px + rx);
-    let used = 0, best = null, bestD = Infinity;
+    const shown = [];
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const c = cellXY(i, j), dx = (c.x - wc.x) * z, dy = (c.y - wc.y) * z;   // flat offset on screen
       const d = Math.hypot(dx / (px * z), dy / (py * z));                     // distance from the middle, in covers
@@ -353,7 +373,9 @@ const Wall = (() => {
         sx = cx + X * f; sy = cy + Y * f; s = sb * f;
         o += (.12 + .88 * Math.pow(facing, .8) - o) * g;
         zi = Math.round(1000 * facing);
-        tf = `translate3d(${cx - TW / 2}px, ${cy - th / 2}px, ${-Rg}px) rotateY(${lon}rad) rotateX(${-lat}rad) translateZ(${Rg}px) scale(`;
+        // the camera's perspective is part of each cover's own matrix, not a property on the Wall that changes every
+        // frame: the covers keep their layers while the globe forms, zooms and spins
+        tf = [M.t(cx, cy, 0), M.p(P), M.t(0, 0, -Rg), M.ry(lon), M.rx(-lat), M.t(0, 0, Rg)].reduce(M.mul);
         sbase = sb;
       } else {
         sx = cx + dx * pack; sy = cy + dy * pack; s = s1 * z;
@@ -361,16 +383,28 @@ const Wall = (() => {
       o = Math.min(1, o);
       const hw = TW * s / 2, hh = th * s / 2;
       if (s < .02 || o < .03 || sx + hw < 0 || sx - hw > vw || sy + hh < 0 || sy - hh > vh) continue;
-      const k = mod(mod(j, R) * C + mod(i, C), C * R), item = list[k % n];
-      const t = tileFor(used++); fill(t, item);
-      const press = t === pressEl ? .95 : 1;                            // pressed: shrinks the moment it's touched
-      t.style.display = ""; t.style.width = TW + "px"; t.style.height = th + "px";
-      t.style.transform = tf ? tf + (sbase * press) + ")" : `translate3d(${sx - TW / 2}px, ${sy - th / 2}px, 0) scale(${s * press})`;
-      t.style.opacity = o; t.style.zIndex = zi;
-      t.sx = sx; t.sy = sy; t.sc = s; t.ci = i; t.cj = j;
-      if (d < bestD) { bestD = d; best = t; }
+      const k = mod(mod(j, R) * C + mod(i, C), C * R);
+      shown.push({ key: i + "," + j, item: list[k % n], i, j, sx, sy, s, o, zi, tf, sbase, d });
     }
-    for (let k = used; k < pool.length; k++) pool[k].style.display = "none";
+    // each spot keeps its element while it stays on screen; spots that left hand theirs to the new ones
+    const next = new Map();
+    for (const c of shown) { const t = live.get(c.key); if (t) { live.delete(c.key); next.set(c.key, t); c.t = t; } }
+    for (const t of live.values()) spare.push(t);
+    let best = null, bestD = Infinity;
+    for (const c of shown) {
+      const t = c.t || spare.pop() || newTile(); next.set(c.key, t); fill(t, c.item);
+      const press = t === pressEl ? .95 : 1;                            // pressed: shrinks the moment it's touched
+      if (t.style.display) t.style.display = "";
+      t.style.width = TW + "px"; t.style.height = th + "px";
+      t.style.transform = c.tf
+        ? `matrix3d(${M.mul(c.tf, M.mul(M.s(c.sbase * press), M.t(-TW / 2, -th / 2, 0))).join(",")})`
+        : `translate3d(${c.sx - TW * c.s * press / 2}px, ${c.sy - th * c.s * press / 2}px, 0) scale(${c.s * press})`;
+      t.style.opacity = c.o; t.style.zIndex = c.zi;
+      t.sx = c.sx; t.sy = c.sy; t.sc = c.s; t.ci = c.i; t.cj = c.j;
+      if (c.d < bestD) { bestD = c.d; best = t; }
+    }
+    for (const t of spare) if (t.style.display !== "none") t.style.display = "none";
+    live = next;
     if (centerEl !== best) { centerEl?.classList.remove("center"); best?.classList.add("center"); centerEl = best; }
     showLabel();
   }
