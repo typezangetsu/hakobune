@@ -70,6 +70,7 @@ jobs:
         with:
           name: memory-archive-${{ matrix.name }}
           if-no-files-found: error
+          retention-days: 3
           path: |
             src-tauri/target/release/bundle/
             src-tauri/target/universal-apple-darwin/release/bundle/
