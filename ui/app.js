@@ -1771,3 +1771,8 @@ $("lookup-btn").addEventListener("click", async () => {
   } catch (e) { $("lookup-note").textContent = "The lookup didn't work (offline?): " + e.message; }
   finally { btn.disabled = false; }
 });
+
+// The toolbar wraps in narrow windows: keep --bar-h (the side panel's top) equal to its real height
+{ const bar = document.querySelector(".bar"), root = document.documentElement;
+  const fit = () => root.style.setProperty("--bar-h", bar.offsetHeight + "px");
+  if (bar && "ResizeObserver" in window) { new ResizeObserver(fit).observe(bar, { box: "border-box" }); new MutationObserver(fit).observe(root, { attributes: true, attributeFilter: ["data-theme"] }); fit(); } }

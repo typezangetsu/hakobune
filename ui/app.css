@@ -46,8 +46,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* ---- bar ---- */
 .bar {
-  position: relative; z-index: 3; height: var(--bar-h); flex: none; display: flex; align-items: center; gap: .75rem;
-  padding: 0 1rem; background: var(--glass); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+  /* wraps to a second row in narrow windows (it needs ~1230 px in one row); app.js keeps --bar-h = its real height */
+  position: relative; z-index: 3; min-height: 3.5rem; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem;
+  padding: .5rem 1rem; background: var(--glass); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
   box-shadow: 0 1px 0 var(--line);
 }
 .tabs, .seg, .shelf { display: flex; padding: .1875rem; gap: .125rem; background: var(--fill); border-radius: .5rem; }
