@@ -45,6 +45,7 @@
   <section class="grid" id="grid" aria-label="Collection"></section>
   <table class="list" id="list" hidden><thead><tr id="list-head"></tr></thead><tbody id="list-body"></tbody></table>
   <div class="empty" id="empty" hidden>
+    <img class="gem" src="crystal.png" alt="" width="128" height="128">
     <p class="big" id="empty-title"></p>
     <p id="empty-text"></p>
     <button type="button" class="btn primary" id="empty-add"></button>
@@ -75,6 +76,7 @@
         <button type="button" class="btn small quiet" data-site="ebay">eBay</button>
         <button type="button" class="btn small quiet" data-site="amazon">Amazon</button>
         <button type="button" class="btn small quiet" data-site="pricecharting">PriceCharting</button>
+        <button type="button" class="btn small quiet" data-site="bluray" title="The releases on disc, by IMDb number when it's known">Blu-ray.com</button>
       </div>
     </div>
     <div class="fields" id="fields"></div>
@@ -95,7 +97,7 @@
   <label>Edition <input id="bulk-edition" list="bulk-editions" placeholder="Leave as it is" autocomplete="off"></label>
   <label class="check"><input type="checkbox" id="bulk-edition-clear"> Remove edition</label>
   <label id="bulk-status-wrap">Status <select id="bulk-status"></select></label>
-  <label id="bulk-list-wrap" hidden>Move to <select id="bulk-list"></select></label>
+  <label id="bulk-list-wrap" hidden>Collection <select id="bulk-list"></select></label>
   <button type="button" class="btn small primary" id="bulk-apply">Apply</button>
   <button type="button" class="btn small quiet" id="bulk-undo" hidden>Undo</button>
   <button type="button" class="btn small" id="bulk-lookup" title="Covers and details for the selected items">Look up…</button>
@@ -141,6 +143,7 @@
           <button type="button" role="radio" data-theme="light" aria-checked="false"><span class="sw sw-light"></span>Light</button>
           <button type="button" role="radio" data-theme="dark" aria-checked="false"><span class="sw sw-dark"></span>Dark</button>
           <button type="button" role="radio" data-theme="vhs" aria-checked="false"><span class="sw sw-vhs"></span>VHS</button>
+          <button type="button" role="radio" data-theme="crystal" aria-checked="false"><span class="sw sw-crystal"></span>Crystal</button>
         </div>
         <fieldset class="opts" id="vhs-opts">
           <legend>VHS footage, laid over the whole window like a camcorder recording</legend>
@@ -174,6 +177,18 @@
         <div id="game-list"></div>
         <div class="row"><button type="button" class="btn small" id="fill-covers"></button></div>
         <p class="hint">Game boxes and details come from the LaunchBox Games Database; movies, series and consoles from Wikipedia, Wikidata and TVmaze; books from Open Library. Games are matched on this computer; for the rest, only the title is sent.</p>
+        <h4>Movies and series, with your own keys</h4>
+        <p class="hint">Sharp posters and better matches come from TMDB, TheTVDB is asked first for series, and OMDb has the IMDb and Rotten Tomatoes ratings. Each one works without the others; a key stays on this computer.</p>
+        <div class="opts sources keys">
+          <label class="check">TMDB <span class="tag key">Free key</span> <input type="password" data-key="tmdb" id="key-tmdb" placeholder="API key or read access token" autocomplete="off" spellcheck="false"></label>
+          <div class="row"><button type="button" class="btn small quiet" data-get-key="tmdb">Get a key</button><span class="hint" data-key-note="tmdb" aria-live="polite"></span></div>
+          <label class="check">OMDb <span class="tag key">Free key</span> <input type="password" data-key="omdb" id="key-omdb" placeholder="API key (free: 1,000 a day)" autocomplete="off" spellcheck="false"></label>
+          <div class="row"><button type="button" class="btn small quiet" data-get-key="omdb">Get a key</button><span class="hint" data-key-note="omdb" aria-live="polite"></span></div>
+          <label class="check">TheTVDB <span class="tag key">Key</span> <input type="password" data-key="tvdb" id="key-tvdb" placeholder="API key" autocomplete="off" spellcheck="false"><input type="password" class="pin" data-key="tvdbPin" id="key-tvdbPin" placeholder="PIN, if it needs one" aria-label="TheTVDB subscriber PIN" autocomplete="off" spellcheck="false"></label>
+          <div class="row"><button type="button" class="btn small quiet" data-get-key="tvdb">Get a key</button><span class="hint" data-key-note="tvdb" aria-live="polite"></span></div>
+        </div>
+        <div class="row"><button type="button" class="btn small" id="ratings-get"></button><span class="hint" id="ratings-note" aria-live="polite"></span></div>
+        <p class="hint">This product uses the TMDB API but is not endorsed or certified by TMDB. Metadata provided by TheTVDB (thetvdb.com). Ratings from OMDb (omdbapi.com).</p>
       </section>
       <section>
         <h3>Barcode lookup</h3>
@@ -220,6 +235,7 @@
   <div class="ft-tint"></div><canvas class="ft-noise" id="ft-noise" width="320" height="200"></canvas><div class="ft-scan"></div>
   <div class="ft-vig"></div><div class="ft-hs"><b></b><i></i><i></i><i></i></div><div class="ft-stamp" id="ft-stamp"></div>
 </div>
+<script src="crystal.js"></script>
 <script src="app.js"></script>
 
 </body>

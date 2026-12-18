@@ -5,6 +5,15 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 ## Unreleased
 
 ### Added
+- Covers keep their real shape everywhere: wide SNES and Nintendo 64 boxes, narrow PSP and Switch ones, square discs. In
+  the Grid they stand on one line; on the Wall and the globe each sits whole in its place.
+- Movies and series with your own keys (Settings → Covers and details): TMDB for sharp posters and better matches (the
+  season's own poster for "Title Season 2"), TheTVDB, asked first for series, and OMDb for IMDb and Rotten Tomatoes
+  ratings. A key is tried as soon as it's entered. "Get ratings" fetches them for what's already in the library; a
+  rating typed by hand is never replaced. Without keys, Wikipedia as before.
+- Blu-ray.com next to the store searches for movies and series: opens its search for the title, by IMDb number when known.
+- Crystal appearance: near-black with the hollow.men crystal's teal, violet and pink. Zoomed out, the broken crescent
+  holds the globe of covers.
 - Covers and details by themselves: add a title and the cover, year, developer or director and genre are looked up. One
   clear match is used; otherwise the app asks which one it is. Nothing typed in is overwritten. Can be switched off in
   Settings → Covers and details.
@@ -15,16 +24,16 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 - "Fill in missing covers…" in Settings, the same after an import, and "Look up…" for selected items in bulk edit.
 - Status (Backlog, Playing, Finished… for games; To watch, To read… for the rest), your rating in half stars, the date
   finished and hours played. Filter by status at the top, sort by rating, set the status in bulk; Stats has both.
-- Several collections: the ▾ next to "Collection" at the top switches between them, adds and renames them, and chooses
-  the main one (it opens first). Each holds items from every tab. Move items with the Collection field in their panel, or
-  many at once with bulk edit. Deleting a collection moves its items to the main one. Existing libraries keep
-  everything in "Collection".
+- Your own collections, as categories: "Collection" always shows everything you own in a tab, and the ▾ next to it holds
+  collections you make, such as "Game Boy" or "For sale", with items from any tab. Put an item in one with the Collection
+  field in its panel, or many at once with bulk edit. Deleting one leaves its items in Collection.
 - "Export everything with covers" (Settings): one zip with the list and every picture. Import… puts it all back: tab,
   collection, wishlist and cover. CSV files now have a Section column (the tab) and a Collection column; older ones
   still import.
 - Bulk edit: "Delete" for everything selected (click twice), "Move to" another collection, and Esc closes the bar.
 
 ### Changed
+- New icon: the crystal.
 - A looked-up book no longer gets an ISBN: the lookup can't know which edition is on the shelf.
 - Stats fill the whole window: as many columns as fit, every box the same size, and rows stretch to the bottom of the
   window when there's room.

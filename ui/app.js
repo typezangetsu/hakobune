@@ -79,6 +79,8 @@ const COLLECTIONS = {
       { k: "status", label: "Status", options: ["", "To watch", "Watching", "Watched", "Dropped"], owned: true },
       { k: "rating", label: "My rating", type: "stars", owned: true },
       { k: "finishedOn", label: "Watched on", type: "date", owned: true },
+      { k: "imdb", label: "IMDb rating", short: "IMDb", type: "number", step: "0.1", max: 10 },
+      { k: "rt", label: "Rotten Tomatoes (%)", short: "RT", type: "number", max: 100 },
       { k: "season", label: "Season(s)" },
       { k: "year", label: "Year", type: "number" },
       { k: "format", label: "Format", options: ["", "4K UHD", "4K UHD + Blu-ray", "Blu-ray", "Blu-ray 3D", "DVD", "VHS", "LaserDisc"] },
@@ -90,6 +92,7 @@ const COLLECTIONS = {
       { k: "genre", label: "Genre" },
       { k: "condition", label: "Condition", options: CONDITION },
       { k: "barcode", label: "Barcode (UPC / EAN)" },
+      { k: "imdbId", label: "IMDb number" },
       { k: "boughtFrom", label: "Bought from", owned: true },
       { k: "boughtOn", label: "Bought on", type: "date", owned: true },
       { k: "price", label: "Price", type: "number", owned: true },
@@ -97,7 +100,7 @@ const COLLECTIONS = {
       { k: "keepCur", label: "Currency", options: ["", "EUR", "USD", "JPY"], labels: { "": "As in Settings", EUR: "Always euro (€)", USD: "Always US dollar ($)", JPY: "Always yen (¥)" } },
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
-    columns: ["title", "status", "rating", "kind", "year", "format", "edition", "region", "condition", "price"],
+    columns: ["title", "status", "rating", "imdb", "rt", "kind", "year", "format", "edition", "region", "condition", "price"],
   },
   books: {
     label: "Books", one: "book", sub: i => i.author,
@@ -128,7 +131,7 @@ const COLLECTIONS = {
 const EDITIONS = ["Standard", "Steelbook", "Collector's edition", "Limited edition", "Special edition", "Director's cut", "Extended edition", "Criterion Collection", "Arrow Video", "Slipcover"];
 const MAKERS = ["Sony", "Nintendo", "Microsoft", "Sega", "Atari", "NEC", "SNK", "Valve", "Panasonic", "Philips", "Bandai", "Analogue"];
 const label = (col, k) => (COLLECTIONS[col].fields.find(f => f.k === k) || { label: k === "added" ? "Recently added" : k === "profit" ? "Profit" : k === "reached" ? "Price watch" : k }).label;
-const NUMERIC = new Set(["price", "value", "profit", "pages", "year", "discs", "rating", "hours"]);
+const NUMERIC = new Set(["price", "value", "profit", "pages", "year", "discs", "rating", "hours", "imdb", "rt"]);
 // profit: what a copy is worth now against what was paid for it, when both are known
 const known = v => v !== "" && v != null && !isNaN(v);
 /* Money: every amount is kept in the currency it was entered or imported in (price + priceCur, value + valueCur)
@@ -164,7 +167,7 @@ const Store = T ? {
   showExports: () => T.core.invoke("show_exports"),
   fetchImage: url => T.core.invoke("fetch_image", { url }),          // → ArrayBuffer
   openImport: async bytes => JSON.parse(await T.core.invoke("open_import", bytes)),   // zip or GAMEYE backup → JSON
-  fetchText: url => T.core.invoke("fetch_text", { url }),           // lookup, price and barcode services, see lib.rs
+  fetchText: (url, auth, body) => T.core.invoke("fetch_text", { url, auth, body }),           // lookup, price and barcode services, see lib.rs
   gamesStatus: () => T.core.invoke("games_status"),                 // the game list, see gamesdb.rs
   gamesFetch: date => T.core.invoke("games_fetch", { date }),
   gamesPlatform: name => T.core.invoke("games_platform", { name }),
@@ -184,38 +187,49 @@ const Store = T ? {
   gamesStatus: async () => '{"ready":false}',
   gamesFetch: async () => { throw new Error("the game list needs the desktop app"); },
   gamesPlatform: async () => "[]",
-  fetchText: async url => { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status}: ${(await r.text()).slice(0, 200)}`); return r.text(); },
+  fetchText: async (url, auth, body) => { const r = await fetch(url, { method: body ? "POST" : "GET", body, headers: { ...(auth ? { Authorization: "Bearer " + auth } : {}), ...(body ? { "Content-Type": "application/json" } : {}) } }); if (!r.ok) throw new Error(`${r.status}: ${(await r.text()).slice(0, 200)}`); return r.text(); },
 };
 const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
 
 /* ---------- state ---------- */
-let lib = { version: 1, lists: [{ id: "main", name: "Collection" }], home: "main", games: [], consoles: [], movies: [], books: [] };
+let lib = { version: 2, lists: [], games: [], consoles: [], movies: [], books: [] };
 const pref = (() => { try { return JSON.parse(localStorage.getItem("ma-ui") || "{}"); } catch (e) { return {}; } })();
 const ui = { shelf: pref.shelf === "wish" ? "wish" : "owned", col: pref.col || "games", view: pref.view || "wall", theme: pref.theme || "system", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
              money: { cur: "EUR", rates: {}, ratesOn: "", remind: true, remindDays: 30, remindedOn: "", ...(pref.money || {}) },
-             keys: { pricecharting: "", googlebooks: "", upcdatabase: "", goupc: "", barcodelookup: "", ...(pref.keys || {}) },
+             keys: { pricecharting: "", googlebooks: "", upcdatabase: "", goupc: "", barcodelookup: "", tmdb: "", omdb: "", tvdb: "", tvdbPin: "", ...(pref.keys || {}) },
              sources: { openlibrary: true, googlebooks: true, upcitemdb: true, upcdatabase: true, pricecharting: true, goupc: true, barcodelookup: true, ...(pref.sources || {}) },
              vhs: { fx: "full", noise: true, hs: true, scan: true, stamp: false, ...(pref.vhs || {}) }, hiddenCols: pref.hiddenCols || [],
              wallLabel: pref.wallLabel !== false, auto: pref.auto !== false, show: {}, q: "", sel: null, isNew: false, draft: null };
-ui.picked = new Set(); ui.list = "main";
+ui.picked = new Set(); ui.list = "all";
 const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto })); } catch (e) {} };
 // the open collection's items: the ones owned, or the wishlist (items marked wish: true)
 const isWish = i => !!i.wish;
 const items = () => lib[ui.col].filter(i => ui.shelf === "wish" ? isWish(i) : !isWish(i) && inList(i));
+const owned0 = c => lib[c].filter(i => !i.wish).length;
 const owned = c => lib[c].filter(i => !i.wish && inList(i));
-// Collections: every library starts with one ("main", named Collection) and can have more, each holding items from every
-// tab. lib.home is the main one: it opens first, and new things go there when no other is open. An item without a
-// list, or with one that's gone, is in the main one. ui.list is the open one, or "all". The wishlist stands apart.
-const listOf = i => lib.lists.some(l => l.id === (i.list || "main")) ? i.list || "main" : lib.home;
+// "Collection" shows everything owned. The collections the user makes (lib.lists) are categories on top of that: an item
+// can be put in one (item.list), from any tab, and still shows in Collection. ui.list is the open one, or "all" for
+// everything. The wishlist stands apart.
+const listOf = i => lib.lists.some(l => l.id === i.list) ? i.list : "";
 const inList = i => ui.list === "all" || listOf(i) === ui.list;
-const listName = id => id === "all" ? "All collections" : lib.lists.find(l => l.id === id)?.name || "Collection";
-const intoList = () => ui.list === "all" ? lib.home : ui.list;
-const putIn = (item, id) => { if (id === "main") delete item.list; else item.list = id; return item; };
+const listName = id => lib.lists.find(l => l.id === id)?.name || "Collection";
+const intoList = () => ui.list === "all" ? "" : ui.list;                    // where a new item goes
+const putIn = (item, id) => { if (id) item.list = id; else delete item.list; return item; };
+// Before version 2 there was a "main" collection that everything sat in. If it was given a name of its own, it stays, as
+// a category holding what it held; otherwise it's simply Collection.
+function upgradeLists() {
+  if (!Array.isArray(lib.lists)) lib.lists = [];
+  if (lib.version >= 2) return;
+  const all = Object.keys(COLLECTIONS).flatMap(c => lib[c] || []), main = lib.lists.find(l => l.id === "main"), old = new Set(lib.lists.map(l => l.id)), was = i => old.has(i.list || "main") ? i.list || "main" : lib.home;
+  const named = main && !/^(my )?collection$/i.test(main.name.trim()), id = named ? uid() : "";
+  for (const i of all) { const at = i.wish ? "" : was(i); putIn(i, at === "main" ? id : at); }
+  lib.lists = lib.lists.filter(l => l !== main || named).map(l => l === main ? { ...l, id } : l); delete lib.home; lib.version = 2;
+}
 const inListCount = id => Object.keys(COLLECTIONS).reduce((n, c) => n + lib[c].filter(i => !i.wish && (id === "all" || listOf(i) === id)).length, 0);
 function addList(name) { const l = { id: uid(), name }; lib.lists.push(l); return l.id; }
 const fieldsFor = item => COLLECTIONS[ui.col].fields.filter(f => item?.wish ? !f.owned : !f.wish);
 // List columns: the wishlist swaps what was paid and the profit for the target price and whether it's been reached
-const columnsNow = col => ui.shelf === "wish" ? [...col.columns.filter(c => !["price", "profit", "status", "rating"].includes(c)), "target", "reached"] : col.columns;
+const columnsNow = col => (ui.shelf === "wish" ? [...col.columns.filter(c => !["price", "profit", "status", "rating"].includes(c)), "target", "reached"] : col.columns).filter(c => (c !== "imdb" && c !== "rt") || lib[ui.col].some(i => known(i[c])));
 const reached = i => { if (!i.wish) return false; const cur = ui.money.cur, v = amountIn(i, "value", cur), t = amountIn(i, "target", cur); return v !== undefined && t !== undefined && v <= t; };
 
 function toast(msg, err) {
@@ -239,7 +253,7 @@ const coversDir = T ? T.core.invoke("covers_dir").catch(() => null) : Promise.re
 const newCoverName = (item, bytes) => `${item.id}-${Date.now().toString(36)}.${bytes.ext || "jpg"}`;
 async function setCover(item, bytes) {          // store a new picture and drop the one it replaces
   const name = newCoverName(item, bytes), old = item.cover;
-  await Store.putCover(name, bytes); item.cover = name;
+  await Store.putCover(name, bytes); item.cover = name; if (bytes.shape) item.shape = bytes.shape; else delete item.shape;
   if (old && old !== name) { Store.delCover(old).catch(() => {}); dropCopies(old); if (urls.has(old)) { URL.revokeObjectURL(urls.get(old)); urls.delete(old); } }
 }
 async function coverURL(name) {
@@ -294,12 +308,31 @@ function copyURL(name, small, look) {
 async function dropCopies(name) {                // a replaced or removed cover gives its copies' memory back
   for (const [k, p] of [...copies]) if (k.startsWith(name + "|")) { copies.delete(k); const u = await p; if (u && u.startsWith("blob:") && u !== urls.get(name)) URL.revokeObjectURL(u); }
 }
+// Every cover is shown whole, in its own shape: item.shape is its width divided by its height. It's worked out when a
+// cover is stored; for covers from before that, once, by learnShapes().
+function noteShape(item, name, img) {          // → true when it wasn't known, or wrong
+  const a = img.naturalWidth / img.naturalHeight; if (!a || item.cover !== name || Math.abs((item.shape || 0) / a - 1) < .02) return false;
+  item.shape = Math.round(a * 1000) / 1000; return true;
+}
+const noShape = new Set(); let learning = false;
+async function learnShapes() {
+  const todo = learning ? [] : Object.keys(COLLECTIONS).flatMap(c => lib[c]).filter(i => i.cover && !i.shape && !noShape.has(i.cover)); if (!todo.length) return;
+  learning = true;
+  const worker = async () => { for (let i; (i = todo.shift());) {
+    const name = i.cover, img = new Image();
+    try { img.src = await coverURL(name); await img.decode(); noteShape(i, name, img); } catch (e) { noShape.add(name); }
+    if (!i.shape) noShape.add(name);
+  } };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  learning = false; persist(); render();
+}
 function coverEl(item) {
-  const box = h("div", { className: "cover" }, h("span", { className: "ph" }, initials(item.title)));
+  const box = h("div", { className: "cover" }, h("span", { className: "ph" }, initials(item.title))), name = item.cover;
+  if (name && item.shape) box.style.setProperty("--shape", item.shape);
   if (item.cover) coverURL(item.cover).then(u => {
     if (!u) return;
     const img = h("img", { alt: "", decoding: "async" });
-    img.onload = () => img.classList.add("ready"); img.src = u; box.append(img);
+    img.onload = () => { if (noteShape(item, name, img)) box.style.setProperty("--shape", item.shape); img.classList.add("ready"); }; img.src = u; box.append(img);
   });
   return box;
 }
@@ -315,14 +348,15 @@ async function shrink(file) {
   // another format, and JPEG is used instead
   let blob = await new Promise(r => c.toBlob(r, "image/webp", .82));
   if (!blob || blob.type !== "image/webp") blob = await new Promise(r => c.toBlob(r, "image/jpeg", .86));
-  const out = new Uint8Array(await blob.arrayBuffer()); out.ext = blob.type === "image/webp" ? "webp" : "jpg";
+  const out = new Uint8Array(await blob.arrayBuffer()); out.ext = blob.type === "image/webp" ? "webp" : "jpg"; out.shape = Math.round(c.width / c.height * 1000) / 1000;
   return out;
 }
 
 /* ---------- list of what's shown ---------- */
 const NO_STATUS = "No status", statusField = colKey => COLLECTIONS[colKey].fields.find(f => f.k === "status");
 const showing = () => ui.shelf !== "wish" && statusField(ui.col) ? ui.show[ui.col] || "" : "";      // the status filter
-const dirOf = k => ui.dir[ui.col] || (["added", "rating", "hours"].includes(k) ? -1 : 1);          // newest and best first
+const dirOf = k => ui.dir[ui.col] || (["added", "rating", "hours", "imdb", "rt"].includes(k) ? -1 : 1);          // newest and best first
+const publicRatings = i => [known(i.imdb) && `IMDb ${Number(i.imdb).toFixed(1)}`, known(i.rt) && `RT ${i.rt}%`].filter(Boolean).join(" · ");
 const starsText = n => known(n) ? `★ ${n}` : "";
 function visible() {
   const q = ui.q.trim().toLowerCase(), col = COLLECTIONS[ui.col];
@@ -366,6 +400,10 @@ function render() {
   const wishing = ui.shelf === "wish";
   $("empty-title").textContent = empty ? (wishing ? "Your wishlist is empty" : `No ${col.many || col.label.toLowerCase()} yet`) : "Nothing matches";
   $("empty-text").textContent = empty ? (wishing ? `Add a ${col.one} you're looking for, with the price you'd pay for it. When its current value drops to that price, it's marked ✓.` : `Add your first ${col.one}: a ${col.fields[0].label.toLowerCase()} is enough, the rest can wait.`) : `No ${col.many || col.label.toLowerCase()}${ui.q ? ` match “${ui.q}”` : ""}${showing() ? ` with the status “${showing()}”` : ""}.`;
+  if (empty && !wishing && ui.list !== "all") {
+    $("empty-title").textContent = `No ${col.many || col.label.toLowerCase()} in ${listName(ui.list)}`;
+    $("empty-text").textContent = owned0(ui.col) ? `To put some here: choose ${listName(ui.list)} under Collection in an item's panel, or select several in the List view.` : `Add a ${col.one} and it goes here, and into Collection.`;
+  }
   $("empty-add").textContent = empty ? `Add a ${col.one}` : "Show all"; $("empty-add").dataset.act = empty ? "add" : "clear";
 
   const grid = ui.view === "grid", wall = ui.view === "wall", stats = ui.view === "stats";
@@ -377,26 +415,26 @@ function render() {
   if (wall) Wall.set(list);
   else if (grid) {
     $("grid").replaceChildren(...list.map(i => h("button", { type: "button", className: "card", dataset: { id: i.id } },
-      coverEl(i), h("span", { className: "t", textContent: i.title || "Untitled" }), h("span", { className: "s", textContent: (i.check ? "⚠ " : "") + (reached(i) ? "✓ Target reached · " : "") + (col.sub(i) || ""), title: i.check ? CHECK_TEXT[i.check] : "" }),
-      (i.status || known(i.rating)) && h("span", { className: "s r" }, known(i.rating) && h("i", { textContent: starsText(i.rating) }), i.status && ` ${i.status}`))));
+      h("span", { className: "stand" }, coverEl(i)), h("span", { className: "t", textContent: i.title || "Untitled" }), h("span", { className: "s", textContent: (i.check ? "⚠ " : "") + (reached(i) ? "✓ Target reached · " : "") + (col.sub(i) || ""), title: i.check ? CHECK_TEXT[i.check] : "" }),
+      (i.status || known(i.rating)) && h("span", { className: "s r" }, known(i.rating) && h("i", { textContent: starsText(i.rating) }), i.status && ` ${i.status}`), publicRatings(i) && h("span", { className: "s r", textContent: publicRatings(i) }))));
   } else {
     const k = ui.sort[ui.col] || "title", dir = dirOf(k);
     const allOn = list.length && list.every(i => ui.picked.has(i.id));
     $("list-head").replaceChildren(h("th", { className: "pick" }, h("input", { type: "checkbox", className: "pick-all", checked: !!allOn, ariaLabel: "Select all shown" })), h("th", { className: "thumb" }), ...columnsNow(col).map(c => h("th", {
-      textContent: label(ui.col, c), className: NUMERIC.has(c) ? "num" : "", dataset: { k: c },
+      textContent: col.fields.find(f => f.k === c)?.short || label(ui.col, c), title: label(ui.col, c), className: NUMERIC.has(c) ? "num" : "", dataset: { k: c },
       ariaSort: c === k ? (dir > 0 ? "ascending" : "descending") : "none" })));
     $("list-body").replaceChildren(...list.map(i => h("tr", { dataset: { id: i.id }, tabIndex: 0, className: ui.picked.has(i.id) ? "picked" : "" },
       h("td", { className: "pick" }, h("input", { type: "checkbox", className: "pick-one", checked: ui.picked.has(i.id), ariaLabel: "Select " + (i.title || "item") })),
       h("td", { className: "thumb" }, coverEl(i)),
       ...columnsNow(col).map(c => {
         const cur = shownCur(i), v = valueOf(i, c, cur), cash = MONEY.has(c);
-        let text = cash && known(v) ? (c === "profit" ? signed(v, cur) : plain(v, cur)) + (i.keepCur ? " " + cur : "") : c === "rating" ? starsText(v) : (v ?? "");
+        let text = cash && known(v) ? (c === "profit" ? signed(v, cur) : plain(v, cur)) + (i.keepCur ? " " + cur : "") : c === "rating" ? starsText(v) : known(v) && c === "imdb" ? Number(v).toFixed(1) : known(v) && c === "rt" ? `${v}%` : (v ?? "");
         if (c === i.check) text = "⚠ " + text;
         return h("td", { className: [NUMERIC.has(c) ? "num" : "", c === "profit" && v ? (v > 0 ? "gain" : "loss") : "", c === "reached" && v ? "gain" : "", c === i.check ? "check" : ""].join(" ").trim(),
           textContent: text, title: c === i.check ? CHECK_TEXT[i.check] : String(text) });
       }))));
   }
-  markCurrent(); renderBulk();
+  markCurrent(); renderBulk(); learnShapes();
   if (ui.shelf === "wish") {
     const n = items().length, hit = items().filter(reached).length, cur = ui.money.cur, want = items().reduce((s, i) => s + (amountIn(i, "target", cur) || 0), 0);
     $("count").textContent = n ? [`${n} on the wishlist`, want && `${money(want, cur)} in target prices`, hit && `✓ ${hit} at or below target`].filter(Boolean).join(" · ") : "";
@@ -433,15 +471,18 @@ const Wall = (() => {
   const K = .34;                 // how fast covers shrink with distance (in covers from the middle)
   const DECEL = .998;            // scroll-view deceleration per ms, used to project a flick
   const RESPONSE = 640;          // spring response (ms), critically damped: no overshoot; slow enough to glide into place
+  const GEM = .385;              // Crystal appearance: one unit of the crystal, as a part of the view (its outer radius is 1.05)
   const ZMIN = .16;              // zoomed all the way out: the Wall curves into a globe
-  let list = [], TW = 300, th = 400, px = 340, py = 440, C = 1, R = 1, vw = 0, vh = 0;
+  let list = [], ratio = .75, TW = 300, th = 400, px = 340, py = 440, C = 1, R = 1, vw = 0, vh = 0;
   let z = 1, zt = 1, ZMAX = 1.7; // zoom (1 = the normal Wall); all the way in, one cover fills the view
   let cam = { x: 0, y: 0 }, vel = { x: 0, y: 0 }, target = null, raf = 0, last = 0, wheelT = 0;
   let live = new Map(), spare = [], drag = null, centerEl = null, pressEl = null, placed = false, key = "", picked = null, stay = null;
   const mod = (a, n) => ((a % n) + n) % n;
 
   function geometry() {
-    const ratio = { books: 2 / 3, movies: 2 / 3, consoles: 1 }[ui.col] || 3 / 4;
+    // a spot on the Wall has the shape most covers here have; each cover sits whole in the middle of its spot
+    const shapes = lib[ui.col].filter(i => i.cover && i.shape).map(i => i.shape).sort((a, b) => a - b);
+    ratio = shapes.length ? Math.max(.6, Math.min(1.2, Math.round(shapes[shapes.length >> 1] * 20) / 20)) : posterRatio(ui.col);
     th = Math.round(Math.max(240, Math.min(640, vh * .52))); TW = Math.round(th * ratio);
     root.style.setProperty("--tw", TW + "px");       // titles on covers without a picture scale with the cover
     const gap = Math.max(6, Math.round(TW * .035)); px = TW + gap; py = th + gap;
@@ -487,7 +528,7 @@ const Wall = (() => {
     const ow = TW; measure(); geometry();
     // a new list (other collection, search, re-sort after an edit) or a new cover size: the open item, or else the
     // first, goes in the middle
-    if (!placed || !same || ow !== TW) { placed = true; if (list.length) centerOn(Math.max(0, list.findIndex(i => i.id === (ui.sel || stay))), false); }
+    if (!placed || !same || ow !== TW) { placed = true; if (list.length) centerOn(Math.max(0, list.findIndex(i => i.id === (ui.sel || stay || (same && centerEl?.dataset.id)))), false); }
     stay = null;
     draw();
   }
@@ -516,6 +557,7 @@ const Wall = (() => {
       try { await img.decode(); } catch (_) { return drop(); }
       if (t.cover !== want || t.small !== small) return;
       t.img?.remove(); t.img = img; t.append(img); t.classList.remove("wait");
+      if (noteShape(item, want, img)) kick();
     });
   }
   // CSS 4x4 matrices, column-major as matrix3d() takes them
@@ -528,8 +570,22 @@ const Wall = (() => {
     p: d => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -1 / d, 0, 0, 0, 1],
   };
 
+  // Crystal appearance: zoomed out, the globe is held in the hollow of the broken crescent crystal (crystal.js), drawn
+  // on one canvas behind the covers. It only runs while the globe shows; without WebGL the globe stands alone.
+  let gem, gemBox, gemFit = "";
+  function crystal(g) {
+    const want = g > .02 && document.documentElement.dataset.theme === "crystal";
+    if (!want) { if (gem) { gem.pause(true); gemBox.style.opacity = 0; } return; }
+    if (gem === undefined) {
+      gemBox = h("canvas", { className: "wall-gem", ariaHidden: "true" }); root.prepend(gemBox);
+      try { gem = window.makeCrystal(gemBox, { core: false, sway: true, interactive: false, clear: false, pix: 3, fps: 30 }); } catch (e) { gem = null; gemBox.remove(); }
+    }
+    if (!gem) return;
+    const fit = vw + "x" + vh; if (fit !== gemFit) { gemFit = fit; gem.size(); gem.cam(vh / (GEM * Math.min(vw, vh)) / .6406); }   // .6406: view height per distance, see persp() there
+    gem.pause(false); gemBox.style.opacity = Math.min(1, g * g * 1.1);
+  }
   function draw() {
-    if (root.hidden || !list.length) { for (const t of live.values()) { t.style.display = "none"; spare.push(t); } live.clear(); label.hidden = true; return; }
+    if (root.hidden || !list.length) { crystal(0); for (const t of live.values()) { t.style.display = "none"; spare.push(t); } live.clear(); label.hidden = true; return; }
     const n = list.length, cx = vw / 2, cy = vh / 2, flat = still.matches;
     // zooming in flattens the Wall (one cover, no shrinking); zooming out wraps it round a real sphere: every cover
     // sits on the surface and turns away from you toward the edge, the far side is hidden, and dragging spins it
@@ -537,7 +593,8 @@ const Wall = (() => {
     const Kz = flat ? 0 : K * (1 - zin);
     const g0 = z < 1 && !flat ? (1 - z) / (1 - ZMIN) : 0, g = g0 * g0 * (3 - 2 * g0);   // how much globe (eased)
     // globe radius on screen: huge (so, flat) as the zoom-out starts, a ball filling most of the height at the end
-    const Rg = g > 0 ? Math.min(4e4, Math.min(vw, vh) * .44 / Math.pow(g, 1.5)) : Infinity, P = Rg * 2.6;  // P: camera distance
+    const Rg = g > 0 ? Math.min(4e4, Math.min(vw, vh) * (document.documentElement.dataset.theme === "crystal" ? .368 : .44) / Math.pow(g, 1.5)) : Infinity, P = Rg * 2.6;  // P: camera distance
+    crystal(g);
     const reach = u => Kz < 1e-3 ? u + 1 : (Math.exp(Kz * (u + 1)) - 1) / Kz + 1;
     const arc = half => Rg * Math.asin(Math.min(1, (half + TW * z) / Rg)) / z;            // world px to the visible edge
     let rx = reach(vw / 2 / (px * z)) + 1, ry = reach(vh / 2 / (py * z)) + 1;
@@ -587,10 +644,11 @@ const Wall = (() => {
       const t = c.t || spare.pop() || newTile(); next.set(c.key, t); fill(t, c.item, small);
       const press = t === pressEl ? .95 : 1;                            // pressed: shrinks the moment it's touched
       if (t.style.display) t.style.display = "";
-      t.style.width = TW + "px"; t.style.height = th + "px";
+      const a = c.item.cover && c.item.shape || ratio, tw = a > ratio ? TW : Math.round(th * a), hh = a > ratio ? Math.round(TW / a) : th;
+      t.style.width = tw + "px"; t.style.height = hh + "px"; t.h = hh;
       t.style.transform = c.tf
-        ? `matrix3d(${M.mul(c.tf, M.mul(M.s(c.sbase * press), M.t(-TW / 2, -th / 2, 0))).join(",")})`
-        : `translate3d(${c.sx - TW * c.s * press / 2}px, ${c.sy - th * c.s * press / 2}px, 0) scale(${c.s * press})`;
+        ? `matrix3d(${M.mul(c.tf, M.mul(M.s(c.sbase * press), M.t(-tw / 2, -hh / 2, 0))).join(",")})`
+        : `translate3d(${c.sx - tw * c.s * press / 2}px, ${c.sy - hh * c.s * press / 2}px, 0) scale(${c.s * press})`;
       t.style.opacity = c.o; t.style.zIndex = c.zi;
       t.sx = c.sx; t.sy = c.sy; t.sc = c.s; t.ci = c.i; t.cj = c.j;
       if (c.d < bestD) { bestD = c.d; best = t; }
@@ -614,7 +672,7 @@ const Wall = (() => {
     label.querySelector("b").textContent = item.title || "Untitled";
     label.querySelector("span").textContent = COLLECTIONS[ui.col].sub(item) || "";
     label.hidden = false;
-    const lw = label.offsetWidth, y = t.sy + (th / 2) * t.sc + 10;
+    const lw = label.offsetWidth, y = t.sy + (t.h / 2) * t.sc + 10;
     label.style.transform = `translate(${Math.round(Math.max(8, Math.min(vw - lw - 8, t.sx - lw / 2)))}px, ${Math.round(Math.min(y, vh - label.offsetHeight - 8))}px)`;
   }
 
@@ -752,7 +810,7 @@ function fieldEl(f, item) {
   if (f.options) input = h("select", { name: f.k }, ...[...f.options, ...(v && !f.options.includes(v) ? [v] : [])].map(o => h("option", { value: o, textContent: f.labels?.[o] ?? (o || "—"), selected: o === v })));
   else if (f.type === "stars") return h("div", { className: "field" }, h("span", { textContent: f.label }), starsEl(item, f));
   else if (f.type === "textarea") input = h("textarea", { name: f.k, value: v, rows: 4 });
-  else input = h("input", { name: f.k, value: v, type: f.type || "text", step: MONEY.has(f.k) ? (cur === "JPY" ? "1" : "0.01") : undefined, min: f.type === "number" ? "0" : undefined });
+  else input = h("input", { name: f.k, value: v, type: f.type || "text", max: f.max, step: f.step ? f.step : MONEY.has(f.k) ? (cur === "JPY" ? "1" : "0.01") : undefined, min: f.type === "number" ? "0" : undefined });
   if (f.list) input.setAttribute("list", f.list);
   if (f.k === "title") input.placeholder = "Required";
   const extra = [];
@@ -765,8 +823,8 @@ function fieldEl(f, item) {
 // the item's fields, and with more than one collection, which one it's in
 function panelFields(item) {
   const out = fieldsFor(item).map(f => fieldEl(f, item));
-  if (lib.lists.length > 1 && !item.wish) out.splice(1, 0, h("label", { className: "field wide" }, h("span", { textContent: "Collection" }),
-    h("select", { name: "in-list" }, ...lib.lists.map(l => h("option", { value: l.id, textContent: l.name, selected: l.id === listOf(item) })))));
+  if (lib.lists.length && !item.wish) out.splice(1, 0, h("label", { className: "field wide" }, h("span", { textContent: "Collection" }),
+    h("select", { name: "in-list" }, h("option", { value: "", textContent: "None" }), ...lib.lists.map(l => h("option", { value: l.id, textContent: l.name, selected: l.id === listOf(item) })))));
   return out;
 }
 function openPanel(id, isNew) {
@@ -781,6 +839,7 @@ function openPanel(id, isNew) {
   $("cover-preview").replaceWith(Object.assign(coverEl(item), { id: "cover-preview", className: "cover big" }));
   $("photo-clear").hidden = !item.cover;
   $("add-many").hidden = !isNew;
+  $("search-on").querySelector('[data-site="bluray"]').hidden = ui.col !== "movies"; $("search-on").querySelector('[data-site="pricecharting"]').hidden = ui.col === "movies" || ui.col === "books";
   $("delete").hidden = isNew; $("delete").classList.remove("armed"); $("delete").textContent = "Delete";
   $("create").hidden = !isNew; $("create").textContent = item.wish ? "Add to wishlist" : `Add ${col.one}`;
   $("saved").textContent = "";
@@ -812,8 +871,8 @@ let editTimer = 0;
 $("form").addEventListener("input", e => {
   if (e.target.name === "in-list") {
     const item = current(); if (!item) return;
-    putIn(item, e.target.value); if (ui.isNew) return;
-    persist(); render(); if (!inList(item)) toast(`${item.title} moved to ${listName(e.target.value)}`); return;
+    const from = listName(listOf(item)); putIn(item, e.target.value); if (ui.isNew) return;
+    persist(); render(); toast(e.target.value ? `${item.title} is now in ${listName(e.target.value)}` : `${item.title} is out of ${from}, and still in Collection`); return;
   }
   const f = COLLECTIONS[ui.col].fields.find(x => x.k === e.target.name), item = current();
   if (!f || !item) return;
@@ -856,7 +915,7 @@ $("photo").addEventListener("change", async e => {
 });
 $("photo-clear").addEventListener("click", async () => {
   const item = current(); if (!item || !item.cover) return;
-  const name = item.cover; delete item.cover; delete item.foundCover; $("photo-clear").hidden = true;
+  const name = item.cover; delete item.cover; delete item.shape; delete item.foundCover; $("photo-clear").hidden = true;
   $("cover-preview").replaceWith(Object.assign(coverEl(item), { id: "cover-preview", className: "cover big" }));
   if (!ui.isNew) { await persist(); render(); await Store.delCover(name).catch(() => {}); dropCopies(name); }
 });
@@ -929,18 +988,18 @@ document.addEventListener("keydown", e => {
   }
 });
 
-/* ---------- appearance: Match the system, Light, Dark or VHS (the window's title bar follows) ---------- */
+/* ---------- appearance: Match the system, Light, Dark, VHS or Crystal (the window's title bar follows) ---------- */
 const vhsOn = () => ui.theme === "vhs";
 function applyTheme() {
   const t = ui.theme, de = document.documentElement, fx = t === "vhs" && ui.vhs.fx !== "off";
-  if (t === "light" || t === "dark" || t === "vhs") de.dataset.theme = t; else delete de.dataset.theme;
+  if (["light", "dark", "vhs", "crystal"].includes(t)) de.dataset.theme = t; else delete de.dataset.theme;
   de.classList.toggle("fx-light", fx && ui.vhs.fx === "light");
   de.classList.toggle("fx-full", fx && ui.vhs.fx !== "light");
   for (const k of ["noise", "hs", "scan", "stamp"]) de.classList.toggle("fx-" + k, fx && !!ui.vhs[k]);
   $("static-btn").setAttribute("aria-pressed", String(!!ui.vhs.noise)); $("static-btn").title = ui.vhs.noise ? "Turn the static off" : "Turn the static on";
   for (const b of document.querySelectorAll(".theme-pick [data-theme]")) b.setAttribute("aria-checked", String(b.dataset.theme === t));
   $("vhs-opts").disabled = t !== "vhs";
-  try { T?.window.getCurrentWindow().setTheme(t === "system" ? null : t === "vhs" ? "light" : t); } catch (e) {}
+  try { T?.window.getCurrentWindow().setTheme(t === "system" ? null : t === "vhs" ? "light" : t === "crystal" ? "dark" : t); } catch (e) {}
   Footage.set(fx && !!ui.vhs.noise, fx && !!ui.vhs.stamp); Wall.draw();
 }
 /* VHS footage: grain is a small canvas of random greys, redrawn about 20 times a second and stretched over the window,
@@ -973,7 +1032,7 @@ function syncSettings() {
   applyTheme();
   for (const c of document.querySelectorAll("[data-vhs]")) { if (c.type === "checkbox") c.checked = !!ui.vhs[c.dataset.vhs]; else c.value = ui.vhs[c.dataset.vhs]; }
   $("wall-label-on").checked = ui.wallLabel;
-  $("auto-lookup").checked = ui.auto; drawGameList();
+  $("auto-lookup").checked = ui.auto; drawGameList(); Ratings.draw();
   { const n = coverless().length; $("fill-covers").textContent = n ? `Fill in missing covers (${n})…` : "Every item has a cover"; $("fill-covers").disabled = !n; }
   const shown = Object.keys(COLLECTIONS).filter(k => !ui.hiddenCols.includes(k));
   $("col-toggles").replaceChildren(...Object.keys(COLLECTIONS).map(k => {
@@ -1006,7 +1065,7 @@ $("static-btn").addEventListener("click", () => { ui.vhs.noise = !ui.vhs.noise; 
 $("vhs-opts").addEventListener("change", e => { const k = e.target.dataset.vhs; if (!k) return; ui.vhs[k] = e.target.type === "checkbox" ? e.target.checked : e.target.value; keepUi(); applyTheme(); });
 $("money-remind").addEventListener("change", e => { ui.money.remind = e.target.checked; keepUi(); syncSettings(); });
 $("money-remind-days").addEventListener("change", e => { ui.money.remindDays = Math.min(365, Math.max(1, Math.round(Number(e.target.value)) || 30)); e.target.value = ui.money.remindDays; keepUi(); });
-for (const el of document.querySelectorAll("[data-key]")) el.addEventListener("change", () => { ui.keys[el.dataset.key] = el.value.trim(); keepUi(); syncSettings(); if (el.dataset.key === "pricecharting" && ui.keys.pricecharting) PriceUpdates.run(true); });
+for (const el of document.querySelectorAll("[data-key]")) el.addEventListener("change", () => { ui.keys[el.dataset.key] = el.value.trim(); keepUi(); syncSettings(); tryKey(el.dataset.key); if (el.dataset.key === "pricecharting" && ui.keys.pricecharting) PriceUpdates.run(true); });
 for (const el of document.querySelectorAll("[data-source]")) el.addEventListener("change", () => { ui.sources[el.dataset.source] = el.checked; keepUi(); });
 $("money-cur").addEventListener("change", async e => {
   ui.money.cur = e.target.value; keepUi();
@@ -1032,9 +1091,7 @@ $("col-toggles").addEventListener("change", e => {
   try {
     const saved = await Store.load();
     if (saved && typeof saved === "object") lib = { ...lib, ...saved };
-    if (!Array.isArray(lib.lists) || !lib.lists.length) lib.lists = [{ id: "main", name: "Collection" }];
-    if (!lib.lists.some(l => l.id === lib.home)) lib.home = lib.lists[0].id;
-    ui.list = lib.home;
+    if (saved && typeof saved === "object") { lib.version = saved.version || 1; upgradeLists(); }
     // amounts saved before they carried their currency were in the Settings currency of the time
     for (const c of Object.keys(COLLECTIONS)) for (const i of lib[c] || []) {
       if (known(i.price) && !i.priceCur) i.priceCur = ui.money.cur;
@@ -1097,7 +1154,7 @@ async function redrawPoster(item) {
     const bytes = await exPoster(title, posterRatio(colKey), exRand(item.posterSeed), !!item.example);
     if (item.title !== title || !hasPoster(item)) return;      // changed again meanwhile
     const old = item.cover, name = `${item.id}-poster-${Date.now().toString(36)}.jpg`;
-    await Store.putCover(name, bytes); item.cover = name;
+    await Store.putCover(name, bytes); item.cover = name; delete item.shape;
     Store.delCover(old).catch(() => {}); dropCopies(old);
     if (current() === item) $("cover-preview").replaceWith(Object.assign(coverEl(item), { id: "cover-preview", className: "cover big" }));
   } catch (e) { /* the old poster stays */ }
@@ -1147,6 +1204,8 @@ async function addExamples() {
           else if (f.k === "storage") item.storage = pick(["8 MB memory card", "120 GB", "500 GB", "1 TB", "2 TB", "None"]);
           else if (f.k === "season") item.season = String(1 + Math.floor(rnd() * 6));
           else if (f.k === "year") item.year = 1975 + Math.floor(rnd() * 51);
+          else if (f.k === "imdb") item.imdb = Math.round((9.2 - Math.pow(rnd(), 1.4) * 5) * 10) / 10;
+          else if (f.k === "rt") { if (rnd() < .85) item.rt = 25 + Math.floor(Math.sqrt(rnd()) * 75); }
           else if (f.k === "pages") item.pages = 120 + Math.floor(rnd() * 780);
           else if (f.k === "discs") item.discs = 1 + Math.floor(Math.pow(rnd(), 3) * 8);
         }
@@ -1160,7 +1219,7 @@ async function addExamples() {
         item.added = item.boughtOn || dateBack(2);
         const name = `${item.id}.jpg`;
         await Store.putCover(name, await exPoster(title, ratio, exRand(item.posterSeed)));
-        item.cover = name; putIn(item, wish ? "main" : intoList()); lib[colKey].push(item); made++;
+        item.cover = name; putIn(item, wish ? "" : intoList()); lib[colKey].push(item); made++;
         btn.textContent = `Adding examples… ${made}/400`;
       }
     }
@@ -1200,7 +1259,7 @@ function toCSV(colKeys, entries, covers) {    // entries: [{ colKey, item }]
   const head = [...csvColumns(colKeys), ...(covers ? ["Cover"] : [])];
   const cell = (colKey, i, h0) => {
     if (h0 === "Section") return COLLECTIONS[colKey].label;
-    if (h0 === "Collection") return i.wish ? "" : listName(listOf(i));
+    if (h0 === "Collection") return listOf(i) && listName(listOf(i));
     if (h0 === "Cover") return i.cover;
     if (h0 === "Added") return i.added;
     if (h0 === "Wishlist") return i.wish ? "Yes" : "";
@@ -1311,8 +1370,8 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
   // files saved before there could be several collections had the section in their Collection column
   let colAt = heads.indexOf("section"), listAt = heads.indexOf("collection");
   if (colAt < 0 && listAt >= 0 && rows.slice(1).every(r => !String(r[listAt] || "").trim() || byCol[norm(r[listAt])])) { colAt = listAt; listAt = -1; }
-  const listFor = name => { name = String(name || "").trim().slice(0, 40); if (!name) return intoList(); return lib.lists.find(l => l.name.toLowerCase() === name.toLowerCase())?.id || addList(name); };
-  const same = (colKey, i) => dupKey(colKey, i) + (i.wish ? "|w" : "|" + listOf(i));
+  const listFor = name => { name = String(name || "").trim().slice(0, 40); if (!name) return intoList(); if (/^collection$/i.test(name)) return ""; return lib.lists.find(l => l.name.toLowerCase() === name.toLowerCase())?.id || addList(name); };
+  const same = (colKey, i) => dupKey(colKey, i) + (i.wish ? "|w" : "");
   const maps = {};
   const fieldMap = colKey => maps[colKey] ||= (() => {
     const m = new Map(); for (const f of COLLECTIONS[colKey].fields) { m.set(norm(f.label), f); m.set(norm(f.k), f); }
@@ -1342,7 +1401,7 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
     else putIn(item, listAt >= 0 ? listFor(r[listAt]) : intoList());
     // what was here before the import, so each row matches one item and two copies of a game stay two
     const here = seen[colKey] ||= lib[colKey].reduce((m2, i) => { const k = same(colKey, i); m2.has(k) ? m2.get(k).push(i) : m2.set(k, [i]); return m2; }, new Map());
-    const twin = here.get(same(colKey, item))?.shift(); if (twin) { dup++; await bringCover(twin, r); continue; }
+    const twin = here.get(same(colKey, item))?.shift(); if (twin) { dup++; if (item.list && !listOf(twin)) putIn(twin, item.list); await bringCover(twin, r); continue; }
     await bringCover(item, r); lib[colKey].push(item); fresh.push({ colKey, item }); counts[colKey] = (counts[colKey] || 0) + 1;
   }
   for (const at of [colAt, listAt, wishAt, zip ? coverAt : -1]) if (at >= 0) used.add(at);
@@ -1517,8 +1576,8 @@ for (const b of document.querySelectorAll(".shelf [data-shelf]")) b.addEventList
   const shelf = b.dataset.shelf; if ((ui.shelf || "owned") !== shelf) showShelf(shelf); else if (shelf === "owned") ListMenu.toggle();
 });
 
-/* ---------- the collections menu (▾ next to the open collection's name): switch, add, rename, choose the main one,
-   delete. Deleting a collection never deletes its items: they move to the main one. ---------- */
+/* ---------- the collections menu (▾ next to the open one's name): everything owned, or one of the user's collections;
+   add, rename, delete. Deleting a collection never deletes its items: they're still in Collection. ---------- */
 const ListMenu = (() => {
   const box = $("list-menu"), btn = $("list-menu-btn"); let mode = "";
   const row = (text, run, props = {}, ...kids) => { const b = h("button", { type: "button", className: "menu-row", ...props }, h("span", { className: "menu-t", textContent: text }), ...kids); b.addEventListener("click", run); return b; };
@@ -1529,7 +1588,7 @@ const ListMenu = (() => {
     f.addEventListener("submit", e => {
       e.preventDefault(); const name = input.value.trim().replace(/\s+/g, " ");
       if (!name) { note.textContent = "Type a name first."; return; }
-      if (name.toLowerCase() !== value.toLowerCase() && [...lib.lists.map(l => l.name), "Wishlist", "All collections"].some(n => n.toLowerCase() === name.toLowerCase())) { note.textContent = "That name is taken."; return; }
+      if (name.toLowerCase() !== value.toLowerCase() && [...lib.lists.map(l => l.name), "Wishlist", "Collection"].some(n => n.toLowerCase() === name.toLowerCase())) { note.textContent = "That name is taken."; return; }
       done(name);
     });
     setTimeout(() => { input.focus(); input.select(); }, 0);
@@ -1537,24 +1596,23 @@ const ListMenu = (() => {
   }
   function draw(m) {
     mode = m;
-    const open = ui.shelf === "wish" ? null : ui.list, one = lib.lists.find(l => l.id === open), home = lib.home, many = lib.lists.length > 1;
-    const entry = (id, name) => row(name, () => { close(); showShelf("owned", id); }, { ariaCurrent: String(id === open) },
-      ...(many && id === home ? [h("span", { className: "tag", textContent: "Main" })] : []), h("span", { className: "n", textContent: inListCount(id) || "" }));
-    const kids = [...lib.lists.map(l => entry(l.id, l.name)), ...(many ? [entry("all", "All collections")] : []), h("hr")];
+    const open = ui.shelf === "wish" ? null : ui.list, one = lib.lists.find(l => l.id === open);
+    const entry = (id, name, note) => row(name, () => { close(); showShelf("owned", id); }, { ariaCurrent: String(id === open) }, ...(note ? [h("span", { className: "n", textContent: note })] : []), h("span", { className: "n", textContent: inListCount(id) || "" }));
+    const kids = [entry("all", "Collection", "Everything you own"), ...(lib.lists.length ? [h("div", { className: "menu-head", textContent: "Your collections" }), ...[...lib.lists].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true })).map(l => entry(l.id, l.name))] : []), h("hr")];
     if (mode === "new") kids.push(nameForm("", "Create", async name => { const id = addList(name); close(); showShelf("owned", id); await save(); toast(`Created ${name}`); }));
     else if (mode === "rename" && one) kids.push(nameForm(one.name, "Rename", async name => { one.name = name; close(); await save(); }));
     else if (mode === "delete" && one) {
       const n = inListCount(one.id);
-      kids.push(h("div", { className: "menu-form" }, h("small", { className: "menu-note", textContent: n ? `Delete ${one.name}? Its ${n} ${n === 1 ? "item moves" : "items move"} to ${listName(home)}.` : `Delete ${one.name}? It's empty.` }),
+      kids.push(h("div", { className: "menu-form" }, h("small", { className: "menu-note", textContent: n ? `Delete ${one.name}? Its ${n} ${n === 1 ? "item stays" : "items stay"} in Collection.` : `Delete ${one.name}? It's empty.` }),
         h("div", { className: "row" }, h("button", { type: "button", className: "btn small danger", textContent: "Delete collection", onclick: async () => {
           const gone = one.id;
-          for (const c of Object.keys(COLLECTIONS)) for (const i of lib[c]) if (!i.wish && listOf(i) === gone) putIn(i, home);
-          lib.lists = lib.lists.filter(l => l.id !== gone); close(); showShelf("owned", home); await save(); toast(`Deleted ${one.name}`);
+          for (const c of Object.keys(COLLECTIONS)) for (const i of lib[c]) if (i.list === gone) putIn(i, "");
+          lib.lists = lib.lists.filter(l => l.id !== gone); close(); showShelf("owned", "all"); await save(); toast(`Deleted ${one.name}`);
         } }), h("button", { type: "button", className: "btn small quiet", textContent: "Cancel", onclick: () => draw("") }))));
     } else {
       kids.push(row("New collection…", () => draw("new")));
       if (one) kids.push(row(`Rename ${one.name}…`, () => draw("rename")));
-      if (one && one.id !== home) kids.push(row(`Make ${one.name} the main one`, async () => { lib.home = one.id; close(); await save(); toast(`${one.name} is now the main collection: it opens first`); }), row(`Delete ${one.name}…`, () => draw("delete"), { className: "menu-row danger" }));
+      if (one) kids.push(row(`Delete ${one.name}…`, () => draw("delete"), { className: "menu-row danger" }));
     }
     box.replaceChildren(...kids);
   }
@@ -1575,9 +1633,9 @@ const ListMenu = (() => {
 })();
 $("got-it").addEventListener("click", async () => {
   const item = current(); if (!item?.wish) return;
-  delete item.wish; item.boughtOn = today(); putIn(item, lib.home);
+  delete item.wish; item.boughtOn = today(); putIn(item, "");
   await persist(); closePanel(); render();
-  toast(`${item.title} moved to ${listName(lib.home)}. Add what you paid in its panel.`);
+  toast(`${item.title} moved to your collection. Add what you paid in its panel.`);
 });
 function announceTargets() {
   const hits = Object.keys(COLLECTIONS).flatMap(c => lib[c].filter(reached));
@@ -1761,9 +1819,9 @@ function renderBulk() {
   $("bulk-apply").textContent = `Apply to ${n}`;
   $("bulk-undo").hidden = !bulkUndo;
   $("bulk-delete").textContent = $("bulk-delete").classList.contains("armed") ? `Click again to delete ${n}` : `Delete ${n}`;
-  $("bulk-list-wrap").hidden = lib.lists.length < 2 || ui.shelf === "wish";
+  $("bulk-list-wrap").hidden = !lib.lists.length || ui.shelf === "wish";
   const sig = lib.lists.map(l => l.id + l.name).join("|");
-  if ($("bulk-list").dataset.sig !== sig) { $("bulk-list").replaceChildren(h("option", { value: "", textContent: "Leave where it is" }), ...lib.lists.map(l => h("option", { value: l.id, textContent: l.name }))); $("bulk-list").dataset.sig = sig; }
+  if ($("bulk-list").dataset.sig !== sig) { $("bulk-list").replaceChildren(h("option", { value: "", textContent: "Leave as it is" }), ...lib.lists.map(l => h("option", { value: l.id, textContent: l.name })), h("option", { value: "none", textContent: "None" })); $("bulk-list").dataset.sig = sig; }
 }
 $("list").addEventListener("click", e => {
   const box = e.target.closest("input.pick-one, input.pick-all, td.pick, th.pick"); if (!box) return;
@@ -1794,13 +1852,13 @@ $("bulk-apply").addEventListener("click", async () => {
     if (region !== "\u0000keep") { if (region) i.region = region; else delete i.region; }
     if (edition) i.edition = edition; else if (clearEd) delete i.edition;
     if (status !== "\u0000keep") { if (status) i.status = status; else delete i.status; }
-    if (to) putIn(i, to);
+    if (to) putIn(i, to === "none" ? "" : to);
   }
   $("bulk-list").value = ""; if (status !== "\u0000keep") $("bulk-status").value = "\u0000keep";
   await persist(); render();
   const what = [region !== "\u0000keep" && (region ? `region ${region}` : "no region"), status !== "\u0000keep" && (status ? `status “${status}”` : "no status"), edition ? `edition “${edition}”` : clearEd && "no edition"].filter(Boolean).join(" and ");
   const n = `${picked.length} ${picked.length === 1 ? col.one : col.many || col.label.toLowerCase()}`;
-  toast([what && `Set ${what} on ${n}`, to && `${what ? "moved them" : `Moved ${n}`} to ${listName(to)}`].filter(Boolean).join(" and "));
+  toast([what && `Set ${what} on ${n}`, to && (to === "none" ? `${what ? "took them" : `Took ${n}`} out of their collections` : `${what ? "put them" : `Put ${n}`} in ${listName(to)}`)].filter(Boolean).join(" and "));
 });
 $("bulk-undo").addEventListener("click", async () => {
   if (!bulkUndo) return;
@@ -2004,14 +2062,14 @@ $("search-on").addEventListener("click", async e => {
   const b = e.target.closest("[data-site]"), item = current(); if (!b || !item) return;
   if (!(item.title || "").trim()) { $("lookup-note").textContent = "Type a title first."; return; }
   const cur = ui.money.cur, base = b.dataset.site;
-  const site = base === "pricecharting" ? base : base === "amazon" ? (cur === "EUR" ? "amazon-de" : cur === "JPY" ? "amazon-jp" : "amazon-com") : `${base}-${cur === "EUR" ? "de" : "com"}`;
-  const q = searchWords(item);
+  const site = base === "pricecharting" || base === "bluray" ? base : base === "amazon" ? (cur === "EUR" ? "amazon-de" : cur === "JPY" ? "amazon-jp" : "amazon-com") : `${base}-${cur === "EUR" ? "de" : "com"}`;
+  const q = base === "bluray" ? item.imdbId || plainEdition(item.title) || item.title : searchWords(item);
   b.disabled = true; setTimeout(() => { b.disabled = false; }, 2500);      // one click, one tab
   if (T) { try { await T.core.invoke("open_search", { site, query: q }); toast(`Opened ${b.textContent} in your browser`); } catch (err) { toast("Couldn't open the browser: " + err, true); } }
   else {
     const enc = encodeURIComponent(q).replace(/%20/g, "+"), urls = { "ebay-sold-de": `https://www.ebay.de/sch/i.html?_nkw=${enc}&LH_Sold=1&LH_Complete=1`, "ebay-sold-com": `https://www.ebay.com/sch/i.html?_nkw=${enc}&LH_Sold=1&LH_Complete=1`,
       "ebay-de": `https://www.ebay.de/sch/i.html?_nkw=${enc}`, "ebay-com": `https://www.ebay.com/sch/i.html?_nkw=${enc}`, "amazon-de": `https://www.amazon.de/s?k=${enc}`,
-      "amazon-com": `https://www.amazon.com/s?k=${enc}`, "amazon-jp": `https://www.amazon.co.jp/s?k=${enc}`, pricecharting: `https://www.pricecharting.com/search-products?q=${enc}&type=prices` };
+      "amazon-com": `https://www.amazon.com/s?k=${enc}`, "amazon-jp": `https://www.amazon.co.jp/s?k=${enc}`, pricecharting: `https://www.pricecharting.com/search-products?q=${enc}&type=prices`, bluray: `https://www.blu-ray.com/search/?quicksearch=1&quicksearch_keyword=${enc}&section=theatrical` };
     window.open(urls[site], "_blank", "noopener");
   }
 });
@@ -2021,11 +2079,11 @@ $("search-on").addEventListener("click", async e => {
    series posters from TVmaze. Books: Open Library. A lookup fills empty fields (what you typed is never overwritten) and
    brings the cover when the item has none, or has one that an earlier lookup brought. ---------- */
 const askAt = new Map();                        // each service gets one request at a time, with a pause between them
-async function ask(url) {
-  const host = new URL(url).host, gap = /wiki/.test(host) ? 900 : 400;
+async function ask(url, { auth, body } = {}) {
+  const host = new URL(url).host, gap = /wiki/.test(host) ? 900 : /themoviedb|thetvdb|omdbapi/.test(host) ? 60 : 400;
   const run = (askAt.get(host) || Promise.resolve()).then(async () => {
     for (let go = 0; ; go++) {
-      try { const r = JSON.parse(await Store.fetchText(url)); await new Promise(ok => setTimeout(ok, gap)); return r; }
+      try { const r = JSON.parse(await Store.fetchText(url, auth, body)); await new Promise(ok => setTimeout(ok, gap)); return r; }
       catch (e) {
         if (go >= 3 || !/^(Error: )?(429|5\d\d)/.test(String(e.message || e))) throw e;      // busy: wait, then ask again
         await new Promise(ok => setTimeout(ok, [4000, 12000, 30000][go]));
@@ -2178,6 +2236,7 @@ async function enrichWiki(list, colKey) {
     for (const r of part) {
       const en = ent[r.qid], nm = (p, n) => val(en, p).slice(0, 3).map(v => names.get(v.id)).filter(Boolean).slice(0, n), y = val(en, "P577").map(v => Number(v.time?.slice(1, 5))).filter(Boolean).sort()[0];
       r.fields.year ||= y;
+      if (colKey === "movies") r.fields.imdbId = val(en, "P345").find(v => /^tt\d+$/.test(v));
       if (colKey === "consoles") r.fields.manufacturer = MAKERS.find(m => [r.detail, ...nm("P178", 3), ...nm("P176", 3)].some(t => t?.includes(m)));
       if (colKey === "consoles") {               // Wikipedia often leads with a logo; Wikidata has the photo
         const photo = val(en, "P18")[0], at = w => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(photo)}?width=${w}`;
@@ -2205,23 +2264,162 @@ async function findBooks(item) {
   const top = list.filter(r => r.score === 1 && r.image).sort((a, b) => b.known - a.known);
   return { list: top.length ? [top[0], ...list.filter(r => r !== top[0])] : list, sure: known1 || top.length === 1 || (top.length > 1 && (!!item.author || !!by || top[0].known >= 4 * top[1].known)) };
 }
-const findFor = (colKey, item, ahead) => colKey === "games" ? findGames(item) : colKey === "books" ? findBooks(item) : findWiki(item, colKey, ahead);
+/* Movies and series, with the user's own keys (Settings): TMDB, and TheTVDB, which is asked first for a series. Without
+   keys, or when they don't know the title, Wikipedia. Ratings of IMDb and Rotten Tomatoes come from OMDb, by IMDb number. */
+const enc = encodeURIComponent;
+function tmdb(path) {                            // the short key goes in the address, the long "read access token" in a header
+  const k = ui.keys.tmdb, long = k.length > 40;
+  return ask(`https://api.themoviedb.org/3/${path}${long ? "" : `${path.includes("?") ? "&" : "?"}api_key=${enc(k)}`}`, long ? { auth: k } : {});
+}
+let tvdbPass = null;                            // TheTVDB wants a login first; its token lasts a month
+async function tvdb(path) {
+  const id = ui.keys.tvdb + "|" + ui.keys.tvdbPin, at = "https://api4.thetvdb.com/v4/";
+  if (tvdbPass?.id !== id) tvdbPass = { id, token: ask(at + "login", { body: JSON.stringify({ apikey: ui.keys.tvdb, ...(ui.keys.tvdbPin ? { pin: ui.keys.tvdbPin } : {}) }) }).then(r => r.data.token) };
+  const pass = tvdbPass;
+  try { const token = await pass.token; return path ? (await ask(at + path, { auth: token })).data : token; }
+  catch (e) { if (tvdbPass === pass && /^(Error: )?401/.test(String(e.message || e))) tvdbPass = null; throw e; }
+}
+function movieAsk(item) {                        // what to search for: the name without the edition, year, and season
+  const { q, year } = wikiSaid(item), m = q.match(/^(.+?)[\s:,(–-]+(?:the\s+)?(?:complete\s+)?(?:season|series)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/i);
+  const name = plainEdition(m ? m[1] : q) || q, num = String(m ? m[2] : item.season || "").trim().toLowerCase(), word = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"].indexOf(num) + 1;
+  const season = word || (/^\d+$/.test(num) ? Number(num) : undefined);
+  return { q: name, year: season ? undefined : year, season, tv: m ? true : item.kind && !/collection/i.test(item.kind) ? item.kind !== "Movie" : undefined };
+}
+function rankMovies(list, a) {                   // sure: one by exactly that name (and year), or one far better known than the rest
+  for (const r of list) if (a.year && r.year) r.score = Math.abs(a.year - r.year) <= 1 ? r.score + .01 : Math.min(r.score, .6);
+  list = list.filter(r => r.score >= .4).sort((x, y) => y.score - x.score || y.votes - x.votes);
+  const top = list.filter(r => r.score >= 1 && r.score === list[0].score);
+  return { list: list.slice(0, 10), sure: top.length === 1 || (top.length > 1 && top[0].votes > 100 && top[0].votes >= 5 * top[1].votes) };
+}
+const two = l => l.filter(Boolean).slice(0, 2).join(", ");
+const seriesFields = a => a.season ? { kind: "Season", season: String(a.season) } : { kind: "TV series" };
+async function findTmdb(item, a) {
+  const kinds = a.tv === undefined ? ["movie", "tv"] : [a.tv ? "tv" : "movie"], out = [], pic = (p, w) => p ? `https://image.tmdb.org/t/p/w${w}${p}` : undefined;
+  for (const k of kinds) {
+    const get = async y => (await tmdb(`search/${k}?query=${enc(a.q)}${y ? `&${k === "tv" ? "first_air_date_year" : "year"}=${y}` : ""}`)).results || [];
+    let found = a.year ? await get(a.year) : []; if (!found.length) found = await get();
+    for (const x of found) {
+      const title = x.title || x.name, y = Number((x.release_date || x.first_air_date || "").slice(0, 4)) || undefined, r = { title, year: y, votes: x.vote_count || 0, series: k === "tv",
+        score: Math.max(likeness(a.q, title), likeness(a.q, x.original_title || x.original_name || "") === 1 ? 1 : 0), detail: [k === "tv" ? "TV series" : "Movie", y].filter(Boolean).join(" · "),
+        thumb: pic(x.poster_path, 185), image: pic(x.poster_path, 780), fields: { ...(k === "tv" ? seriesFields(a) : { kind: "Movie" }), year: y }, from: "TMDB" };
+      r.more = async () => {
+        const d = await tmdb(`${k}/${x.id}?append_to_response=external_ids${k === "tv" ? "" : ",credits"}`), s = k === "tv" && a.season && d.seasons?.find(s => s.season_number === a.season);
+        Object.assign(r.fields, { director: two(k === "tv" ? (d.created_by || []).map(p => p.name) : (d.credits?.crew || []).filter(p => p.job === "Director").map(p => p.name)), studio: (k === "tv" && d.networks?.[0] || d.production_companies?.[0])?.name,
+          genre: two((d.genres || []).map(g => g.name)), imdbId: d.external_ids?.imdb_id || d.imdb_id });
+        if (s) { if (s.poster_path) { r.spare = r.image; r.image = pic(s.poster_path, 780); } r.fields.year = Number(s.air_date?.slice(0, 4)) || r.fields.year; }
+      };
+      out.push(r);
+    }
+  }
+  return rankMovies(out, a);
+}
+async function findTvdb(item, a) {
+  const pic = u => u && !/\/missing\//.test(u) ? (/^https:/.test(u) ? u : "https://artworks.thetvdb.com" + (u[0] === "/" ? "" : "/") + u) : undefined, imdb = l => (l || []).map(x => x.id).find(v => /^tt\d+$/.test(v));
+  const found = await tvdb(`search?query=${enc(a.q)}&limit=15${a.tv === undefined ? "" : `&type=${a.tv ? "series" : "movie"}`}`) || [];
+  const out = found.filter(x => x.type === "series" || x.type === "movie").map((x, n) => {
+    const series = x.type === "series", title = (x.translations?.eng || x.name || "").replace(/\s*\(\d{4}\)$/, ""), y = Number(x.year) || undefined;
+    const r = { title, year: y, series, votes: 0, score: Math.max(likeness(a.q, title), [x.name, ...(x.aliases || [])].some(t => likeness(a.q, t) === 1) ? 1 - n / 1000 : 0), detail: [series ? "TV series" : "Movie", y, x.network].filter(Boolean).join(" · "),
+      thumb: pic(x.thumbnail || x.image_url), image: pic(x.image_url), fields: { ...(series ? seriesFields(a) : { kind: "Movie" }), year: y, director: x.director, studio: x.network || x.studios?.[0], genre: two(x.genres || []), imdbId: imdb(x.remote_ids) }, from: "TheTVDB" };
+    r.more = async () => {
+      const d = await tvdb(`${series ? "series" : "movies"}/${x.tvdb_id}/extended${series ? "" : "?short=true"}`), s = series && a.season && d.seasons?.find(s => s.number === a.season && s.type?.type === "official" && pic(s.image));
+      r.fields.genre = two((d.genres || []).map(g => g.name)) || r.fields.genre; r.fields.imdbId ||= imdb(d.remoteIds); r.image ||= pic(d.image);
+      if (s) { r.spare = r.image; r.image = pic(s.image); }
+    };
+    return r;
+  });
+  return rankMovies(out, a);
+}
+const badKey = e => /^(Error: )?401/.test(String(e.message || e));
+async function findMovies(item, ahead) {
+  const a = movieAsk(item), all = [], use = [ui.keys.tmdb && ["TMDB", findTmdb], ui.keys.tvdb && ["TheTVDB", findTvdb]].filter(Boolean); let trouble = "";
+  if (a.tv) use.reverse();
+  for (const [name, find] of [...use, ["Wikipedia", () => findWiki({ ...item, title: a.q, year: a.year, ...(a.tv ? { kind: "TV series" } : {}) }, "movies", ahead)]]) {
+    if (name === "Wikipedia" && all.some(r => r.score >= .7)) break;                       // the key's services know it
+    try {
+      const f = await find(item, a), was = new Set(all.map(r => squash(r.title) + r.year)), fresh = f.list.filter(r => !was.has(squash(r.title) + r.year));
+      if (name === "Wikipedia" && a.season) for (const r of fresh) if (r.series) Object.assign(r.fields, seriesFields(a));
+      if (f.sure) return { list: [f.list[0], ...all, ...f.list.slice(1)], sure: true, trouble };
+      all.push(...fresh);
+    } catch (e) { if (name === "Wikipedia" && !use.length) throw e; trouble ||= badKey(e) ? `${name} didn't accept the key in Settings` : `${name} didn't answer (${String(e.message || e).slice(0, 80)})`; }
+  }
+  return { list: all.sort((x, y) => y.score - x.score).slice(0, 10), sure: false, trouble };
+}
+async function askRatings({ imdbId, title, year, kind }) {     // → { imdb, rt, imdbId }, or null when OMDb doesn't know it
+  if (!ui.keys.omdb || !(imdbId || (title && year))) return null;
+  const tv = kind && !/^Movie$|collection/i.test(kind), d = await ask(`https://www.omdbapi.com/?apikey=${enc(ui.keys.omdb)}&${imdbId ? `i=${enc(imdbId)}` : `t=${enc(title)}&y=${year}&type=${tv ? "series" : "movie"}`}`);
+  if (d.Response === "False" || (!imdbId && likeness(title, d.Title) !== 1)) return null;
+  const rt = d.Ratings?.find(r => r.Source === "Rotten Tomatoes")?.Value;
+  return { imdb: Number(d.imdbRating) || undefined, rt: rt ? parseInt(rt, 10) : undefined, imdbId: d.imdbID };
+}
+const Ratings = (() => {                         // Settings → "Get ratings": for what's already in the library
+  let on = false, stop = false;
+  const free = (i, k) => !known(i[k]) || i.filled?.[k] === i[k];                           // never over a typed one
+  const all = () => lib.movies.filter(i => i.title && !i.example), missing = () => all().filter(i => !known(i.imdb) && !known(i.rt));
+  async function run() {
+    if (on) { stop = true; return; }
+    const todo = missing().length ? missing() : all(); on = true; stop = false; let n = 0, got = 0, why = "";
+    const say = t => { $("ratings-note").textContent = t; };
+    draw();
+    for (const i of todo) {
+      if (stop) break; say(`${++n} of ${todo.length}: ${i.title}`);
+      try {
+        let id = i.imdbId;
+        if (!id) { const f = await findMovies(i); if (f.sure) { const r = f.list[0]; if (r.more) await r.more(); else await enrichWiki([r], "movies"); id = r.fields.imdbId; } }
+        const r = await askRatings({ ...i, imdbId: id }); if (!r) continue;
+        const was = i.filled || {}; if (!i.imdbId && r.imdbId) { i.imdbId = r.imdbId; was.imdbId = r.imdbId; }
+        for (const k of ["imdb", "rt"]) if (known(r[k]) && free(i, k)) { i[k] = r[k]; was[k] = r[k]; }
+        i.filled = was; if (known(r.imdb) || known(r.rt)) got++;
+        if (n % 10 === 0) persist();
+      } catch (e) { why = /limit/i.test(String(e.message || e)) ? "OMDb's limit for today is reached; the rest can follow tomorrow" : badKey(e) ? "OMDb didn't accept the key" : String(e.message || e).slice(0, 120); if (badKey(e)) break; }
+    }
+    on = false; await persist(); render(); draw(); say([`Ratings for ${got} of ${todo.length}`, why].filter(Boolean).join(" · ") + ".");
+  }
+  function draw() {
+    const b = $("ratings-get"), n = missing().length, m = all().length;
+    b.disabled = !on && (!ui.keys.omdb || !m); b.textContent = on ? "Stop" : n ? `Get ratings (${n})` : m ? `Update ratings (${m})` : "Get ratings";
+    if (!on) $("ratings-note").textContent = ui.keys.omdb ? "" : "Needs an OMDb key.";
+  }
+  return { run, draw };
+})();
+$("ratings-get").addEventListener("click", () => Ratings.run());
+// a key is tried the moment it's entered, so a typing mistake shows here and not at the next lookup
+async function tryKey(name) {
+  const main = name === "tvdbPin" ? "tvdb" : name, out = document.querySelector(`[data-key-note="${main}"]`); if (!out) return;
+  const say = (t, bad) => { out.textContent = t; out.classList.toggle("bad", !!bad); };
+  if (!ui.keys[main]) { say(""); return; }
+  say("Trying the key…"); const key = ui.keys[main] + ui.keys.tvdbPin, same = () => key === ui.keys[main] + ui.keys.tvdbPin;
+  try {
+    if (main === "tmdb") await tmdb("authentication"); else if (main === "tvdb") { tvdbPass = null; await tvdb(""); } else await ask(`https://www.omdbapi.com/?i=tt0111161&apikey=${enc(ui.keys.omdb)}`);
+    if (same()) say("✓ The key works");
+  } catch (e) { if (same()) say(badKey(e) ? (/limit/i.test(String(e.message || e)) ? "The key works, but its limit for today is reached" : main === "tvdb" && !ui.keys.tvdbPin ? "Not accepted. Some keys also need your subscriber PIN" : "Not accepted: check it for typing mistakes") : "Couldn't check it: " + String(e.message || e).slice(0, 100), !0); }
+}
+for (const b of document.querySelectorAll("[data-get-key]")) b.addEventListener("click", async () => { try { if (T) await T.core.invoke("open_search", { site: "key-" + b.dataset.getKey, query: "key" }); } catch (e) { toast("Couldn't open the browser: " + e, true); } });
+
+const findFor = (colKey, item, ahead) => colKey === "games" ? findGames(item) : colKey === "books" ? findBooks(item) : colKey === "movies" ? findMovies(item, ahead) : findWiki(item, colKey, ahead);
 
 // the core of every lookup: fills the item's empty fields (and those an earlier lookup filled), brings the cover
 // item.filled remembers what a lookup put in, so the next one may replace it but never something typed
 async function fillFrom(item, r, colKey, picked) {
   if (r.qid && !r.rich) await enrichWiki([r], colKey).catch(() => {});
-  const before = item.filled || {}, now = {}; let filled = 0, cover = "";
-  if (r.title && (picked || likeness(item.title, r.title) === 1)) item.title = r.title;
+  if (r.more && !r.rich) await r.more().then(() => { r.rich = true; }, () => {});
+  const before = item.filled || {}, now = {}, auto = k => k in before && item[k] === before[k];
+  if (colKey === "movies") {
+    if (before.imdbId && r.fields.imdbId !== before.imdbId) for (const k of ["imdb", "rt", "imdbId"]) if (auto(k)) delete item[k];       // another film's ratings
+    const g = await askRatings({ title: r.title, year: r.year || r.fields.year, kind: r.fields.kind, imdbId: r.fields.imdbId || item.imdbId }).catch(() => null);
+    if (g) r = { ...r, fields: { ...r.fields, ...g } };
+  }
+  let filled = 0, cover = "";
+  if (r.title && (picked || likeness(colKey === "movies" ? wikiSaid(item).q : item.title, r.title) === 1)) item.title = r.title;
   for (const [k, v] of Object.entries(r.fields)) {
     if (v == null || v === "" || !COLLECTIONS[colKey].fields.some(f => f.k === k)) continue;
-    if (item[k] == null || item[k] === "" || (k in before && item[k] === before[k])) { if (item[k] !== v) filled++; item[k] = v; now[k] = v; }
+    if (item[k] == null || item[k] === "" || auto(k)) { if (item[k] !== v) filled++; item[k] = v; now[k] = v; }
   }
   if (item.check && item[item.check] && item[item.check] !== "Unknown") delete item.check;
+  for (const k in before) if (!(k in now) && item[k] === before[k]) now[k] = before[k];
   item.filled = now; delete item.example;
   if (r.image && (!item.cover || hasPoster(item) || item.foundCover)) {
     try {
-      let bytes; for (let go = 0; ; go++) try { bytes = await Store.fetchImage(r.image); break; } catch (e) { if (go >= 3) throw e; await new Promise(ok => setTimeout(ok, [2000, 6000, 15000][go])); }
+      let bytes; for (let go = 0; ; go++) try { bytes = await Store.fetchImage(r.image); break; } catch (e) { if (r.spare) { r.image = r.spare; r.spare = ""; continue; } if (go >= 3 || /40[34]/.test(String(e.message || e))) throw e; await new Promise(ok => setTimeout(ok, [2000, 6000, 15000][go])); }
       await setCover(item, await shrink(new Blob([bytes]))); item.foundCover = true; cover = "new";
     } catch (e) { cover = "failed"; }
   } else if (r.image) cover = "kept";
@@ -2255,6 +2453,10 @@ async function applyLookup(r, item = current(), colKey = ui.col, picked = true, 
     const g = await findGames({ title: r.title, platform: r.fields.platform || item.platform, region: r.fields.region || item.region }).catch(() => null);
     if (g?.sure) r = { ...r, image: g.list[0].image, fields: { ...g.list[0].fields, ...r.fields } };
   }
+  if (colKey === "movies" && !r.image && !r.more && !r.qid) {           // the same for a film's barcode
+    const m = await findMovies({ kind: item.kind, ...r.fields, title: r.title }).catch(() => null), x = m?.sure && m.list[0];
+    if (x) { if (x.more) await x.more().catch(() => {}); else await enrichWiki([x], "movies").catch(() => {}); x.rich = true; r = { ...r, image: x.image, fields: { ...x.fields, ...Object.fromEntries(Object.entries(r.fields).filter(e => e[1] != null && e[1] !== "")) } }; }
+  }
   const { filled, cover } = await fillFrom(item, r, colKey, picked);
   if (lib[colKey].includes(item)) { await persist(); render(); }
   if (!here()) return;
@@ -2269,7 +2471,8 @@ async function lookupItem(item, colKey, auto) {
   if (colKey === "games" && !await GameList.isReady()) { note(""); if (here()) GameList.prompt($("lookup-results"), () => { if (here()) lookupItem(item, colKey, auto); }); return; }
   const btn = $("lookup-btn"); btn.disabled = true; note("Searching…");
   try {
-    const { list, sure, why } = await findFor(colKey, item);
+    const { list, sure, why, trouble } = await findFor(colKey, item);
+    if (trouble) toast(trouble, true);
     if (auto && sure) { await applyLookup(list[0], item, colKey, false, list.slice(1)); return; }
     note(list.length ? (auto ? "Which one is it? Pick one to fill in the cover and details." : `${list.length} found; pick one to fill the empty fields.`) : `${why || `Nothing found for “${item.title}”`}.${why ? "" : " Try a shorter title."}`);
     if (here()) showMatches(list, item, colKey);
@@ -2369,10 +2572,10 @@ const Batch = (() => {
     rows = list.map(r => ({ ...r, list: [], at: NONE, on: mode === "add" && !r.dup, done: false }));
     body.replaceChildren(h("div", { className: "batch-list" }, ...rows.map(drawRow)));
     const go = btn("", "primary", apply); go.id = "batch-go"; foots(btn("Cancel", "quiet", () => dlg.close()), go); count();
-    let n = 0, ahead;
-    const wiki = rows.filter(r => r.colKey === "movies" || r.colKey === "consoles"); if (wiki.length > 1) ahead = await wikiAhead(wiki).catch(() => undefined);
+    let n = 0, ahead, trouble = "";
+    const wiki = rows.filter(r => (r.colKey === "movies" && !ui.keys.tmdb && !ui.keys.tvdb) || r.colKey === "consoles"); if (wiki.length > 1) ahead = await wikiAhead(wiki).catch(() => undefined);
     for (const r of rows) {
-      try { const f = await findFor(r.colKey, r.item, ahead); r.list = f.list.slice(0, 12); r.sure = f.sure; r.why = f.why || (f.list.length ? "" : "Nothing by that name"); if (f.sure) { r.at = 0; r.on = !r.dup; } else if (f.list[0]?.score >= .7) r.at = 0; }
+      try { const f = await findFor(r.colKey, r.item, wiki.includes(r) ? ahead : undefined); r.list = f.list.slice(0, 12); r.sure = f.sure; trouble ||= f.trouble; r.why = f.why || (f.list.length ? "" : "Nothing by that name"); if (f.sure) { r.at = 0; r.on = !r.dup; } else if (f.list[0]?.score >= .7) r.at = 0; }
       catch (e) { r.error = true; r.why = "The lookup didn't work: " + String(e.message || e).slice(0, 80); }
       if (run !== me) return;
       r.done = true; drawRow(r); count();
@@ -2380,6 +2583,7 @@ const Batch = (() => {
     }
     const shown = rows.filter(r => r.colKey === "consoles" && r.at !== NONE);
     if (shown.length) { await enrichWiki(shown.map(r => r.list[r.at]), "consoles").catch(() => {}); if (run !== me) return; for (const r of shown) drawRow(r); }      // the photos
+    if (trouble) toast(trouble, true);
     const need = r => r.dup ? 3 : r.sure || r.chosen ? 2 : r.list.length ? 0 : 1;             // the ones to look at come first
     body.querySelector(".batch-list").append(...[...rows].sort((a, b) => need(a) - need(b)).map(r => r.el)); body.scrollTop = 0;
   }

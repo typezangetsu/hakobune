@@ -247,6 +247,12 @@ fn open_search(site: String, query: String) -> Result<(), String> {
         "amazon-de" => format!("https://www.amazon.de/s?k={q}"),
         "amazon-jp" => format!("https://www.amazon.co.jp/s?k={q}"),
         "pricecharting" => format!("https://www.pricecharting.com/search-products?q={q}&type=prices"),
+        // an IMDb number (tt…) or a title
+        "bluray" => format!("https://www.blu-ray.com/search/?quicksearch=1&quicksearch_keyword={q}&section=theatrical"),
+        // where the keys in Settings come from
+        "key-tmdb" => "https://www.themoviedb.org/settings/api".into(),
+        "key-omdb" => "https://www.omdbapi.com/apikey.aspx".into(),
+        "key-tvdb" => "https://thetvdb.com/api-information".into(),
         _ => return Err(format!("unknown site: {site}")),
     };
     let mut cmd = if cfg!(windows) {
@@ -271,7 +277,9 @@ fn open_search(site: String, query: String) -> Result<(), String> {
 /// followed), at most 15 MB.
 #[tauri::command]
 async fn fetch_image(url: String) -> Result<Response, String> {
-    const HOSTS: [&str; 7] = [
+    const HOSTS: [&str; 9] = [
+        "image.tmdb.org",
+        "artworks.thetvdb.com",
         "images.launchbox-app.com",
         "static.tvmaze.com",
         "covers.openlibrary.org",
@@ -309,10 +317,14 @@ async fn fetch_image(url: String) -> Result<Response, String> {
 
 /// Price and barcode look-ups that web pages can't make themselves (the services don't allow pages from other sites
 /// to read their answers). Only https, only these hosts, at most 2 MB of text back. Keys the user entered in Settings
-/// travel in the URL as each service expects.
+/// travel in the URL as each service expects, or as `auth`, a bearer token (TMDB's long key, TheTVDB). With `body` (JSON)
+/// the request is a POST: TheTVDB's login.
 #[tauri::command]
-async fn fetch_text(url: String) -> Result<String, String> {
-    const HOSTS: [&str; 10] = [
+async fn fetch_text(url: String, auth: Option<String>, body: Option<String>) -> Result<String, String> {
+    const HOSTS: [&str; 13] = [
+        "api.themoviedb.org",
+        "api4.thetvdb.com",
+        "www.omdbapi.com",
         "en.wikipedia.org",
         "www.wikidata.org",
         "api.tvmaze.com",
@@ -333,17 +345,24 @@ async fn fetch_text(url: String) -> Result<String, String> {
     }
     tauri::async_runtime::spawn_blocking(move || {
         use std::io::Read;
-        let resp = match ureq::get(&url)
+        let mut req = if body.is_some() { ureq::post(&url) } else { ureq::get(&url) }
             .set("User-Agent", "MemoryArchive/0.1 (personal catalogue app)")
-            .set("Accept", "application/json")
-            .call()
-        {
+            .set("Accept", "application/json");
+        if let Some(token) = auth {
+            req = req.set("Authorization", &format!("Bearer {token}"));
+        }
+        let answer = match body {
+            Some(json) => req.set("Content-Type", "application/json").send_string(&json),
+            None => req.call(),
+        };
+        let resp = match answer {
             Ok(r) => r,
             Err(ureq::Error::Status(code, r)) => {
                 let body = r.into_string().unwrap_or_default();
                 return Err(format!("{code}: {}", body.chars().take(300).collect::<String>()));
             }
-            Err(e) => return Err(e.to_string()),
+            // the full message would show the address, and a key can be part of it
+            Err(ureq::Error::Transport(t)) => return Err(format!("no connection ({})", t.kind())),
         };
         let mut text = String::new();
         resp.into_reader()
