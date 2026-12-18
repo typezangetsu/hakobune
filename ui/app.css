@@ -195,6 +195,10 @@ body.panel-open .bulk { left: calc(50% - var(--panel-w) / 2); }
 /* ---- Wall: covers only, edge to edge, endless in every direction; full size in the middle, smaller toward the edges ---- */
 body.view-wall main { padding: 0; overflow: hidden; position: relative; }
 body.view-wall.panel-open main { padding-right: var(--panel-w); }
+@media (max-width: 45rem) {   /* half a screen or less: the side panel takes the whole width */
+  .panel { width: 100vw; }
+  body.view-wall.panel-open main { padding-right: 0; }
+}
 .wall { position: relative; isolation: isolate; width: 100%; height: 100%; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; outline: none; }
 .wall.dragging { cursor: grabbing; }
 .tile {
@@ -203,7 +207,7 @@ body.view-wall.panel-open main { padding-right: var(--panel-w); }
   transform-origin: 0 0;
 }
 .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; -webkit-user-drag: none; }
-.tile .ph { padding: .75rem; text-align: center; font-size: 1.5rem; line-height: 1.1; font-weight: 600; letter-spacing: -.02em; color: var(--ink3); }
+.tile .ph { padding: 1.25rem; overflow-wrap: anywhere; text-align: center; font-size: 1.75rem; line-height: 1.1; font-weight: 600; letter-spacing: -.02em; color: var(--ink3); }
 .wall.kbd:focus .tile.center { box-shadow: 0 0 0 3px var(--accent), var(--shadow); }   /* only after arrow keys */
 .wall-label {
   position: absolute; z-index: 2000; left: 0; top: 0; pointer-events: none; max-width: 16rem; padding: .375rem .625rem; border-radius: .5rem;
@@ -417,8 +421,7 @@ main { view-transition-name: content; }
 .footage > * { position: absolute; inset: 0; }
 .ft-tint { background: linear-gradient(rgba(70, 108, 136, .17), rgba(44, 76, 106, .22)); }
 .ft-noise { width: 100%; height: 100%; opacity: .045; display: none;
-  /* fades out toward the middle: the static sits at the edges of the picture, the content stays clean */
-  -webkit-mask-image: radial-gradient(ellipse 70% 65% at 50% 50%, transparent 35%, #000 100%); mask-image: radial-gradient(ellipse 70% 65% at 50% 50%, transparent 35%, #000 100%);
+  /* app.js fades it out toward the middle: the static sits at the edges of the picture, the content stays clean */
   animation: static-in 1.2s ease both; }
 @keyframes static-in { from { opacity: 0; } }
 .ft-scan { background: repeating-linear-gradient(rgba(0, 0, 0, .07) 0 1px, transparent 1px 3px); display: none; }
@@ -435,9 +438,9 @@ main { view-transition-name: content; }
 /* soft, washed-out covers with colour fringes, and fringed text */
 :root.fx-full body { text-shadow: .7px 0 rgba(220, 30, 50, .32), -.7px 0 rgba(30, 90, 230, .28); }
 :root.fx-light body { text-shadow: .5px 0 rgba(220, 30, 50, .2), -.5px 0 rgba(30, 90, 230, .18); }
-:root.fx-full .tile img, :root.fx-full .cover img { filter: saturate(.6) contrast(.86) brightness(1.06) blur(.4px); }
-:root.fx-light .tile img, :root.fx-light .cover img { filter: saturate(.8) contrast(.94) brightness(1.02); }
-:root.fx-full .tile { box-shadow: -2px 0 0 rgba(40, 110, 255, .32), 2px 0 0 rgba(255, 40, 60, .32); }
+:root.fx-full .tile img:not(.baked), :root.fx-full .cover img { filter: saturate(.6) contrast(.86) brightness(1.06) blur(.4px); }
+:root.fx-light .tile img:not(.baked), :root.fx-light .cover img { filter: saturate(.8) contrast(.94) brightness(1.02); }
+:root.fx-full .tile { box-shadow: none; }   /* the blue and red edges are in the picture (copyURL) */
 :root.fx-full .tile.center { box-shadow: -2px 0 0 rgba(40, 110, 255, .32), 2px 0 0 rgba(255, 40, 60, .32), 0 32px 80px rgba(0, 0, 0, .55); }
 @media (prefers-reduced-motion: reduce) { .ft-hs i { animation: none; } }
 
@@ -493,20 +496,22 @@ main { view-transition-name: content; }
 #stats { --c1: #2a78d6; --c2: #eb6834; --c3: #1baf7a; --c4: #eda100; --c5: #e87ba4; --c6: #008300; --c7: #6250d6; --c-other: #b9b8b3; --c-pos: #2a78d6; --c-neg: #e34948; --st-surface: var(--surface); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not([data-theme="vhs"]) #stats { --c1: #3987e5; --c2: #d95926; --c3: #199e70; --c4: #c98500; --c5: #d55181; --c6: #008300; --c7: #9085e9; --c-other: #5c5b57; --c-pos: #3987e5; --c-neg: #e66767; } }
 :root[data-theme="dark"] #stats { --c1: #3987e5; --c2: #d95926; --c3: #199e70; --c4: #c98500; --c5: #d55181; --c6: #008300; --c7: #9085e9; --c-other: #5c5b57; --c-pos: #3987e5; --c-neg: #e66767; }
-.stats { position: relative; display: grid; gap: 1.25rem; max-width: 80rem; }
+.stats { position: relative; display: grid; gap: .75rem; }
 .st-empty { color: var(--ink2); }
-.st-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .75rem; }
+.st-tiles { display: grid; grid-auto-rows: 1fr; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
+@media (max-width: 48rem) { .st-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .st-tile { display: grid; gap: .125rem; padding: .875rem 1rem; border-radius: var(--radius); background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
 .st-tk { font-size: .75rem; color: var(--ink2); font-weight: 500; }
 .st-tile b { font-size: 1.625rem; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .st-tile.pos b { color: var(--c-pos); } .st-tile.neg b { color: var(--c-neg); }
 .st-tile small { font-size: .75rem; color: var(--ink3); }
-.st-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: .75rem; align-items: start; }
-.st-card { padding: .875rem 1rem 1rem; border-radius: var(--radius); background: var(--surface); box-shadow: 0 0 0 1px var(--line); min-width: 0; }
-.st-card.st-wide { grid-column: 1 / -1; }
+.st-grid { display: grid; grid-template-columns: repeat(var(--st-cols, 3), minmax(0, 1fr)); grid-auto-rows: var(--st-row, 20rem); gap: .75rem; }
+.st-card { padding: .875rem 1rem 1rem; border-radius: var(--radius); background: var(--surface); box-shadow: 0 0 0 1px var(--line); min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.st-card.st-time { grid-column: span var(--st-span, 1); }
+.st-donut-body, .st-bars { margin: auto 0; }
 .st-card h3 { margin: 0 0 .625rem; font-size: .8125rem; font-weight: 600; color: var(--ink2); }
-.st-svg { display: block; width: 100%; height: auto; overflow: visible; }
-.st-donut-body { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: 1rem; align-items: center; }
+.st-svg { display: block; width: 100%; height: auto; min-height: 0; flex: 0 1 auto; overflow: visible; }
+.st-donut-body { display: grid; grid-template-columns: clamp(7rem, 42%, 15rem) minmax(0, 1fr); gap: 1rem; align-items: center; }
 .st-donut svg { width: 100%; height: auto; }
 .st-donut path { stroke: var(--surface); stroke-width: 2; transition: opacity .15s; }
 .st-donut svg:hover path:not(:hover) { opacity: .55; }
@@ -545,7 +550,6 @@ main { view-transition-name: content; }
 .st-bar i.c1, .st-bar i.c-pos, .st-bar i.c-neg { background: currentColor; }
 .st-tip { position: absolute; left: 0; top: 0; z-index: 10; pointer-events: none; max-width: 18rem; padding: .375rem .625rem; border-radius: .5rem;
   background: var(--ink); color: var(--bg); font-size: .75rem; line-height: 1.35; box-shadow: var(--shadow); white-space: normal; }
-@media (max-width: 40rem) { .st-donut-body { grid-template-columns: 7rem minmax(0, 1fr); } }
 :root[data-theme="vhs"] .shelf { grid-area: own; background: none; padding: 0; gap: 2px; border-radius: 0; margin-left: .75rem; }
 :root[data-theme="vhs"] .shelf button { border-radius: 0; background: var(--face); color: var(--ink); font: 12px/1.2 var(--ui); padding: 2px 10px; box-shadow: var(--out); transform: none; }
 :root[data-theme="vhs"] .shelf button[aria-checked="true"] { box-shadow: var(--in); background: repeating-conic-gradient(var(--face) 0 25%, #e4e4e4 0 50%) 0 0 / 2px 2px; }
@@ -560,11 +564,16 @@ main { view-transition-name: content; }
 
 /* Wall: no spotlight sheen while moving or as a globe; a tile waits, unseen, for its cover */
 .wall.moving .tile::after, .wall.globe .tile::after { opacity: 0; transition: none; }
-.wall.globe .tile.center { box-shadow: var(--shadow); }
+/* no shadows on the globe: about 240 soft shadows redrawn every frame took a third of its speed */
+:root .wall.globe .tile, :root .wall.globe .tile.center { box-shadow: none; transition: none; }
+.wall.globe .tile::after { display: none; }
 .tile.wait { visibility: hidden; }
 /* on the globe a cover not drawn yet is a dark gap, never a light placeholder */
 .wall.globe .tile { background: rgba(0, 0, 0, .35); }
-.wall.globe .tile .ph { visibility: hidden; }
+.wall.globe .tile:not(.bare) .ph { visibility: hidden; }
+/* no cover: a plain card with the title, so it never looks like a hole in the Wall */
+:root .tile.bare { background: #3a3d45; place-items: end start; }
+:root .tile.bare .ph { padding: calc(var(--tw, 300px) * .07); font-size: calc(var(--tw, 300px) * .1); font-weight: 700; color: #f2f2f4; text-align: left; text-shadow: none; }
 /* the static switch: only in the VHS appearance, on the toolbar */
 .static-btn { display: none; }
 :root[data-theme="vhs"] .static-btn { grid-area: static; display: grid; justify-items: center; align-content: center; gap: 2px; min-width: 3.875rem; height: 3rem; margin-left: .5rem; padding: 0 .375rem;
@@ -576,3 +585,53 @@ main { view-transition-name: content; }
 /* VHS: covers waiting for their picture are dark like the viewfinder, never a light flash */
 :root[data-theme="vhs"] .tile { background: #161b22; }
 :root[data-theme="vhs"] .tile .ph { color: #4a5563; }
+
+/* ---- Narrow windows (half a screen or less) ---- */
+.status > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 45rem) {
+  .status .where { display: none; }   /* it's in Settings too */
+  /* VHS: the same three rows, but they wrap, with the icon buttons sharing the width */
+  :root[data-theme="vhs"] .bar { display: flex; flex-wrap: wrap; gap: .25rem 0; padding-top: .1875rem; }
+  :root[data-theme="vhs"] .bar::before { display: none; }
+  :root[data-theme="vhs"] .seg { order: 1; flex: 4 1 0; }
+  :root[data-theme="vhs"] #add { order: 2; } :root[data-theme="vhs"] #settings-btn { order: 3; } :root[data-theme="vhs"] .static-btn { order: 4; }
+  :root[data-theme="vhs"] .seg button, :root[data-theme="vhs"] #add, :root[data-theme="vhs"] #settings-btn, :root[data-theme="vhs"] .static-btn { flex: 1 1 0; min-width: 2.875rem; padding: 0; margin-left: 0; }
+  :root[data-theme="vhs"] .search { order: 5; flex: 1 1 calc(100% - 14rem); width: auto; min-width: 0; }
+  :root[data-theme="vhs"] .shelf { order: 6; margin-left: .5rem; }
+  :root[data-theme="vhs"] .shelf button { white-space: nowrap; }
+  :root[data-theme="vhs"] .tabs { order: 7; flex: 1 0 100%; }
+  :root[data-theme="vhs"] .tabs button { white-space: nowrap; padding-left: .5rem; padding-right: .5rem; }
+}
+@media (max-width: 25rem) { :root[data-theme="vhs"] .tabs .n { display: none; } }
+
+/* ---- Collections menu ---- */
+.shelf button.more { padding: .3125rem .4375rem; margin-left: -.25rem; color: var(--ink2); }
+.shelf #list-name { display: inline-block; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.menu { position: fixed; z-index: 6; width: 17rem; max-width: calc(100vw - 1rem); max-height: 70vh; overflow: auto; padding: .375rem; border-radius: .75rem; background: var(--surface); color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgba(0, 0, 0, .3); font-size: .875rem; transform-origin: 2rem 0; animation: menu-in .18s var(--spring); }
+@keyframes menu-in { from { opacity: 0; transform: scale(.96); } }
+@media (prefers-reduced-motion: reduce) { .menu { animation: fade-in .12s ease; } }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: .375rem .25rem; }
+.menu-row { display: flex; align-items: center; gap: .5rem; width: 100%; padding: .4375rem .625rem; border: 0; border-radius: .5rem; background: none; text-align: left; cursor: pointer; }
+.menu-row:hover, .menu-row:focus-visible { background: var(--fill2); outline: none; }
+.menu-row[aria-current="true"] { font-weight: 600; } .menu-row[aria-current="true"]::before { content: "✓"; color: var(--accent); }
+.menu-row.danger { color: var(--danger); }
+.menu-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu .n { color: var(--ink3); font-weight: 400; font-variant-numeric: tabular-nums; }
+.menu .tag { padding: 0 .375rem; border-radius: .25rem; background: var(--fill2); color: var(--ink2); font-size: .6875rem; font-weight: 500; }
+.menu-form { display: grid; gap: .5rem; padding: .375rem .5rem .5rem; } .menu-form .row { display: flex; gap: .5rem; }
+.menu-form input { width: 100%; padding: .4375rem .625rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--bg); font-size: .875rem; }
+.menu-note { color: var(--ink2); font-size: .8125rem; } .menu-note:empty { display: none; }
+:root[data-theme="vhs"] .menu { border-radius: 0; background: var(--face); box-shadow: var(--out), 3px 3px 0 rgba(0, 0, 0, .3); font-size: 12px; animation: none; }
+:root[data-theme="vhs"] .menu-row { border-radius: 0; } :root[data-theme="vhs"] .menu-row:hover, :root[data-theme="vhs"] .menu-row:focus-visible { background: var(--navy); color: #fff; }
+:root[data-theme="vhs"] .menu-row:hover .n, :root[data-theme="vhs"] .menu-row:focus-visible .n { color: #fff; }
+:root[data-theme="vhs"] .menu-form input { border: 0; border-radius: 0; background: #fff; box-shadow: var(--in); font-size: 12px; }
+:root[data-theme="vhs"] .shelf button.more { margin-left: -2px; padding: 2px 6px; }
+/* a narrower window keeps the toolbar on one line: the Sort box explains itself, and the search box gives way */
+@media (max-width: 96rem) { .sort { font-size: 0; gap: 0; } .bar .search { min-width: 6rem; flex-basis: 6rem; } .sort select { max-width: 8rem; } }
+/* bulk edit: as wide as it needs (it was held to half the window), and solid so the rows under it don't show through */
+.bulk { left: 1rem; right: 1rem; width: fit-content; max-width: calc(100vw - 2rem); margin-inline: auto; translate: none; transform: none; background: var(--surface); animation-name: bulk-up; }
+@keyframes bulk-up { from { opacity: 0; transform: translateY(1rem); } }
+@media (prefers-reduced-motion: reduce) { .bulk { animation-name: fade-in; } }
+:root[data-theme="vhs"] .bulk { background: var(--face); }
+:root[data-theme="vhs"] .menu-row[aria-current="true"]::before { color: inherit; }

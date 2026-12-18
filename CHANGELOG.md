@@ -4,7 +4,35 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 
 ## Unreleased
 
+### Added
+- Several collections: the ▾ next to "Collection" at the top switches between them, adds and renames them, and chooses
+  the main one (it opens first). Each holds items from every tab. Move items with the Collection field in their panel, or
+  many at once with bulk edit. Deleting a collection moves its items to the main one. Existing libraries keep
+  everything in "Collection".
+- "Export everything with covers" (Settings): one zip with the list and every picture. Import… puts it all back: tab,
+  collection, wishlist and cover. CSV files now have a Section column (the tab) and a Collection column; older ones
+  still import.
+- Bulk edit: "Delete" for everything selected (click twice), "Move to" another collection, and Esc closes the bar.
+
+### Changed
+- Stats fill the whole window: as many columns as fit, every box the same size, and rows stretch to the bottom of the
+  window when there's room.
+- An example you rename or give a cover is yours from then on: exports include it and "Remove examples" leaves it.
+
 ### Fixed
+- Importing keeps two copies of the same item apart instead of dropping the second as a duplicate.
+- Globe: smooth again on Linux, above all in VHS (5 → 60 frames a second at 3412 x 1377). The small copies of the covers
+  never worked in the installed app, so full-size pictures were spinning; the VHS colours are now painted into the
+  copies once instead of filtering every cover on every frame; no soft shadows on the globe; the static fades out
+  toward the middle without a mask over the whole window.
+- Narrow windows: the app fits down to 360 px wide (it needed 900, so a tiled window cut off its right side). The VHS
+  toolbar wraps too, the status line no longer breaks in two, and the side panel takes the full width.
+- Renaming an example redraws the title on its generated poster, and a looked-up cover replaces that poster.
+- A cover-less item is a plain card with its full title on the Wall and the globe, not an empty dark spot, and a new
+  title shows on it straight away. "Remove" next to the photo is now "Remove photo": it never removed the item.
+- Deleting an item leaves the Wall where it was, on the next cover, instead of jumping back to the first one.
+- Store search (eBay, Amazon, PriceCharting): a note says the page opened in the browser, and quick repeat clicks no
+  longer open a pile of tabs.
 - Globe: covers no longer blink out as grey squares while it spins; the zoomed-out Wall and the globe use small
   copies of the covers, and the title label no longer shows on the globe.
 - Switching collection is instant (no fade); switching view is a short plain fade. In VHS, covers waiting for

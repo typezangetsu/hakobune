@@ -176,6 +176,22 @@ fn export_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
     Ok(folder.join(name))
 }
 
+/// The export with covers (a zip the page puts together) arrives as raw bytes, its name in a header.
+#[tauri::command]
+fn export_bytes(dir: State<'_, DataDir>, request: Request) -> Result<String, String> {
+    let name = request
+        .headers()
+        .get("name")
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(|| "missing export name".to_string())?;
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected the file as raw bytes".into());
+    };
+    let path = export_path(&dir.0, name)?;
+    fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(path.display().to_string())
+}
+
 /// CSV exports (and the example CSV) go to an "Exports" folder inside the data folder; returns the full path.
 #[tauri::command]
 fn export_file(dir: State<'_, DataDir>, name: String, text: String) -> Result<String, String> {
@@ -240,7 +256,12 @@ fn open_search(site: String, query: String) -> Result<(), String> {
     } else {
         std::process::Command::new("xdg-open")
     };
-    cmd.arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
+    let mut child = cmd.arg(&url).spawn().map_err(|e| e.to_string())?;
+    // collect the helper when it ends, or it stays behind as a dead process until the app closes
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
 }
 
 /// Cover pictures found by the online lookup are downloaded here rather than in the page, because those sites don't
@@ -349,7 +370,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             info, covers_dir, load, save, put_cover, get_cover, del_cover, export_file, show_exports, fetch_image,
-            open_import, fetch_text, open_search
+            open_import, fetch_text, open_search, export_bytes
         ])
         .run(tauri::generate_context!())
         .expect("Memory Archive failed to start");

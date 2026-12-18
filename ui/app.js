@@ -144,6 +144,7 @@ const Store = T ? {
   getCover: name => T.core.invoke("get_cover", { name }),           // → ArrayBuffer
   delCover: name => T.core.invoke("del_cover", { name }),
   exportFile: (name, text) => T.core.invoke("export_file", { name, text }),   // → full path
+  exportBytes: (name, bytes) => T.core.invoke("export_bytes", bytes, { headers: { name } }),   // → full path
   showExports: () => T.core.invoke("show_exports"),
   fetchImage: url => T.core.invoke("fetch_image", { url }),          // → ArrayBuffer
   openImport: async bytes => JSON.parse(await T.core.invoke("open_import", bytes)),   // zip or GAMEYE backup → JSON
@@ -157,6 +158,7 @@ const Store = T ? {
   delCover: async name => localStorage.removeItem("ma-cover-" + name),
   // browser preview: a download instead of the Exports folder
   exportFile: async (name, text) => { const a = h("a", { href: URL.createObjectURL(new Blob([text], { type: "text/csv" })), download: name }); a.click(); return name; },
+  exportBytes: async (name, bytes) => { const a = h("a", { href: URL.createObjectURL(new Blob([bytes])), download: name }); a.click(); return name; },
   showExports: async () => {},
   fetchImage: async url => (await fetch(url)).arrayBuffer(),
   openImport: async () => { throw new Error("zips and GAMEYE backups open in the desktop app; in the browser, unzip the CSV first"); },
@@ -165,7 +167,7 @@ const Store = T ? {
 const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
 
 /* ---------- state ---------- */
-let lib = { version: 1, games: [], consoles: [], movies: [], books: [] };
+let lib = { version: 1, lists: [{ id: "main", name: "Collection" }], home: "main", games: [], consoles: [], movies: [], books: [] };
 const pref = (() => { try { return JSON.parse(localStorage.getItem("ma-ui") || "{}"); } catch (e) { return {}; } })();
 const ui = { shelf: pref.shelf === "wish" ? "wish" : "owned", col: pref.col || "games", view: pref.view || "wall", theme: pref.theme || "system", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
              money: { cur: "EUR", rates: {}, ratesOn: "", remind: true, remindDays: 30, remindedOn: "", ...(pref.money || {}) },
@@ -173,12 +175,22 @@ const ui = { shelf: pref.shelf === "wish" ? "wish" : "owned", col: pref.col || "
              sources: { openlibrary: true, googlebooks: true, upcitemdb: true, upcdatabase: true, pricecharting: true, goupc: true, barcodelookup: true, ...(pref.sources || {}) },
              vhs: { fx: "full", noise: true, hs: true, scan: true, stamp: false, ...(pref.vhs || {}) }, hiddenCols: pref.hiddenCols || [],
              wallLabel: pref.wallLabel !== false, q: "", sel: null, isNew: false, draft: null };
-ui.picked = new Set();
+ui.picked = new Set(); ui.list = "main";
 const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel })); } catch (e) {} };
 // the open collection's items: the ones owned, or the wishlist (items marked wish: true)
 const isWish = i => !!i.wish;
-const items = () => lib[ui.col].filter(i => isWish(i) === (ui.shelf === "wish"));
-const owned = c => lib[c].filter(i => !i.wish);
+const items = () => lib[ui.col].filter(i => ui.shelf === "wish" ? isWish(i) : !isWish(i) && inList(i));
+const owned = c => lib[c].filter(i => !i.wish && inList(i));
+// Collections: every library starts with one ("main", named Collection) and can have more, each holding items from every
+// tab. lib.home is the main one: it opens first, and new things go there when no other is open. An item without a
+// list, or with one that's gone, is in the main one. ui.list is the open one, or "all". The wishlist stands apart.
+const listOf = i => lib.lists.some(l => l.id === (i.list || "main")) ? i.list || "main" : lib.home;
+const inList = i => ui.list === "all" || listOf(i) === ui.list;
+const listName = id => id === "all" ? "All collections" : lib.lists.find(l => l.id === id)?.name || "Collection";
+const intoList = () => ui.list === "all" ? lib.home : ui.list;
+const putIn = (item, id) => { if (id === "main") delete item.list; else item.list = id; return item; };
+const inListCount = id => Object.keys(COLLECTIONS).reduce((n, c) => n + lib[c].filter(i => !i.wish && (id === "all" || listOf(i) === id)).length, 0);
+function addList(name) { const l = { id: uid(), name }; lib.lists.push(l); return l.id; }
 const fieldsFor = item => COLLECTIONS[ui.col].fields.filter(f => item?.wish ? !f.owned : !f.wish);
 // List columns: the wishlist swaps what was paid and the profit for the target price and whether it's been reached
 const columnsNow = col => ui.shelf === "wish" ? [...col.columns.filter(c => c !== "price" && c !== "profit"), "target", "reached"] : col.columns;
@@ -206,7 +218,7 @@ const newCoverName = (item, bytes) => `${item.id}-${Date.now().toString(36)}.${b
 async function setCover(item, bytes) {          // store a new picture and drop the one it replaces
   const name = newCoverName(item, bytes), old = item.cover;
   await Store.putCover(name, bytes); item.cover = name;
-  if (old && old !== name) { Store.delCover(old).catch(() => {}); if (urls.has(old)) { URL.revokeObjectURL(urls.get(old)); urls.delete(old); } }
+  if (old && old !== name) { Store.delCover(old).catch(() => {}); dropCopies(old); if (urls.has(old)) { URL.revokeObjectURL(urls.get(old)); urls.delete(old); } }
 }
 async function coverURL(name) {
   if (!name) return null;
@@ -220,23 +232,45 @@ async function coverURL(name) {
     urls.set(name, url); return url;
   } catch (e) { return null; }
 }
-// Small copies (300 px tall) for the Wall when it's zoomed out or a globe: hundreds of covers are on screen then, and
-// full-size pictures made the window drop and redraw them while spinning (covers blinking out as grey squares).
-// Made once per cover from the full picture and kept for the session (about 15 KB each).
-const thumbs = new Map();
-function thumbURL(name) {
-  if (thumbs.has(name)) return thumbs.get(name);
-  const p = coverURL(name).then(async u => {
-    if (!u) return null;
+// Copies made once per cover and kept for the session (about 15 KB each): small ones (300 px tall) for the Wall when it's
+// zoomed out or a globe, where hundreds are on screen, and in the VHS appearance copies with the washed-out colours and
+// the blue and red edges already in the picture. As a CSS filter that look was worked out again for every cover on
+// every frame, and the globe ran at 5 frames a second.
+// The picture's bytes come through the Store, not from the cover's address: the app serves covers from another origin,
+// and a canvas that has drawn one of those can't be read back.
+const copies = new Map();
+let baking = Promise.resolve();                  // one at a time, so making a hundred copies never holds up a frame for long
+function wash(g, w, h, full) {                   // the same sums as CSS saturate(), contrast() and brightness()
+  const [sat, con, bri] = full ? [.6, .86, 1.06] : [.8, .94, 1.02], d = g.getImageData(0, 0, w, h), p = d.data, add = 127.5 * (1 - con);
+  for (let k = 0; k < p.length; k += 4) {
+    const l = (.213 * p[k] + .715 * p[k + 1] + .072 * p[k + 2]) * (1 - sat);
+    for (let c = 0; c < 3; c++) p[k + c] = ((l + p[k + c] * sat) * con + add) * bri;
+  }
+  g.putImageData(d, 0, 0);
+  if (full) { g.fillStyle = "rgba(40,110,255,.32)"; g.fillRect(0, 0, 2, h); g.fillStyle = "rgba(255,40,60,.32)"; g.fillRect(w - 2, 0, 2, h); }
+}
+function copyURL(name, small, look) {
+  const key = `${name}|${small ? "s" : "l"}|${look}`;
+  if (copies.has(key)) return copies.get(key);
+  const p = (async () => {
     try {
-      const img = new Image(); img.src = u; await img.decode();
-      const s = Math.min(1, 300 / img.naturalHeight), c = h("canvas", { width: Math.max(1, Math.round(img.naturalWidth * s)), height: Math.max(1, Math.round(img.naturalHeight * s)) });
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      const blob = await new Promise(r => c.toBlob(r, "image/jpeg", .82));
-      return blob ? URL.createObjectURL(blob) : u;
-    } catch (e) { return u; }
-  });
-  thumbs.set(name, p); return p;
+      const buf = await Store.getCover(name); if (!buf) return null;
+      const bmp = await createImageBitmap(new Blob([buf]));
+      const job = baking.then(async () => {
+        const s = Math.min(1, (small ? 300 : 720) / bmp.height), w = Math.max(1, Math.round(bmp.width * s)), hh = Math.max(1, Math.round(bmp.height * s));
+        const c = h("canvas", { width: w, height: hh }), g = c.getContext("2d", { willReadFrequently: !!look });
+        g.drawImage(bmp, 0, 0, w, hh); bmp.close(); if (look) wash(g, w, hh, look === "full");
+        const blob = await new Promise(r => c.toBlob(r, "image/jpeg", .82));
+        return blob && URL.createObjectURL(blob);
+      });
+      baking = job.catch(() => {});
+      return await job || coverURL(name);
+    } catch (e) { return coverURL(name); }
+  })();
+  copies.set(key, p); return p;
+}
+async function dropCopies(name) {                // a replaced or removed cover gives its copies' memory back
+  for (const [k, p] of [...copies]) if (k.startsWith(name + "|")) { copies.delete(k); const u = await p; if (u && u.startsWith("blob:") && u !== urls.get(name)) URL.revokeObjectURL(u); }
 }
 function coverEl(item) {
   const box = h("div", { className: "cover" }, h("span", { className: "ph" }, initials(item.title)));
@@ -284,7 +318,8 @@ function render() {
   for (const b of document.querySelectorAll(".tabs button")) { b.setAttribute("aria-selected", String(b.dataset.col === ui.col)); b.hidden = ui.hiddenCols.includes(b.dataset.col); }
   for (const b of document.querySelectorAll(".seg button[data-view]")) b.setAttribute("aria-checked", String(b.dataset.view === ui.view));
   for (const c of Object.keys(COLLECTIONS)) $("n-" + c).textContent = owned(c).length || "";
-  for (const b of document.querySelectorAll(".shelf button")) b.setAttribute("aria-checked", String(b.dataset.shelf === (ui.shelf || "owned")));
+  for (const b of document.querySelectorAll(".shelf [data-shelf]")) b.setAttribute("aria-checked", String(b.dataset.shelf === (ui.shelf || "owned")));
+  $("list-name").textContent = listName(ui.list);
   const wishN = lib[ui.col].filter(isWish).length, hits = lib[ui.col].filter(reached).length;
   $("n-wish").textContent = wishN ? (hits ? `${wishN} · ${hits} ✓` : wishN) : "";
   $("stats").hidden = ui.view !== "stats";
@@ -368,12 +403,13 @@ const Wall = (() => {
   let list = [], TW = 300, th = 400, px = 340, py = 440, C = 1, R = 1, vw = 0, vh = 0;
   let z = 1, zt = 1, ZMAX = 1.7; // zoom (1 = the normal Wall); all the way in, one cover fills the view
   let cam = { x: 0, y: 0 }, vel = { x: 0, y: 0 }, target = null, raf = 0, last = 0, wheelT = 0;
-  let live = new Map(), spare = [], drag = null, centerEl = null, pressEl = null, placed = false, key = "", picked = null;
+  let live = new Map(), spare = [], drag = null, centerEl = null, pressEl = null, placed = false, key = "", picked = null, stay = null;
   const mod = (a, n) => ((a % n) + n) % n;
 
   function geometry() {
     const ratio = { books: 2 / 3, movies: 2 / 3, consoles: 1 }[ui.col] || 3 / 4;
     th = Math.round(Math.max(240, Math.min(640, vh * .52))); TW = Math.round(th * ratio);
+    root.style.setProperty("--tw", TW + "px");       // titles on covers without a picture scale with the cover
     const gap = Math.max(6, Math.round(TW * .035)); px = TW + gap; py = th + gap;
     ZMAX = Math.max(1.05, vh * .9 / th); zt = Math.min(zt, ZMAX); z = Math.min(z, ZMAX);
     const n = Math.max(1, list.length);
@@ -417,28 +453,32 @@ const Wall = (() => {
     const ow = TW; measure(); geometry();
     // a new list (other collection, search, re-sort after an edit) or a new cover size: the open item, or else the
     // first, goes in the middle
-    if (!placed || !same || ow !== TW) { placed = true; if (list.length) centerOn(Math.max(0, list.findIndex(i => i.id === ui.sel)), false); }
+    if (!placed || !same || ow !== TW) { placed = true; if (list.length) centerOn(Math.max(0, list.findIndex(i => i.id === (ui.sel || stay))), false); }
+    stay = null;
     draw();
   }
 
   function newTile() {
     const t = h("div", { className: "tile" }, h("span", { className: "ph" })); t.img = null; t.cover = null; root.append(t); return t;
   }
-  function fill(t, item, small) {
-    if (t.itemId === item.id && t.cover === (item.cover || null) && t.small === small) return;
-    t.small = small;
+  function fill(t, item, small) {                // small: "s" or "", plus the VHS look the picture should carry
+    if (t.itemId === item.id && t.cover === (item.cover || null) && t.small === small && t.title === item.title) return;
+    const same = t.itemId === item.id && t.cover === (item.cover || null) && t.small === small;
+    t.small = small; t.title = item.title; t.classList.toggle("bare", !item.cover);
+    t.querySelector(".ph").textContent = item.title || "Untitled";
+    if (same) return;                            // only the title changed
     t.itemId = item.id; t.dataset.id = item.id; t.cover = item.cover || null;
-    t.querySelector(".ph").textContent = initials(item.title);
     if (!item.cover) { t.img?.remove(); t.img = null; t.classList.remove("wait"); return; }
     // keep the old picture until the new one is decoded, so a cover never shows blank for a frame; a brand-new tile
     // stays invisible until then (its light placeholder flashed white as covers came round the globe)
     const want = item.cover;
     if (!t.img) t.classList.add("wait");
-    const drop = () => { if (t.cover !== want) return; t.img?.remove(); t.img = null; t.classList.remove("wait"); };   // no picture: show the title, never the last cover
-    (small ? thumbURL(want) : coverURL(want)).then(async u => {
+    const drop = () => { if (t.cover !== want) return; t.img?.remove(); t.img = null; t.classList.remove("wait"); t.classList.add("bare"); };   // no picture: show the title, never the last cover
+    const look = small.slice(1);
+    (small === "-" ? coverURL(want) : copyURL(want, small[0] === "s", look)).then(async u => {
       if (t.cover !== want || t.small !== small) return;
       if (!u) return drop();
-      const img = h("img", { alt: "", draggable: false, src: u });
+      const img = h("img", { alt: "", draggable: false, src: u, className: look && u !== urls.get(want) ? "baked" : "" });
       try { await img.decode(); } catch (_) { return drop(); }
       if (t.cover !== want || t.small !== small) return;
       t.img?.remove(); t.img = img; t.append(img); t.classList.remove("wait");
@@ -468,7 +508,8 @@ const Wall = (() => {
     const arc = half => Rg * Math.asin(Math.min(1, (half + TW * z) / Rg)) / z;            // world px to the visible edge
     let rx = reach(vw / 2 / (px * z)) + 1, ry = reach(vh / 2 / (py * z)) + 1;
     if (g > 0) { rx = Math.min(80, Math.max(rx * (1 - g), arc(vw / 2) / px / (g > .5 ? .5 : 1)) + 2); ry = Math.min(60, Math.max(ry * (1 - g), arc(vh / 2) / py) + 2); }
-    const small = zt < .95 || g > 0;                // zoomed out or a globe: thumbnails (see thumbURL)
+    const fx = document.documentElement.classList;   // zoomed out or a globe: small copies; VHS: washed-out ones (see copyURL)
+    const small = (zt < .95 || g > 0 ? "s" : "-") + (fx.contains("fx-full") ? "full" : fx.contains("fx-light") ? "light" : "");
     const wc = { x: cam.x + cx, y: cam.y + cy };
     const j0 = Math.floor((wc.y - th / 2) / py - ry), j1 = Math.ceil((wc.y - th / 2) / py + ry);
     const i0 = Math.floor((wc.x - TW / 2) / px - rx - 1), i1 = Math.ceil((wc.x - TW / 2) / px + rx);
@@ -647,6 +688,7 @@ const Wall = (() => {
     const k = list.findIndex(i => i.id === id); if (k >= 0) centerOn(k, true);
   }
   return { set, draw, focus,
+           stayAt: id => { stay = id; },         // the next list (after a delete) opens here, not back at the first cover
            reset: () => { placed = false; } };
 })();
 
@@ -666,14 +708,21 @@ function fieldEl(f, item) {
   return h("label", { className: "field" + (f.wide ? " wide" : "") }, h("span", { textContent: f.label + (MONEY.has(f.k) ? ` (${cur})` : "") }), input, ...extra);
 }
 
+// the item's fields, and with more than one collection, which one it's in
+function panelFields(item) {
+  const out = fieldsFor(item).map(f => fieldEl(f, item));
+  if (lib.lists.length > 1 && !item.wish) out.splice(1, 0, h("label", { className: "field wide" }, h("span", { textContent: "Collection" }),
+    h("select", { name: "in-list" }, ...lib.lists.map(l => h("option", { value: l.id, textContent: l.name, selected: l.id === listOf(item) })))));
+  return out;
+}
 function openPanel(id, isNew) {
   const col = COLLECTIONS[ui.col];
   ui.sel = isNew ? null : id; ui.isNew = !!isNew;
-  ui.draft = isNew ? { id: uid(), title: "", added: today(), ...(ui.shelf === "wish" ? { wish: true } : {}) } : null;
+  ui.draft = isNew ? { id: uid(), title: "", added: today(), ...(ui.shelf === "wish" ? { wish: true } : putIn({}, intoList())) } : null;
   const item = isNew ? ui.draft : items().find(i => i.id === id);
   if (!item) return closePanel();
   $("panel-title").textContent = isNew ? `New ${col.one}` : item.title || "Untitled";
-  $("fields").replaceChildren(...fieldsFor(item).map(f => fieldEl(f, item)));
+  $("fields").replaceChildren(...panelFields(item));
   $("got-it").hidden = !item.wish || ui.isNew;
   $("cover-preview").replaceWith(Object.assign(coverEl(item), { id: "cover-preview", className: "cover big" }));
   $("photo-clear").hidden = !item.cover;
@@ -696,7 +745,7 @@ function closePanel() {
   if (back && ui.view === "wall") $("wall").focus({ preventScroll: true });
   else if (back) document.querySelector(`[data-id="${CSS.escape(back)}"]`)?.focus({ preventScroll: true });
 }
-const current = () => ui.isNew ? ui.draft : items().find(i => i.id === ui.sel);
+const current = () => ui.isNew ? ui.draft : lib[ui.col].find(i => i.id === ui.sel);   // not items(): it may just have moved to another collection
 
 function readField(f, el) {
   const raw = el.value.trim();
@@ -706,10 +755,16 @@ function readField(f, el) {
 
 let editTimer = 0;
 $("form").addEventListener("input", e => {
+  if (e.target.name === "in-list") {
+    const item = current(); if (!item) return;
+    putIn(item, e.target.value); if (ui.isNew) return;
+    persist(); render(); if (!inList(item)) toast(`${item.title} moved to ${listName(e.target.value)}`); return;
+  }
   const f = COLLECTIONS[ui.col].fields.find(x => x.k === e.target.name), item = current();
   if (!f || !item) return;
   const v = readField(f, e.target);
   if (v === undefined) delete item[f.k]; else item[f.k] = v;
+  if (f.k === "title") delete item.example;                          // renamed: it's yours now, so exports include it and "Remove examples" leaves it
   if (MONEY.has(f.k)) { if (v === undefined) delete item[f.k + "Cur"]; else item[f.k + "Cur"] = shownCur(item); }   // typed in the currency shown
   if (f.k === "value") item.valueAuto = false;                       // typed by hand: an import won't overwrite it
   if (f.k === "keepCur") { clearTimeout(editTimer); persist(); render(); if (!ui.isNew) openPanel(item.id); return; }
@@ -720,7 +775,7 @@ $("form").addEventListener("input", e => {
   if (!item.title) { $("saved").textContent = "A title is needed"; return; }
   $("saved").textContent = "Saving…";
   clearTimeout(editTimer);
-  editTimer = setTimeout(() => { persist(); render(); }, 350);
+  editTimer = setTimeout(async () => { if (f.k === "title") await redrawPoster(item); persist(); render(); }, 350);
 });
 
 $("form").addEventListener("submit", e => {
@@ -737,7 +792,7 @@ $("photo").addEventListener("change", async e => {
   const file = e.target.files[0], item = current(); e.target.value = "";
   if (!file || !item) return;
   try {
-    await setCover(item, await shrink(file)); $("photo-clear").hidden = false;
+    await setCover(item, await shrink(file)); delete item.example; $("photo-clear").hidden = false;
     $("cover-preview").replaceWith(Object.assign(coverEl(item), { id: "cover-preview", className: "cover big" }));
     if (!ui.isNew) { await persist(); render(); }
   } catch (err) { toast("Couldn't use that picture: " + err, true); }
@@ -746,7 +801,7 @@ $("photo-clear").addEventListener("click", async () => {
   const item = current(); if (!item || !item.cover) return;
   const name = item.cover; delete item.cover; $("photo-clear").hidden = true;
   $("cover-preview").replaceWith(Object.assign(coverEl(item), { id: "cover-preview", className: "cover big" }));
-  if (!ui.isNew) { await persist(); render(); await Store.delCover(name).catch(() => {}); }
+  if (!ui.isNew) { await persist(); render(); await Store.delCover(name).catch(() => {}); dropCopies(name); }
 });
 
 // Delete asks twice by itself (the button turns red for 3 s) instead of a dialog
@@ -756,9 +811,11 @@ $("delete").addEventListener("click", async () => {
     b.classList.add("armed"); b.textContent = "Click again to delete";
     clearTimeout(b.t); b.t = setTimeout(() => { b.classList.remove("armed"); b.textContent = "Delete"; }, 3000); return;
   }
+  const shown = visible(), at = shown.findIndex(i => i.id === item.id);
+  Wall.stayAt((shown[at + 1] || shown[at - 1])?.id);
   lib[ui.col] = lib[ui.col].filter(i => i.id !== item.id);
   closePanel(); await persist();
-  if (item.cover) Store.delCover(item.cover).catch(() => {});
+  if (item.cover) { Store.delCover(item.cover).catch(() => {}); dropCopies(item.cover); }
   toast(`Deleted ${item.title || "item"}`);
 });
 $("close").addEventListener("click", closePanel);
@@ -796,7 +853,9 @@ document.addEventListener("keydown", e => {
   const mod = e.ctrlKey || e.metaKey;
   if (settings.open) return;                       // the Settings window handles its own keys (Esc closes it)
   if (e.key === "Escape") {
-    if (ui.sel || ui.isNew) { e.preventDefault(); closePanel(); }
+    if (ListMenu.close()) e.preventDefault();
+    else if (ui.sel || ui.isNew) { e.preventDefault(); closePanel(); }
+    else if (!$("bulk").hidden) { e.preventDefault(); endBulk(); }
     else if (document.activeElement === $("q") && ui.q) { $("q").value = ui.q = ""; render(); }
     return;
   }
@@ -832,7 +891,13 @@ const Footage = (() => {
   const c = $("ft-noise"), g = c.getContext("2d"), img = g.createImageData(c.width, c.height);
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   let grain = false, last = 0, clock = 0;
-  function paint() { const p = img.data; for (let i = 0; i < p.length; i += 4) { p[i] = p[i + 1] = p[i + 2] = 72 + Math.random() * 112 | 0; p[i + 3] = 255; } g.putImageData(img, 0, 0); }
+  // it fades out toward the middle, so the static sits at the edges. The fade is in the grain's own alpha: as a CSS mask
+  // it was worked out over the whole window on every frame
+  const fade = new Uint8Array(c.width * c.height).map((_, k) => {
+    const x = ((k % c.width + .5) / c.width - .5) / .7, y = ((Math.floor(k / c.width) + .5) / c.height - .5) / .65;
+    return 255 * Math.max(0, Math.min(1, (Math.hypot(x, y) - .35) / .65));
+  });
+  function paint() { const p = img.data; for (let i = 0; i < p.length; i += 4) { p[i] = p[i + 1] = p[i + 2] = 72 + Math.random() * 112 | 0; p[i + 3] = fade[i >> 2]; } g.putImageData(img, 0, 0); }
   function loop(t) { if (!grain) return; if (t - last > 50) { paint(); last = t; } requestAnimationFrame(loop); }
   function tick() {
     const d = new Date(), mon = ["JAN.", "FEB.", "MAR.", "APR.", "MAY", "JUN.", "JUL.", "AUG.", "SEP.", "OCT.", "NOV.", "DEC."][d.getMonth()];
@@ -857,7 +922,7 @@ function syncSettings() {
     return h("label", { className: "check" }, box, ` ${COLLECTIONS[k].label}`, h("span", { className: "n", textContent: n ? ` ${n}` : "" }));
   }));
   const col = COLLECTIONS[ui.col];
-  $("examples-add").textContent = "Add 100 examples to every collection";
+  $("examples-add").textContent = "Add 100 examples to every tab";
   $("csv-export").textContent = `Export ${col.label} as CSV`;
   $("csv-import-label").firstChild.textContent = "Import…";
   $("money-cur").value = ui.money.cur;
@@ -906,7 +971,10 @@ $("col-toggles").addEventListener("change", e => {
   $("editions").replaceChildren(...EDITIONS.map(p => h("option", { value: p })));
   try {
     const saved = await Store.load();
-    if (saved && typeof saved === "object") lib = { version: 1, games: [], consoles: [], movies: [], books: [], ...saved };
+    if (saved && typeof saved === "object") lib = { ...lib, ...saved };
+    if (!Array.isArray(lib.lists) || !lib.lists.length) lib.lists = [{ id: "main", name: "Collection" }];
+    if (!lib.lists.some(l => l.id === lib.home)) lib.home = lib.lists[0].id;
+    ui.list = lib.home;
     // amounts saved before they carried their currency were in the Settings currency of the time
     for (const c of Object.keys(COLLECTIONS)) for (const i of lib[c] || []) {
       if (known(i.price) && !i.priceCur) i.priceCur = ui.money.cur;
@@ -931,7 +999,7 @@ const EX_B = ["Signal", "Harbor", "Kingdom", "Orchard", "Engine", "Tide", "Garde
   "Meridian", "Comet", "Canyon", "Archive", "Voyage", "Monarch", "Reverie", "Station", "Horizon", "Cathedral", "Static", "Mirage"];
 const EX_PEOPLE = ["A. Moreau", "K. Tanaka", "L. Okafor", "M. Lindqvist", "S. Varga", "R. Castell", "E. Novak", "J. Halloran", "N. Petrakis", "I. Duarte"];
 function exRand(seed) { let x = seed >>> 0 || 1; return () => ((x = (x * 1664525 + 1013904223) >>> 0) / 4294967296); }
-async function exPoster(title, ratio, rnd) {
+async function exPoster(title, ratio, rnd, marked = true) {
   const W = 600, H = Math.round(W / ratio), c = document.createElement("canvas"); c.width = W; c.height = H;
   const g = c.getContext("2d"), h1 = Math.floor(rnd() * 360), h2 = (h1 + 30 + rnd() * 120) % 360, dark = rnd() < .6;
   const bg = g.createLinearGradient(0, 0, W * rnd(), H);
@@ -953,9 +1021,26 @@ async function exPoster(title, ratio, rnd) {
   g.fillStyle = "#fff"; g.textBaseline = "alphabetic"; g.font = `700 ${Math.round(W * .1)}px system-ui, sans-serif`;
   const words = title.toUpperCase().split(" "); let y = H - W * .09 - (words.length - 1) * W * .105;
   for (const w of words) { g.fillText(w, W * .07, y, W * .86); y += W * .105; }
-  g.font = `600 ${Math.round(W * .03)}px system-ui, sans-serif`; g.fillStyle = "rgba(255,255,255,.7)"; g.fillText("EXAMPLE", W * .07, W * .09);
+  g.font = `600 ${Math.round(W * .03)}px system-ui, sans-serif`; g.fillStyle = "rgba(255,255,255,.7)"; if (marked) g.fillText("EXAMPLE", W * .07, W * .09);
   const blob = await new Promise(r => c.toBlob(r, "image/jpeg", .85));
   return new Uint8Array(await blob.arrayBuffer());
+}
+// An example's cover is a generated poster with its title painted on, so it's drawn again when the title changes. The
+// seed keeps the same artwork; a photo or a looked-up cover replaces the poster for good.
+const posterRatio = colKey => ({ books: 2 / 3, movies: 2 / 3, consoles: 1 })[colKey] || 3 / 4;
+const hasPoster = i => !!i.cover && (i.cover === `${i.id}.jpg` || i.cover.startsWith(`${i.id}-poster`));
+async function redrawPoster(item) {
+  if (!hasPoster(item)) return;
+  const colKey = Object.keys(COLLECTIONS).find(c => lib[c].includes(item)) || ui.col, title = item.title;
+  item.posterSeed ??= Math.floor(Math.random() * 4294967295);
+  try {
+    const bytes = await exPoster(title, posterRatio(colKey), exRand(item.posterSeed), !!item.example);
+    if (item.title !== title || !hasPoster(item)) return;      // changed again meanwhile
+    const old = item.cover, name = `${item.id}-poster-${Date.now().toString(36)}.jpg`;
+    await Store.putCover(name, bytes); item.cover = name;
+    Store.delCover(old).catch(() => {}); dropCopies(old);
+    if (current() === item) $("cover-preview").replaceWith(Object.assign(coverEl(item), { id: "cover-preview", className: "cover big" }));
+  } catch (e) { /* the old poster stays */ }
 }
 // 100 examples in every collection, with every field filled the way a real collection would be: prices and current
 // values (some bought in yen or dollars), purchase dates over the last years, regions, conditions, editions,
@@ -973,10 +1058,10 @@ async function addExamples() {
   let made = 0;
   try {
     for (const colKey of Object.keys(COLLECTIONS)) {
-      const col = COLLECTIONS[colKey], ratio = { books: 2 / 3, movies: 2 / 3, consoles: 1 }[colKey] || 3 / 4, [lo, hi] = EX_MONEY[colKey];
+      const col = COLLECTIONS[colKey], ratio = posterRatio(colKey), [lo, hi] = EX_MONEY[colKey];
       for (let n = 0; n < 100; n++) {
         const title = pick(EX_A) + " " + pick(EX_B), wish = n >= 88;
-        const item = { id: uid(), title, example: true };
+        const item = { id: uid(), title, example: true, posterSeed: Math.floor(rnd() * 4294967295) };
         for (const f of col.fields) {
           if (f.k === "title" || f.k === "keepCur" || (wish ? f.owned : f.wish)) continue;
           if (f.options) { const opts = f.options.filter(Boolean); if (opts.length && rnd() < .93) item[f.k] = opts[Math.floor(Math.pow(rnd(), 1.6) * opts.length)]; continue; }
@@ -1009,14 +1094,14 @@ async function addExamples() {
         if (wish) { item.wish = true; item.target = Math.round(worth * between(.75, 1.25) * 100) / 100; item.targetCur = ui.money.cur; }
         item.added = item.boughtOn || dateBack(2);
         const name = `${item.id}.jpg`;
-        await Store.putCover(name, await exPoster(title, ratio, rnd));
-        item.cover = name; lib[colKey].push(item); made++;
+        await Store.putCover(name, await exPoster(title, ratio, exRand(item.posterSeed)));
+        item.cover = name; putIn(item, wish ? "main" : intoList()); lib[colKey].push(item); made++;
         btn.textContent = `Adding examples… ${made}/400`;
       }
     }
-    await persist(); render(); toast("Added 100 examples to every collection, 12 of each on the wishlist");
+    await persist(); render(); toast("Added 100 examples to every tab, 12 of each on the wishlist");
   } catch (err) { await persist(); render(); toast("Couldn't add all the examples: " + err, true); }
-  finally { btn.disabled = false; btn.textContent = "Add 100 examples to every collection"; }
+  finally { btn.disabled = false; btn.textContent = "Add 100 examples to every tab"; }
 }
 async function removeExamples() {
   let gone = 0;
@@ -1035,27 +1120,80 @@ $("examples-remove").addEventListener("click", () => { settings.close(); removeE
    import also accepts the internal names, in any order and any case. Excel-friendly: UTF-8 with a BOM, CRLF, and
    files saved by European Excel (semicolons) read fine. ---------- */
 const csvCell = v => { const t = v == null ? "" : String(v); return /[",;\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-/* CSV: one collection or all of them in one file. A file with several collections has a Collection column; every
-   file has a Wishlist column (Yes for wished-for items), so both come back where they were on import. Columns are
-   the fields' names; amounts are written in the currency each item is shown in. */
+/* CSV: one tab or all of them in one file. Every file has a Section column (Games, Consoles…), a Collection column (the
+   name of the collection the item is in) and a Wishlist column (Yes for wished-for items), so everything comes back
+   where it was. Columns are the fields' names; amounts are written in the currency each item is shown in. A CSV can't
+   hold pictures: "Export everything with covers" makes a zip of the CSV and the covers, with a Cover column. */
 const colLabel = k => k === "added" ? "Added" : k;
 function csvColumns(colKeys) {
   const cols = [];
   for (const c of colKeys) for (const f of COLLECTIONS[c].fields) if (!cols.includes(f.label)) cols.push(f.label);
-  return [...(colKeys.length > 1 ? ["Collection"] : []), ...cols, "Added", "Wishlist"];
+  return ["Section", "Collection", ...cols, "Added", "Wishlist"];
 }
-function toCSV(colKeys, entries) {            // entries: [{ colKey, item }]
+function toCSV(colKeys, entries, covers) {    // entries: [{ colKey, item }]
   colKeys = [].concat(colKeys);
-  const head = csvColumns(colKeys);
+  const head = [...csvColumns(colKeys), ...(covers ? ["Cover"] : [])];
   const cell = (colKey, i, h0) => {
-    if (h0 === "Collection") return COLLECTIONS[colKey].label;
+    if (h0 === "Section") return COLLECTIONS[colKey].label;
+    if (h0 === "Collection") return i.wish ? "" : listName(listOf(i));
+    if (h0 === "Cover") return i.cover;
     if (h0 === "Added") return i.added;
     if (h0 === "Wishlist") return i.wish ? "Yes" : "";
     const f = COLLECTIONS[colKey].fields.find(x => x.label === h0); if (!f) return "";
     return MONEY.has(f.k) ? amountIn(i, f.k, shownCur(i)) : i[f.k];
   };
   return "\ufeff" + [head.map(csvCell).join(","), ...entries.map(({ colKey, item }) => head.map(h0 => csvCell(cell(colKey, item, h0))).join(","))].join("\r\n") + "\r\n";
-}function parseCSV(text) {
+}
+/* A zip with the files stored as they are (covers are compressed already), and reading one back, also when another
+   program packed it again with compression. */
+const crc32 = (() => { const t = new Uint32Array(256).map((_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; }); return b => { let c = ~0; for (let k = 0; k < b.length; k++) c = t[(c ^ b[k]) & 255] ^ (c >>> 8); return ~c >>> 0; }; })();
+function makeZip(files) {                      // files: [{ name, bytes }]
+  const parts = [], dir = []; let at = 0, dirLen = 0;
+  for (const { name, bytes } of files) {
+    const nm = new TextEncoder().encode(name), crc = crc32(bytes);
+    const head = (sig, size) => { const d = new DataView(new ArrayBuffer(size)); d.setUint32(0, sig, true); return d; };
+    const l = head(0x04034b50, 30); l.setUint16(4, 20, true); l.setUint16(6, 0x800, true); l.setUint16(12, 0x21, true);
+    l.setUint32(14, crc, true); l.setUint32(18, bytes.length, true); l.setUint32(22, bytes.length, true); l.setUint16(26, nm.length, true);
+    const c = head(0x02014b50, 46); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x800, true); c.setUint16(14, 0x21, true);
+    c.setUint32(16, crc, true); c.setUint32(20, bytes.length, true); c.setUint32(24, bytes.length, true); c.setUint16(28, nm.length, true); c.setUint32(42, at, true);
+    parts.push(l, nm, bytes); dir.push(c, nm); at += 30 + nm.length + bytes.length; dirLen += 46 + nm.length;
+  }
+  const e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, dirLen, true); e.setUint32(16, at, true);
+  const out = new Uint8Array(at + dirLen + 22); let o = 0;
+  for (const p of [...parts, ...dir, e]) { const b = p instanceof DataView ? new Uint8Array(p.buffer) : p; out.set(b, o); o += b.length; }
+  return out;
+}
+function readZip(bytes) {                      // → Map of name → async () => bytes
+  const d = new DataView(bytes.buffer, bytes.byteOffset, bytes.length), files = new Map(); let e = bytes.length - 22;
+  while (e >= 0 && d.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) return files;
+  let p = d.getUint32(e + 16, true);
+  for (let n = d.getUint16(e + 10, true); n > 0 && p + 46 <= bytes.length && d.getUint32(p, true) === 0x02014b50; n--) {
+    const how = d.getUint16(p + 10, true), size = d.getUint32(p + 20, true), nl = d.getUint16(p + 28, true), at = d.getUint32(p + 42, true);
+    files.set(new TextDecoder().decode(bytes.subarray(p + 46, p + 46 + nl)), async () => {
+      const from = at + 30 + d.getUint16(at + 26, true) + d.getUint16(at + 28, true), raw = bytes.slice(from, from + size);
+      if (how === 0) return raw;
+      return new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+    });
+    p += 46 + nl + d.getUint16(p + 30, true) + d.getUint16(p + 32, true);
+  }
+  return files;
+}
+async function exportZip() {
+  const entries = Object.keys(COLLECTIONS).flatMap(colKey => lib[colKey].filter(i => !i.example).map(item => ({ colKey, item })));
+  if (!entries.length) { toast("Nothing to export: no items of your own yet"); return; }
+  toast("Packing the covers…");
+  try {
+    const files = [{ name: "library.csv", bytes: new TextEncoder().encode(toCSV(Object.keys(COLLECTIONS), entries, true)) }]; let missing = 0;
+    for (const { item } of entries) if (item.cover) {
+      const buf = await Store.getCover(item.cover).catch(() => null);
+      if (buf) files.push({ name: "covers/" + item.cover, bytes: new Uint8Array(buf) }); else missing++;
+    }
+    const where = await Store.exportBytes(`memory-archive-${today()}.zip`, makeZip(files));
+    toast(`Exported ${entries.length} with ${files.length - 1} covers to ${where}${missing ? ` (${missing} covers couldn't be read)` : ""}`, missing > 0);
+  } catch (e) { toast("Couldn't export: " + (e.message || e), true); }
+}
+function parseCSV(text) {
   text = text.replace(/^﻿/, "");
   const first = text.split(/\r?\n/, 1)[0], sep = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ";" : ",";
   const rows = []; let row = [], cell = "", q = false;
@@ -1097,22 +1235,31 @@ async function exportCSV(all) {
   try { const where = await Store.exportFile(`example-all-collections.csv`, toCSV(Object.keys(COLLECTIONS), entries)); toast(`Saved an example CSV to ${where}`); if (T) Store.showExports().catch(() => {}); }
   catch (e) { toast("Couldn't save the example: " + e, true); }
 }
-async function importCSV(file) {
-  let rows;
-  try { rows = parseCSV(await file.text()); } catch (e) { toast("Couldn't read that file: " + e, true); return; }
+async function importCSV(text, zip) {          // zip: the files of an export with covers, see readZip
+  const rows = parseCSV(text);
   if (rows.length < 2) { toast("That file has no rows under its header", true); return; }
   const norm = t => String(t || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
-  const heads = rows[0].map(norm), colAt = heads.indexOf("collection"), wishAt = heads.indexOf("wishlist");
-  // which collection a row belongs to: its Collection cell (name or key), else the open one
+  const heads = rows[0].map(norm), wishAt = heads.indexOf("wishlist"), coverAt = heads.indexOf("cover");
+  // which tab a row belongs to: its Section cell (name or key), else the open one
   const byCol = {}; for (const [k, c] of Object.entries(COLLECTIONS)) { byCol[norm(k)] = k; byCol[norm(c.label)] = k; byCol[norm(c.one)] = k; byCol[norm(c.many || "")] = k; }
   byCol.movies = "movies"; byCol.tv = "movies"; byCol.movie = "movies"; byCol.book = "books"; byCol.game = "games"; byCol.console = "consoles";
+  // files saved before there could be several collections had the section in their Collection column
+  let colAt = heads.indexOf("section"), listAt = heads.indexOf("collection");
+  if (colAt < 0 && listAt >= 0 && rows.slice(1).every(r => !String(r[listAt] || "").trim() || byCol[norm(r[listAt])])) { colAt = listAt; listAt = -1; }
+  const listFor = name => { name = String(name || "").trim().slice(0, 40); if (!name) return intoList(); return lib.lists.find(l => l.name.toLowerCase() === name.toLowerCase())?.id || addList(name); };
+  const same = (colKey, i) => dupKey(colKey, i) + (i.wish ? "|w" : "|" + listOf(i));
   const maps = {};
   const fieldMap = colKey => maps[colKey] ||= (() => {
     const m = new Map(); for (const f of COLLECTIONS[colKey].fields) { m.set(norm(f.label), f); m.set(norm(f.k), f); }
     m.set("added", { k: "added" }); m.set("dateadded", { k: "added" }); m.set("name", COLLECTIONS[colKey].fields[0]); return m;
   })();
   const used = new Set(), counts = {}, seen = {};
-  let dup = 0, untitled = 0;
+  let dup = 0, untitled = 0, covers = 0;
+  // a cover from the zip, for a new item or one already here without its own
+  const bringCover = async (item, r) => {
+    const name = zip && coverAt >= 0 ? String(r[coverAt] || "").trim() : "", get = name && zip.get("covers/" + name); if (!get || (item.cover && !hasPoster(item))) return;
+    try { const bytes = await get(); (await createImageBitmap(new Blob([bytes]))).close(); bytes.ext = /\.(webp|png)$/i.exec(name)?.[1].toLowerCase() || "jpg"; await setCover(item, bytes); covers++; } catch (e) { /* not a picture: the item comes without it */ }
+  };
   for (const r of rows.slice(1)) {
     if (!r.some(c => String(c).trim())) continue;
     const colKey = colAt >= 0 ? byCol[norm(r[colAt])] || ui.col : ui.col, m = fieldMap(colKey);
@@ -1127,17 +1274,22 @@ async function importCSV(file) {
     if (!item.title) { untitled++; continue; }
     for (const k of ["price", "value", "target"]) if (known(item[k])) item[k + "Cur"] = item.keepCur || ui.money.cur;
     if (wishAt >= 0 ? /^(yes|y|true|1|x|wishlist)$/i.test(String(r[wishAt] || "").trim()) : ui.shelf === "wish") item.wish = true;
-    seen[colKey] ||= new Set(lib[colKey].map(i => dupKey(colKey, i) + (i.wish ? "|w" : "")));
-    const k = dupKey(colKey, item) + (item.wish ? "|w" : ""); if (seen[colKey].has(k)) { dup++; continue; }
-    seen[colKey].add(k); lib[colKey].push(item); counts[colKey] = (counts[colKey] || 0) + 1;
+    else putIn(item, listAt >= 0 ? listFor(r[listAt]) : intoList());
+    // what was here before the import, so each row matches one item and two copies of a game stay two
+    const here = seen[colKey] ||= lib[colKey].reduce((m2, i) => { const k = same(colKey, i); m2.has(k) ? m2.get(k).push(i) : m2.set(k, [i]); return m2; }, new Map());
+    const twin = here.get(same(colKey, item))?.shift(); if (twin) { dup++; await bringCover(twin, r); continue; }
+    await bringCover(item, r); lib[colKey].push(item); counts[colKey] = (counts[colKey] || 0) + 1;
   }
-  if (colAt >= 0) used.add(colAt); if (wishAt >= 0) used.add(wishAt);
-  const ignored = rows[0].filter((h0, i) => !used.has(i) && String(h0).trim());
+  for (const at of [colAt, listAt, wishAt, zip ? coverAt : -1]) if (at >= 0) used.add(at);
+  // a file of every tab has columns that only some of them use: only a name no tab knows is worth mentioning
+  const ignored = rows[0].filter((h0, i) => !used.has(i) && String(h0).trim() && !Object.keys(COLLECTIONS).some(k => fieldMap(k).has(norm(h0))));
   const added = Object.values(counts).reduce((a, b) => a + b, 0);
-  if (added) { await persist(); render(); }
+  if (added || covers) { await persist(); render(); }
   const into = Object.entries(counts).map(([k, n]) => `${n} into ${COLLECTIONS[k].label}`).join(", ");
-  toast([added ? `Imported ${into}` : "Nothing new to import", dup && `${dup} already there`, untitled && `${untitled} without a title`, ignored.length && `ignored columns: ${ignored.join(", ")}`].filter(Boolean).join(" · "), !added && !dup);
-}$("csv-export").addEventListener("click", () => { settings.close(); exportCSV(false); });
+  toast([added ? `Imported ${into}` : "Nothing new to import", covers && `${covers} covers`, dup && `${dup} already there`, untitled && `${untitled} without a title`, ignored.length && `ignored columns: ${ignored.join(", ")}`].filter(Boolean).join(" · "), !added && !dup);
+}
+$("zip-export").addEventListener("click", () => { settings.close(); exportZip(); });
+$("csv-export").addEventListener("click", () => { settings.close(); exportCSV(false); });
 $("csv-export-all").addEventListener("click", () => { settings.close(); exportCSV(true); });
 $("csv-example").addEventListener("click", () => { settings.close(); exampleCSV(); });
 $("csv-folder").addEventListener("click", () => Store.showExports().catch(e => toast("Couldn't open the folder: " + e, true)));
@@ -1246,13 +1398,15 @@ async function importOther(file) {
   let rows;
   try {
     let text = binary ? null : new TextDecoder().decode(bytes);
+    const zip = binary && bytes[0] === 0x50 ? readZip(bytes) : null;
+    if (zip?.has("library.csv")) return importCSV(new TextDecoder().decode(await zip.get("library.csv")()), zip);
     if (binary) {
       const r = await Store.openImport(bytes);
       if (r.kind === "gameye") { rows = r.rows.filter(x => x.title).map(fromGameye); } else text = r.text;
     }
     if (text != null) {
       const t = parseCSV(text), head = t[0]?.map(x => x.trim().toLowerCase()) || [];
-      if (!head.includes("product-name") || !head.includes("console-name")) return importCSV(file);
+      if (!head.includes("product-name") || !head.includes("console-name")) return importCSV(text);
       rows = t.slice(1).filter(r => r.some(Boolean)).map(r => fromPriceCharting(Object.fromEntries(head.map((k, i) => [k, (r[i] ?? "").trim()]))));
     }
   } catch (e) { toast("Couldn't read that file: " + (e.message || e), true); return; }
@@ -1273,7 +1427,7 @@ async function importOther(file) {
       }
       changed ? updated++ : same++;
     } else {
-      item.id = uid(); item.added ||= today(); lib[colKey].push(item); addedNow.add(item.id); counts[colKey]++;
+      item.id = uid(); item.added ||= today(); putIn(item, intoList()); lib[colKey].push(item); addedNow.add(item.id); counts[colKey]++;
     }
   }
   if (counts.games || counts.consoles || updated || valued) { await persist(); render(); setTimeout(announceTargets, 4000); }
@@ -1288,16 +1442,75 @@ async function importOther(file) {
    instead of what was paid; once its current value is at or below the target it's marked ✓ (in the list, on its
    cover, in its panel), and the app says so when it starts and after current values change. "I bought it" moves it
    into the collection with today's date. ---------- */
-for (const b of document.querySelectorAll(".shelf button")) b.addEventListener("click", () => {
-  const shelf = b.dataset.shelf === "wish" ? "wish" : "owned"; if ((ui.shelf || "owned") === shelf) return;
+function showShelf(shelf, list = ui.list) {
   if (ui.sel || ui.isNew) closePanel();
-  ui.shelf = shelf; ui.picked.clear(); keepUi(); Wall.reset(); render(); $("main").scrollTop = 0;
+  ui.shelf = shelf; ui.list = list; ui.picked.clear(); bulkUndo = null; keepUi(); Wall.reset(); render(); $("main").scrollTop = 0;
+}
+for (const b of document.querySelectorAll(".shelf [data-shelf]")) b.addEventListener("click", () => {
+  const shelf = b.dataset.shelf; if ((ui.shelf || "owned") !== shelf) showShelf(shelf); else if (shelf === "owned") ListMenu.toggle();
 });
+
+/* ---------- the collections menu (▾ next to the open collection's name): switch, add, rename, choose the main one,
+   delete. Deleting a collection never deletes its items: they move to the main one. ---------- */
+const ListMenu = (() => {
+  const box = $("list-menu"), btn = $("list-menu-btn"); let mode = "";
+  const row = (text, run, props = {}, ...kids) => { const b = h("button", { type: "button", className: "menu-row", ...props }, h("span", { className: "menu-t", textContent: text }), ...kids); b.addEventListener("click", run); return b; };
+  const save = async () => { await persist(); render(); };
+  function nameForm(value, label, done) {
+    const input = h("input", { value, maxLength: 40, ariaLabel: "Collection name", placeholder: "Name, such as For sale", autocomplete: "off", spellcheck: false }), note = h("small", { className: "menu-note" });
+    const f = h("form", { className: "menu-form" }, input, h("div", { className: "row" }, h("button", { className: "btn small primary", textContent: label }), h("button", { type: "button", className: "btn small quiet", textContent: "Cancel", onclick: () => draw("") })), note);
+    f.addEventListener("submit", e => {
+      e.preventDefault(); const name = input.value.trim().replace(/\s+/g, " ");
+      if (!name) { note.textContent = "Type a name first."; return; }
+      if (name.toLowerCase() !== value.toLowerCase() && [...lib.lists.map(l => l.name), "Wishlist", "All collections"].some(n => n.toLowerCase() === name.toLowerCase())) { note.textContent = "That name is taken."; return; }
+      done(name);
+    });
+    setTimeout(() => { input.focus(); input.select(); }, 0);
+    return f;
+  }
+  function draw(m) {
+    mode = m;
+    const open = ui.shelf === "wish" ? null : ui.list, one = lib.lists.find(l => l.id === open), home = lib.home, many = lib.lists.length > 1;
+    const entry = (id, name) => row(name, () => { close(); showShelf("owned", id); }, { ariaCurrent: String(id === open) },
+      ...(many && id === home ? [h("span", { className: "tag", textContent: "Main" })] : []), h("span", { className: "n", textContent: inListCount(id) || "" }));
+    const kids = [...lib.lists.map(l => entry(l.id, l.name)), ...(many ? [entry("all", "All collections")] : []), h("hr")];
+    if (mode === "new") kids.push(nameForm("", "Create", async name => { const id = addList(name); close(); showShelf("owned", id); await save(); toast(`Created ${name}`); }));
+    else if (mode === "rename" && one) kids.push(nameForm(one.name, "Rename", async name => { one.name = name; close(); await save(); }));
+    else if (mode === "delete" && one) {
+      const n = inListCount(one.id);
+      kids.push(h("div", { className: "menu-form" }, h("small", { className: "menu-note", textContent: n ? `Delete ${one.name}? Its ${n} ${n === 1 ? "item moves" : "items move"} to ${listName(home)}.` : `Delete ${one.name}? It's empty.` }),
+        h("div", { className: "row" }, h("button", { type: "button", className: "btn small danger", textContent: "Delete collection", onclick: async () => {
+          const gone = one.id;
+          for (const c of Object.keys(COLLECTIONS)) for (const i of lib[c]) if (!i.wish && listOf(i) === gone) putIn(i, home);
+          lib.lists = lib.lists.filter(l => l.id !== gone); close(); showShelf("owned", home); await save(); toast(`Deleted ${one.name}`);
+        } }), h("button", { type: "button", className: "btn small quiet", textContent: "Cancel", onclick: () => draw("") }))));
+    } else {
+      kids.push(row("New collection…", () => draw("new")));
+      if (one) kids.push(row(`Rename ${one.name}…`, () => draw("rename")));
+      if (one && one.id !== home) kids.push(row(`Make ${one.name} the main one`, async () => { lib.home = one.id; close(); await save(); toast(`${one.name} is now the main collection: it opens first`); }), row(`Delete ${one.name}…`, () => draw("delete"), { className: "menu-row danger" }));
+    }
+    box.replaceChildren(...kids);
+  }
+  function open() {
+    draw(""); box.hidden = false; btn.setAttribute("aria-expanded", "true");
+    const r = btn.parentElement.getBoundingClientRect();
+    box.style.left = Math.max(8, Math.min(r.left, innerWidth - box.offsetWidth - 8)) + "px"; box.style.top = r.bottom + 6 + "px";
+    box.querySelector("[aria-current=true]")?.focus({ preventScroll: true });
+  }
+  function close() { box.hidden = true; btn.setAttribute("aria-expanded", "false"); }
+  btn.addEventListener("click", () => box.hidden ? open() : close());
+  document.addEventListener("pointerdown", e => { if (!box.hidden && !box.contains(e.target) && !e.target.closest(".shelf")) close(); });
+  box.addEventListener("keydown", e => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!step || e.target.matches("input")) return;
+    e.preventDefault(); e.stopPropagation(); const all = [...box.querySelectorAll("button")]; all[(all.indexOf(document.activeElement) + step + all.length) % all.length]?.focus();
+  });
+  return { toggle: () => box.hidden ? open() : close(), close: () => { if (box.hidden) return false; if (mode) draw(""); else { close(); btn.focus(); } return true; } };
+})();
 $("got-it").addEventListener("click", async () => {
   const item = current(); if (!item?.wish) return;
-  delete item.wish; item.boughtOn = today();
+  delete item.wish; item.boughtOn = today(); putIn(item, lib.home);
   await persist(); closePanel(); render();
-  toast(`${item.title} moved to your ${COLLECTIONS[ui.col].label}. Add what you paid in its panel.`);
+  toast(`${item.title} moved to ${listName(lib.home)}. Add what you paid in its panel.`);
 });
 function announceTargets() {
   const hits = Object.keys(COLLECTIONS).flatMap(c => lib[c].filter(reached));
@@ -1338,7 +1551,7 @@ function histogram(title, values, fmt, diverging) {
   const step = niceStep(hi - lo || 1, 10), start = Math.floor(lo / step) * step, nb = Math.max(1, Math.ceil((hi - start) / step + 1e-9));
   const bins = Array.from({ length: nb }, (_, b) => ({ a: start + b * step, n: 0 }));
   for (const v of values) bins[Math.min(nb - 1, Math.floor((v - start) / step))].n++;
-  const W = 340, H = 150, L = 30, B = 22, max = Math.max(...bins.map(b => b.n)), bw = (W - L) / nb;
+  const W = Box.w, H = Box.h, L = 30, B = 22, max = Math.max(...bins.map(b => b.n)), bw = (W - L) / nb;
   const yStep = niceStep(max, 4); let grid = "";
   for (let y = 0; y <= max; y += yStep) { const yy = H - B - y / max * (H - B - 10); grid += `<line x1="${L}" x2="${W}" y1="${yy}" y2="${yy}" class="st-grid-l"/><text x="${L - 6}" y="${yy + 3}" class="st-ax" text-anchor="end">${y}</text>`; }
   const bars = bins.map((b, k) => {
@@ -1356,23 +1569,24 @@ function valueOverTime(all, cur) {
   const months = [...new Set(dated.map(d => d.m))].sort(); const first = months[0], last = months[months.length - 1];
   const seq = []; for (let [y, m] = first.split("-").map(Number); `${y}-${String(m).padStart(2, "0")}` <= last; m === 12 ? (y++, m = 1) : m++) seq.push(`${y}-${String(m).padStart(2, "0")}`);
   let sp = 0, wv = 0; const pts = seq.map(m => { for (const d of dated) if (d.m === m) { sp += d.p; wv += d.v; } return { m, sp, wv }; });
-  const W = 1200, H = 260, L = 64, B = 24, T = 12, max = Math.max(...pts.map(p => Math.max(p.sp, p.wv))) || 1, n = pts.length;
+  const W = Box.ww, H = Box.h - 24, L = 64, B = 24, T = 12, max = Math.max(...pts.map(p => Math.max(p.sp, p.wv))) || 1, n = pts.length;
   const x = k => L + (n === 1 ? 0 : k / (n - 1) * (W - L - 8)), y = v => H - B - v / max * (H - B - T);
   const line = key => pts.map((p, k) => `${k ? "L" : "M"}${x(k).toFixed(1)},${y(p[key]).toFixed(1)}`).join("");
   const yStep = niceStep(max, 4); let grid = "";
   for (let v = 0; v <= max; v += yStep) grid += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="st-grid-l"/><text x="${L - 6}" y="${y(v) + 3}" class="st-ax" text-anchor="end">${esc(money(v, cur).replace(/[.,]00$/, ""))}</text>`;
-  const years = seq.map((m, k) => [m, k]).filter(([m]) => m.endsWith("-01")).map(([m, k]) => `<text x="${x(k)}" y="${H - 6}" class="st-ax" text-anchor="middle">${m.slice(0, 4)}</text>`).join("");
+  const jan = seq.map((m, k) => [m, k]).filter(([m]) => m.endsWith("-01")), skip = Math.ceil(jan.length / Math.max(1, (W - L) / 42));
+  const years = jan.filter((_, k) => k % skip === 0).map(([m, k]) => `<text x="${x(k)}" y="${H - 6}" class="st-ax" text-anchor="middle">${m.slice(0, 4)}</text>`).join("");
   const area = `${line("wv")}L${x(n - 1)},${H - B}L${x(0)},${H - B}Z`;
   const hit = pts.map((p, k) => `<rect class="st-hit" x="${(x(k) - (W - L) / n / 2).toFixed(1)}" y="${T}" width="${Math.max(2, (W - L) / n).toFixed(1)}" height="${H - B - T}" data-x="${x(k).toFixed(1)}" data-tip="${p.m}: spent ${esc(money(p.sp, cur))} · worth now ${esc(money(p.wv, cur))}"/>`).join("");
   const lp = pts[n - 1];
-  return `<section class="st-card st-wide"><h3>Value over time</h3><ul class="st-legend st-legend-row"><li><i class="c1"></i><span>Worth now, of what you owned by then</span></li><li><i class="c2"></i><span>Spent so far</span></li></ul>
+  return `<section class="st-card st-time"><h3>Value over time</h3><ul class="st-legend st-legend-row"><li><i class="c1"></i><span>Worth now, of what you owned by then</span></li><li><i class="c2"></i><span>Spent so far</span></li></ul>
     <svg viewBox="0 0 ${W} ${H}" class="st-svg" role="img" aria-label="Value over time">${grid}<path class="st-area" d="${area}"/><path class="st-line l1" d="${line("wv")}"/><path class="st-line l2" d="${line("sp")}"/>
     <circle class="st-dot c1" cx="${x(n - 1)}" cy="${y(lp.wv)}" r="4"/><circle class="st-dot c2" cx="${x(n - 1)}" cy="${y(lp.sp)}" r="4"/>${years}<line class="st-cross" x1="0" x2="0" y1="${T}" y2="${H - B}" visibility="hidden"/>${hit}</svg></section>`;
 }
 function scatter(all, cur) {
   const pts = all.map(i => [i, amountIn(i, "price", cur), amountIn(i, "value", cur)]).filter(p => p[1] !== undefined && p[2] !== undefined);
   if (pts.length < 3) return "";
-  const W = 340, H = 220, L = 40, B = 24, T = 10, max = Math.max(...pts.flatMap(p => [p[1], p[2]])) || 1;
+  const W = Box.w, H = Box.h - 36, L = 40, B = 24, T = 10, max = Math.max(...pts.flatMap(p => [p[1], p[2]])) || 1;
   const x = v => L + v / max * (W - L - 8), y = v => H - B - v / max * (H - B - T);
   const st = niceStep(max, 4); let grid = "";
   for (let v = 0; v <= max; v += st) grid += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="st-grid-l"/><text x="${L - 6}" y="${y(v) + 3}" class="st-ax" text-anchor="end">${Math.round(v)}</text><text x="${x(v)}" y="${H - 6}" class="st-ax" text-anchor="middle">${Math.round(v)}</text>`;
@@ -1383,7 +1597,7 @@ function scatter(all, cur) {
 }
 function columns(title, rows) {
   if (!rows.length) return "";
-  const W = 340, H = 150, L = 26, B = 22, max = Math.max(...rows.map(r => r[1])), bw = (W - L) / rows.length;
+  const W = Box.w, H = Box.h, L = 26, B = 22, max = Math.max(...rows.map(r => r[1])), bw = (W - L) / rows.length;
   const st = niceStep(max, 4); let grid = "";
   for (let v = 0; v <= max; v += st) { const yy = H - B - v / max * (H - B - 10); grid += `<line x1="${L}" x2="${W}" y1="${yy}" y2="${yy}" class="st-grid-l"/><text x="${L - 6}" y="${yy + 3}" class="st-ax" text-anchor="end">${v}</text>`; }
   const every = Math.ceil(rows.length / 8);
@@ -1397,6 +1611,8 @@ function rankBars(title, rows, fmt, signedCls) {
   const top = Math.max(...rows.map(r => Math.abs(r[1]))) || 1;
   return `<section class="st-card"><h3>${esc(title)}</h3><div class="st-bars">${rows.map(([k, n]) => `<div class="st-row" data-tip="${esc(k)}: ${esc(fmt(n))}"><span class="st-k">${esc(k)}</span><span class="st-bar"><i class="${signedCls ? (n < 0 ? "c-neg" : "c-pos") : "c1"}" style="width:${Math.max(2, Math.abs(n) / top * 100)}%"></i></span><span class="st-n">${esc(fmt(n))}</span></div>`).join("")}</div></section>`;
 }
+const Box = { w: 340, ww: 1200, h: 150, span: 1, drawn: "" };     // the space inside a chart's box, set by renderStats
+new ResizeObserver(() => requestAnimationFrame(() => { const m = $("main"); if (ui.view === "stats" && Box.drawn !== m.clientWidth + "x" + m.clientHeight) renderStats(); })).observe($("main"));
 function renderStats() {
   const col = COLLECTIONS[ui.col], all = owned(ui.col), cur = ui.money.cur, m = n => money(n, cur);
   const count = f => { const mp = new Map(); for (const i of all) { const k = f(i) || "Not set"; mp.set(k, (mp.get(k) || 0) + 1); } return [...mp].sort((a, b) => (a[0] === "Not set") - (b[0] === "Not set") || b[1] - a[1]); };
@@ -1411,12 +1627,34 @@ function renderStats() {
   const has = k => col.fields.some(f => f.k === k);
   const short = n => money(n, cur).replace(/[.,]00(?=\D*$)/, "");
   if (!all.length) { $("stats").innerHTML = `<p class="st-empty">Stats appear once ${esc(col.many || col.label.toLowerCase())} are in the collection.</p>`; return; }
+  // The page is filled edge to edge with equal boxes: as many columns as fit, every row the same height (stretched to the
+  // bottom of the window when there's room), and Value over time takes the cells that would be left over.
+  const charts = () => [
+    valueOverTime(all, cur),
+    donut(label(ui.col, groupKey), count(i => i[groupKey])),
+    has("region") ? donut("Region", count(i => i.region)) : "",
+    has("condition") ? donut("Condition", count(i => i.condition)) : "",
+    has("completeness") ? donut("Completeness", count(i => i.completeness)) : "",
+    ui.col === "movies" ? donut("Type", count(i => i.kind)) : "",
+    ui.col === "books" ? donut("Language", count(i => i.language)) : "",
+    histogram("What you paid", all.map(i => amountIn(i, "price", cur)).filter(v => v !== undefined), short),
+    histogram("What it's worth now", all.map(i => amountIn(i, "value", cur)).filter(v => v !== undefined), short),
+    histogram("Profit per item", withBoth.map(profitOf), n => (n > 0 ? "+" : "") + short(n), true),
+    scatter(all, cur),
+    columns("Bought or added, by year", years),
+    rankBars("Most valuable", byValue.slice(0, 10).map(i => [i.title, amountIn(i, "value", cur)]), m),
+    rankBars("Biggest gains", gains.filter(i => profitOf(i) > 0).slice(0, 8).map(i => [i.title, profitOf(i)]), n => signed(n), true),
+    rankBars("Biggest losses", gains.filter(i => profitOf(i) < 0).slice(-8).reverse().map(i => [i.title, profitOf(i)]), n => signed(n), true)].filter(Boolean);
+  const main = $("main"), rem = parseFloat(getComputedStyle(document.documentElement).fontSize), pad = getComputedStyle(main), gap = .75 * rem;
+  const wide = main.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight), cols = Math.max(1, Math.min(6, Math.floor((wide + gap) / (23 * rem + gap))));
+  Box.span = 1; const list = charts(), first = list[0]?.includes("st-time") ? 1 : 0, rest = list.length - first;
+  Box.span = first ? cols - rest % cols : 1; const rows = Math.ceil((rest + (first ? Box.span : 0)) / cols);
+  const tiles = wide < 46 * rem ? 2 : 1, free = main.clientHeight - parseFloat(pad.paddingTop) * 2 - tiles * 6.75 * rem - (tiles + rows) * gap;
+  const high = Math.max(20 * rem, Math.min(34 * rem, free / rows)), cell = (wide - (cols - 1) * gap) / cols;
+  Box.w = (cell - 2.25 * rem) / 1.15; Box.ww = (cell * Box.span + (Box.span - 1) * gap - 2.25 * rem) / 1.15; Box.h = (high - 4.25 * rem) / 1.15;
+  $("stats").style.cssText = `--st-cols:${cols};--st-row:${high.toFixed(1)}px;--st-span:${Box.span}`; Box.drawn = main.clientWidth + "x" + main.clientHeight;
   $("stats").innerHTML = `<div class="st-tiles">${tile(col.label, String(all.length), wish.length ? `${wish.length} on the wishlist${hit ? `, ${hit} at target` : ""}` : "")}${tile("Spent", m(sumIn("price")), `${all.filter(i => known(i.price)).length} with a price`)}${tile("Worth now", m(sumIn("value")), `${all.filter(i => known(i.value)).length} with a current value`)}${tile(profit >= 0 ? "Profit" : "Loss", (profit >= 0 ? "+" : "−") + m(Math.abs(profit)), `on ${withBoth.length} with both prices`, profit >= 0 ? "pos" : "neg")}</div>
-    <div class="st-grid">${valueOverTime(all, cur)}
-    ${donut(label(ui.col, groupKey), count(i => i[groupKey]))}${has("region") ? donut("Region", count(i => i.region)) : ""}${has("condition") ? donut("Condition", count(i => i.condition)) : ""}${has("completeness") ? donut("Completeness", count(i => i.completeness)) : ""}${ui.col === "movies" ? donut("Type", count(i => i.kind)) : ""}${ui.col === "books" ? donut("Language", count(i => i.language)) : ""}
-    ${histogram("What you paid", all.map(i => amountIn(i, "price", cur)).filter(v => v !== undefined), short)}${histogram("What it's worth now", all.map(i => amountIn(i, "value", cur)).filter(v => v !== undefined), short)}${histogram("Profit per item", withBoth.map(profitOf), n => (n > 0 ? "+" : "") + short(n), true)}
-    ${scatter(all, cur)}${columns("Bought or added, by year", years)}
-    ${rankBars("Most valuable", byValue.slice(0, 10).map(i => [i.title, amountIn(i, "value", cur)]), m)}${rankBars("Biggest gains", gains.filter(i => profitOf(i) > 0).slice(0, 8).map(i => [i.title, profitOf(i)]), n => signed(n), true)}${rankBars("Biggest losses", gains.filter(i => profitOf(i) < 0).slice(-8).reverse().map(i => [i.title, profitOf(i)]), n => signed(n), true)}</div>
+    <div class="st-grid">${charts().join("")}</div>
     <div class="st-tip" id="st-tip" hidden></div>`;
 }
 // one tooltip for every chart: follows the pointer over anything with data-tip; the value-over-time chart also
@@ -1450,6 +1688,10 @@ function renderBulk() {
   $("bulk-editions").replaceChildren(...[...eds].sort().map(e => h("option", { value: e })));
   $("bulk-apply").textContent = `Apply to ${n}`;
   $("bulk-undo").hidden = !bulkUndo;
+  $("bulk-delete").textContent = $("bulk-delete").classList.contains("armed") ? `Click again to delete ${n}` : `Delete ${n}`;
+  $("bulk-list-wrap").hidden = lib.lists.length < 2 || ui.shelf === "wish";
+  const sig = lib.lists.map(l => l.id + l.name).join("|");
+  if ($("bulk-list").dataset.sig !== sig) { $("bulk-list").replaceChildren(h("option", { value: "", textContent: "Leave where it is" }), ...lib.lists.map(l => h("option", { value: l.id, textContent: l.name }))); $("bulk-list").dataset.sig = sig; }
 }
 $("list").addEventListener("click", e => {
   const box = e.target.closest("input.pick-one, input.pick-all, td.pick, th.pick"); if (!box) return;
@@ -1471,26 +1713,43 @@ $("bulk-edition-clear").addEventListener("change", e => { if (e.target.checked) 
 $("bulk-apply").addEventListener("click", async () => {
   const col = COLLECTIONS[ui.col], region = $("bulk-region-wrap").hidden ? "\u0000keep" : $("bulk-region").value;
   const edition = $("bulk-edition").value.trim(), clearEd = $("bulk-edition-clear").checked;
-  if (region === "\u0000keep" && !edition && !clearEd) { toast("Choose a region or an edition to set first", true); return; }
+  const to = $("bulk-list-wrap").hidden ? "" : $("bulk-list").value;
+  if (region === "\u0000keep" && !edition && !clearEd && !to) { toast("Choose what to change first", true); return; }
   const picked = items().filter(i => ui.picked.has(i.id));
-  bulkUndo = picked.map(i => ({ i, region: i.region, edition: i.edition }));
+  bulkUndo = picked.map(i => ({ i, region: i.region, edition: i.edition, list: i.list }));
   for (const i of picked) {
     if (region !== "\u0000keep") { if (region) i.region = region; else delete i.region; }
     if (edition) i.edition = edition; else if (clearEd) delete i.edition;
+    if (to) putIn(i, to);
   }
+  $("bulk-list").value = "";
   await persist(); render();
   const what = [region !== "\u0000keep" && (region ? `region ${region}` : "no region"), edition ? `edition “${edition}”` : clearEd && "no edition"].filter(Boolean).join(" and ");
-  toast(`Set ${what} on ${picked.length} ${picked.length === 1 ? col.one : col.many || col.label.toLowerCase()}`);
+  const n = `${picked.length} ${picked.length === 1 ? col.one : col.many || col.label.toLowerCase()}`;
+  toast([what && `Set ${what} on ${n}`, to && `${what ? "moved them" : `Moved ${n}`} to ${listName(to)}`].filter(Boolean).join(" and "));
 });
 $("bulk-undo").addEventListener("click", async () => {
   if (!bulkUndo) return;
-  for (const { i, region, edition } of bulkUndo) {
+  for (const { i, region, edition, list } of bulkUndo) {
+    if (list === undefined) delete i.list; else i.list = list;
     if (region === undefined) delete i.region; else i.region = region;
     if (edition === undefined) delete i.edition; else i.edition = edition;
   }
   bulkUndo = null; await persist(); render(); toast("Undone");
 });
-$("bulk-done").addEventListener("click", () => { ui.picked.clear(); bulkUndo = null; $("bulk-edition").value = ""; $("bulk-edition-clear").checked = false; render(); });
+function endBulk() { ui.picked.clear(); bulkUndo = null; $("bulk-edition").value = ""; $("bulk-edition-clear").checked = false; $("bulk-delete").classList.remove("armed"); render(); }
+$("bulk-done").addEventListener("click", endBulk);
+// like Delete in the panel: the first click arms it, the second within 3 s deletes
+$("bulk-delete").addEventListener("click", async () => {
+  const b = $("bulk-delete"), gone = items().filter(i => ui.picked.has(i.id)); if (!gone.length) return;
+  if (!b.classList.contains("armed")) { b.classList.add("armed"); renderBulk(); clearTimeout(b.t); b.t = setTimeout(() => { b.classList.remove("armed"); renderBulk(); }, 3000); return; }
+  clearTimeout(b.t); const ids = new Set(gone.map(i => i.id)), col = COLLECTIONS[ui.col];
+  lib[ui.col] = lib[ui.col].filter(i => !ids.has(i.id));
+  if (ids.has(ui.sel)) closePanel();
+  endBulk(); await persist();
+  for (const i of gone) if (i.cover) { Store.delCover(i.cover).catch(() => {}); dropCopies(i.cover); }
+  toast(`Deleted ${gone.length} ${gone.length === 1 ? col.one : col.many || col.label.toLowerCase()}`);
+});
 
 /* ---------- keeping current values current. With a PriceCharting API token (paid subscription, Settings → Prices)
    every item that came from a PriceCharting export (or was matched by barcode) is updated once a day, one request a
@@ -1672,7 +1931,8 @@ $("search-on").addEventListener("click", async e => {
   const cur = ui.money.cur, base = b.dataset.site;
   const site = base === "pricecharting" ? base : base === "amazon" ? (cur === "EUR" ? "amazon-de" : cur === "JPY" ? "amazon-jp" : "amazon-com") : `${base}-${cur === "EUR" ? "de" : "com"}`;
   const q = searchWords(item);
-  if (T) { try { await T.core.invoke("open_search", { site, query: q }); } catch (err) { toast("Couldn't open the browser: " + err, true); } }
+  b.disabled = true; setTimeout(() => { b.disabled = false; }, 2500);      // one click, one tab
+  if (T) { try { await T.core.invoke("open_search", { site, query: q }); toast(`Opened ${b.textContent} in your browser`); } catch (err) { toast("Couldn't open the browser: " + err, true); } }
   else {
     const enc = encodeURIComponent(q).replace(/%20/g, "+"), urls = { "ebay-sold-de": `https://www.ebay.de/sch/i.html?_nkw=${enc}&LH_Sold=1&LH_Complete=1`, "ebay-sold-com": `https://www.ebay.com/sch/i.html?_nkw=${enc}&LH_Sold=1&LH_Complete=1`,
       "ebay-de": `https://www.ebay.de/sch/i.html?_nkw=${enc}`, "ebay-com": `https://www.ebay.com/sch/i.html?_nkw=${enc}`, "amazon-de": `https://www.amazon.de/s?k=${enc}`,
@@ -1731,7 +1991,7 @@ async function lookupWikidata(q, colKey) {
 }
 function refreshPanel(item) {
   const col = COLLECTIONS[ui.col];
-  $("fields").replaceChildren(...fieldsFor(item).map(f => fieldEl(f, item)));
+  $("fields").replaceChildren(...panelFields(item));
   $("got-it").hidden = !item.wish || ui.isNew;
   $("cover-preview").replaceWith(Object.assign(coverEl(item), { id: "cover-preview", className: "cover big" }));
   $("photo-clear").hidden = !item.cover;
@@ -1740,17 +2000,18 @@ function refreshPanel(item) {
 async function applyLookup(r) {
   const item = current(); if (!item) return;
   const col = COLLECTIONS[ui.col]; let filled = 0;
-  item.title = r.title;
+  item.title = r.title; delete item.example;
   for (const [k, v] of Object.entries(r.fields)) if (v != null && v !== "" && (item[k] == null || item[k] === "") && col.fields.some(f => f.k === k)) { item[k] = v; filled++; }
   $("lookup-results").replaceChildren(); $("lookup-note").textContent = "";
   let coverNote = "";
-  if (r.image && !item.cover) {
+  if (r.image && (!item.cover || hasPoster(item))) {
     $("lookup-note").textContent = "Getting the cover…";
     try {
       await setCover(item, await shrink(new Blob([await Store.fetchImage(r.image)]))); coverNote = " and the cover";
-    } catch (e) { coverNote = " (couldn't get the cover: " + e + ")"; }
+    } catch (e) { coverNote = " (couldn't get the cover: " + e + ")"; await redrawPoster(item); }
     $("lookup-note").textContent = "";
   } else if (r.image) coverNote = " (kept your own cover)";
+  else await redrawPoster(item);
   refreshPanel(item);
   if (!ui.isNew) { await persist(); render(); }
   toast(`Filled ${filled} field${filled === 1 ? "" : "s"}${coverNote}`);

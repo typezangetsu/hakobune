@@ -16,8 +16,9 @@
     <button role="tab" type="button" data-col="movies" aria-selected="false">Movies &amp; TV <span class="n" id="n-movies"></span></button>
     <button role="tab" type="button" data-col="books" aria-selected="false">Books <span class="n" id="n-books"></span></button>
   </div>
-  <div class="shelf" role="radiogroup" aria-label="Show">
-    <button type="button" role="radio" data-shelf="owned" aria-checked="true">Collection</button>
+  <div class="shelf" role="group" aria-label="Show">
+    <button type="button" role="radio" data-shelf="owned" aria-checked="true"><span id="list-name">Collection</span></button>
+    <button type="button" class="more" id="list-menu-btn" aria-haspopup="true" aria-expanded="false" aria-label="Collections: switch, add, rename" title="Collections: switch, add, rename">▾</button>
     <button type="button" role="radio" data-shelf="wish" aria-checked="false">Wishlist <span class="n" id="n-wish"></span></button>
   </div>
   <input id="q" class="search" type="search" placeholder="Search" aria-label="Search this collection" autocomplete="off" spellcheck="false">
@@ -60,7 +61,7 @@
       <div class="cover big" id="cover-preview"></div>
       <div class="cover-actions">
         <label class="btn small">Choose photo…<input type="file" id="photo" accept="image/*" hidden></label>
-        <button type="button" class="btn small quiet" id="photo-clear">Remove</button>
+        <button type="button" class="btn small quiet" id="photo-clear">Remove photo</button>
       </div>
     </div>
     <div class="lookup" id="lookup">
@@ -86,14 +87,17 @@
   </form>
 </aside>
 
+<div class="menu" id="list-menu" hidden role="dialog" aria-label="Collections"></div>
 <div class="bulk" id="bulk" hidden role="region" aria-label="Edit the selected items">
   <span class="bulk-n" id="bulk-n"></span>
   <label id="bulk-region-wrap">Region <select id="bulk-region"></select></label>
   <label>Edition <input id="bulk-edition" list="bulk-editions" placeholder="Leave as it is" autocomplete="off"></label>
   <label class="check"><input type="checkbox" id="bulk-edition-clear"> Remove edition</label>
+  <label id="bulk-list-wrap" hidden>Move to <select id="bulk-list"></select></label>
   <button type="button" class="btn small primary" id="bulk-apply">Apply</button>
   <button type="button" class="btn small quiet" id="bulk-undo" hidden>Undo</button>
-  <button type="button" class="btn small quiet" id="bulk-done">Done</button>
+  <button type="button" class="btn small danger" id="bulk-delete">Delete</button>
+  <button type="button" class="btn small quiet" id="bulk-done" title="Esc">Done</button>
   <datalist id="bulk-editions"></datalist>
 </div>
 <div class="remind" id="remind" hidden role="status">
@@ -138,8 +142,8 @@
         </fieldset>
       </section>
       <section>
-        <h3>Collections</h3>
-        <p class="hint">Hidden collections keep everything in them; show them again any time.</p>
+        <h3>Tabs</h3>
+        <p class="hint">Hidden tabs keep everything in them; show them again any time. To add or rename a collection, use the ▾ next to its name at the top.</p>
         <div class="opts" id="col-toggles"></div>
       </section>
       <section>
@@ -173,8 +177,9 @@
       </section>
       <section>
         <h3>Import and export</h3>
-        <p class="hint" id="csv-hint">CSV files open in Excel, Numbers, LibreOffice and Google Sheets. Export one collection or everything in one file (it gets a Collection column); the Wishlist column keeps wished-for items apart. Import… takes either: rows go to the collection named in their Collection column, or to the open one. Title is the only column needed, and rows already here are skipped. Exports from other collection apps can be imported too: their games and consoles go to their own collections, items already here are filled in rather than added twice, and a newer export updates current values.</p>
+        <p class="hint" id="csv-hint">To move or back up everything, export with covers: one zip with the list and every picture. CSV files open in Excel, Numbers, LibreOffice and Google Sheets, but hold no pictures. Import… takes either and puts every row back in its tab, collection or wishlist; rows already here are skipped (a missing cover is filled in). In your own CSV, Title is the only column needed. Exports from other collection apps can be imported too: items already here are filled in rather than added twice, and a newer export updates current values.</p>
         <div class="row">
+          <button type="button" class="btn small" id="zip-export">Export everything with covers</button>
           <button type="button" class="btn small" id="csv-export">Export as CSV</button>
           <button type="button" class="btn small" id="csv-export-all">Export everything as CSV</button>
           <label class="btn small" id="csv-import-label">Import…<input type="file" id="csv-import" accept=".csv,text/csv,.zip,.ged,.db" hidden></label>
@@ -184,7 +189,7 @@
       </section>
       <section>
         <h3>Examples</h3>
-        <p class="hint">Made-up items with generated posters and every field filled in (prices, current values, dates, regions, a wishlist), to try the Wall, the globe and Stats with full collections. Removing deletes only these, in every collection.</p>
+        <p class="hint">Made-up items with generated posters and every field filled in (prices, current values, dates, regions, a wishlist), to try the Wall, the globe and Stats with a full library. Removing deletes only these, in every tab; one you renamed or gave a cover counts as yours and stays.</p>
         <div class="row"><button type="button" class="btn small" id="examples-add">Add 100 examples</button><button type="button" class="btn small quiet" id="examples-remove">Remove examples</button></div>
       </section>
       <section>
