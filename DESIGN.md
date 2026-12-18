@@ -15,7 +15,7 @@ back up.
   Stats view.
 - **Data:** inside the app's own folder (library.json holding both collections + covers/), so it moves, backs up and can be given away as one
   folder. Backup = one file with everything (covers included); restore merges; CSV export for spreadsheets.
-- **Metadata (optional, when online):** books from Open Library (ISBN or title), games from Wikidata/Wikipedia. No API keys
+- **Metadata (optional, when online):** books from Open Library (ISBN or title), games from the LaunchBox Games Database (local copy, boxes per platform and region), the rest from Wikipedia/Wikidata/TVmaze. No API keys
   built in. Offline: fill in by hand; everything stored locally.
 - **Physical-only fields.** Games: platform, edition, region, condition, completeness, bought from/on, price, notes, own
   photo. Books: author, series, format, edition, language, pages, ISBN, condition, bought from/on, price, notes, own photo.

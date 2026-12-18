@@ -28,6 +28,7 @@
     <button type="button" role="radio" data-view="list" aria-checked="false" title="List">List</button>
     <button type="button" role="radio" data-view="stats" aria-checked="false" title="Stats">Stats</button>
   </div>
+  <select id="show" class="show" aria-label="Show only one status" title="Show only one status" hidden></select>
   <label class="sort">Sort
     <select id="sort" aria-label="Sort by"></select>
   </label>
@@ -65,7 +66,7 @@
       </div>
     </div>
     <div class="lookup" id="lookup">
-      <div class="row"><button type="button" class="btn small" id="lookup-btn">Look up online</button><button type="button" class="btn small" id="scan-btn">Scan a barcode…</button></div>
+      <div class="row"><button type="button" class="btn small" id="lookup-btn">Look up online</button><button type="button" class="btn small" id="scan-btn">Scan a barcode…</button><button type="button" class="btn small quiet" id="add-many" hidden>Add many at once…</button></div>
       <span class="lookup-note" id="lookup-note" aria-live="polite"></span>
       <div class="lookup-results" id="lookup-results"></div>
       <div class="search-on" id="search-on" aria-label="Search for this item on">
@@ -93,9 +94,11 @@
   <label id="bulk-region-wrap">Region <select id="bulk-region"></select></label>
   <label>Edition <input id="bulk-edition" list="bulk-editions" placeholder="Leave as it is" autocomplete="off"></label>
   <label class="check"><input type="checkbox" id="bulk-edition-clear"> Remove edition</label>
+  <label id="bulk-status-wrap">Status <select id="bulk-status"></select></label>
   <label id="bulk-list-wrap" hidden>Move to <select id="bulk-list"></select></label>
   <button type="button" class="btn small primary" id="bulk-apply">Apply</button>
   <button type="button" class="btn small quiet" id="bulk-undo" hidden>Undo</button>
+  <button type="button" class="btn small" id="bulk-lookup" title="Covers and details for the selected items">Look up…</button>
   <button type="button" class="btn small danger" id="bulk-delete">Delete</button>
   <button type="button" class="btn small quiet" id="bulk-done" title="Esc">Done</button>
   <datalist id="bulk-editions"></datalist>
@@ -113,6 +116,13 @@
     <p class="hint" id="scan-note" aria-live="polite"></p>
     <div class="row"><button type="button" class="btn small" id="scan-cam">Use the camera</button><span class="grow"></span><button type="button" class="btn small quiet" onclick="this.closest('dialog').close()">Cancel</button><button type="submit" class="btn small primary">Look up</button></div>
   </form>
+</dialog>
+<dialog class="scan batch" id="batch" aria-labelledby="batch-title">
+  <div class="batch-card">
+    <h2 id="batch-title"></h2>
+    <div class="batch-body" id="batch-body"></div>
+    <div class="row batch-foot" id="batch-foot"></div>
+  </div>
 </dialog>
 <footer class="status"><span id="count"></span><span class="where" id="where"></span></footer>
 <datalist id="platforms"></datalist><datalist id="makers"></datalist><datalist id="editions"></datalist>
@@ -157,6 +167,13 @@
           <span class="hint" id="pc-status"></span>
           <label class="check"><input type="checkbox" id="money-remind"> Remind me to update current values when they're older than <input type="number" id="money-remind-days" class="days" min="1" max="365" step="1"> days (only without a token)</label>
         </div>
+      </section>
+      <section>
+        <h3>Covers and details</h3>
+        <div class="opts"><label class="check"><input type="checkbox" id="auto-lookup"> Look up the cover and details when I add a title</label></div>
+        <div id="game-list"></div>
+        <div class="row"><button type="button" class="btn small" id="fill-covers"></button></div>
+        <p class="hint">Game boxes and details come from the LaunchBox Games Database; movies, series and consoles from Wikipedia, Wikidata and TVmaze; books from Open Library. Games are matched on this computer; for the rest, only the title is sent.</p>
       </section>
       <section>
         <h3>Barcode lookup</h3>

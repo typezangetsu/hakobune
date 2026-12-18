@@ -5,12 +5,14 @@ use std::{
     fs,
     io::ErrorKind,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 use tauri::{
     ipc::{InvokeBody, Request, Response},
     AppHandle, Manager, State,
 };
 
+mod gamesdb;
 mod imports;
 
 const DATA_FOLDER: &str = "Memory Archive Data";
@@ -269,10 +271,13 @@ fn open_search(site: String, query: String) -> Result<(), String> {
 /// followed), at most 15 MB.
 #[tauri::command]
 async fn fetch_image(url: String) -> Result<Response, String> {
-    const HOSTS: [&str; 4] = [
+    const HOSTS: [&str; 7] = [
+        "images.launchbox-app.com",
+        "static.tvmaze.com",
         "covers.openlibrary.org",
         "commons.wikimedia.org",
         "upload.wikimedia.org",
+        "thumb.wikimedia.org",
         "archive.org",
     ];
     let host = url
@@ -307,7 +312,11 @@ async fn fetch_image(url: String) -> Result<Response, String> {
 /// travel in the URL as each service expects.
 #[tauri::command]
 async fn fetch_text(url: String) -> Result<String, String> {
-    const HOSTS: [&str; 6] = [
+    const HOSTS: [&str; 10] = [
+        "en.wikipedia.org",
+        "www.wikidata.org",
+        "api.tvmaze.com",
+        "openlibrary.org",
         "www.pricecharting.com",
         "api.upcitemdb.com",
         "api.upcdatabase.org",
@@ -347,6 +356,30 @@ async fn fetch_text(url: String) -> Result<String, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// The game list (gamesdb.rs): whether it's here and how the download is going, starting the download, and one
+/// platform's games.
+#[tauri::command]
+fn games_status(dir: State<'_, DataDir>, progress: State<'_, Arc<gamesdb::Progress>>) -> String {
+    gamesdb::status(&dir.0, &progress).to_string()
+}
+
+#[tauri::command]
+fn games_fetch(dir: State<'_, DataDir>, progress: State<'_, Arc<gamesdb::Progress>>, date: String) {
+    let (dir, progress) = (dir.0.clone(), Arc::clone(&progress));
+    if !progress.start() {
+        return;
+    }
+    std::thread::spawn(move || {
+        let result = gamesdb::refresh(&dir, &progress, &date);
+        progress.finish(result);
+    });
+}
+
+#[tauri::command]
+async fn games_platform(dir: State<'_, DataDir>, name: String) -> Result<String, String> {
+    gamesdb::platform(&dir.0, &name)
+}
+
 /// Another app's export (a zipped CSV or a GAMEYE backup) arrives as raw bytes; see imports.rs.
 #[tauri::command]
 fn open_import(request: Request) -> Result<String, String> {
@@ -366,11 +399,13 @@ pub fn run() {
             let _ = fs::create_dir_all(&covers);
             app.asset_protocol_scope().allow_directory(&covers, true)?;
             app.manage(DataDir(dir));
+            app.manage(Arc::new(gamesdb::Progress::default()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             info, covers_dir, load, save, put_cover, get_cover, del_cover, export_file, show_exports, fetch_image,
-            open_import, fetch_text, open_search, export_bytes
+            open_import, fetch_text, open_search, export_bytes, games_status, games_fetch,
+            games_platform
         ])
         .run(tauri::generate_context!())
         .expect("Memory Archive failed to start");

@@ -25,9 +25,16 @@ const COLLECTIONS = {
       { k: "title", label: "Title", wide: true, required: true },
       { k: "platform", label: "Platform", list: "platforms" },
       { k: "edition", label: "Edition" },
+      { k: "status", label: "Status", options: ["", "Backlog", "Playing", "Paused", "Finished", "Completed 100%", "Dropped"], owned: true },
+      { k: "rating", label: "My rating", type: "stars", owned: true },
+      { k: "finishedOn", label: "Finished on", type: "date", owned: true },
+      { k: "hours", label: "Hours played", type: "number", owned: true },
       { k: "region", label: "Region", options: ["", "PAL", "NTSC-U", "NTSC-J", "Region free"] },
       { k: "condition", label: "Condition", options: CONDITION },
       { k: "completeness", label: "Completeness", options: ["", "Complete in box", "Game and case", "Game only", "Sealed"] },
+      { k: "year", label: "Year", type: "number" },
+      { k: "developer", label: "Developer" },
+      { k: "genre", label: "Genre", wide: true },
       { k: "barcode", label: "Barcode (UPC / EAN)" },
       { k: "boughtFrom", label: "Bought from", owned: true },
       { k: "boughtOn", label: "Bought on", type: "date", owned: true },
@@ -37,7 +44,7 @@ const COLLECTIONS = {
       { k: "value", label: "Current value", type: "number" },
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
-    columns: ["title", "platform", "edition", "region", "condition", "completeness", "price", "value", "profit"],
+    columns: ["title", "platform", "status", "rating", "edition", "region", "condition", "completeness", "price", "value", "profit"],
   },
   consoles: {
     label: "Consoles", one: "console", sub: i => [i.manufacturer, i.edition].filter(Boolean).join(" · "),
@@ -52,6 +59,7 @@ const COLLECTIONS = {
       { k: "completeness", label: "Completeness", options: ["", "Complete in box", "Boxed, missing parts", "Console and cables", "Console only"] },
       { k: "modded", label: "Modified", options: ["", "No", "Yes"] },
       { k: "storage", label: "Storage" },
+      { k: "year", label: "Year", type: "number" },
       { k: "barcode", label: "Barcode (UPC / EAN)" },
       { k: "boughtFrom", label: "Bought from", owned: true },
       { k: "boughtOn", label: "Bought on", type: "date", owned: true },
@@ -68,6 +76,9 @@ const COLLECTIONS = {
     fields: [
       { k: "title", label: "Title", wide: true, required: true },
       { k: "kind", label: "Type", options: ["", "Movie", "TV series", "Season", "Complete series", "Mini-series", "Collection / box set"] },
+      { k: "status", label: "Status", options: ["", "To watch", "Watching", "Watched", "Dropped"], owned: true },
+      { k: "rating", label: "My rating", type: "stars", owned: true },
+      { k: "finishedOn", label: "Watched on", type: "date", owned: true },
       { k: "season", label: "Season(s)" },
       { k: "year", label: "Year", type: "number" },
       { k: "format", label: "Format", options: ["", "4K UHD", "4K UHD + Blu-ray", "Blu-ray", "Blu-ray 3D", "DVD", "VHS", "LaserDisc"] },
@@ -76,6 +87,7 @@ const COLLECTIONS = {
       { k: "discs", label: "Discs", type: "number" },
       { k: "studio", label: "Studio / distributor" },
       { k: "director", label: "Director / creator" },
+      { k: "genre", label: "Genre" },
       { k: "condition", label: "Condition", options: CONDITION },
       { k: "barcode", label: "Barcode (UPC / EAN)" },
       { k: "boughtFrom", label: "Bought from", owned: true },
@@ -85,18 +97,22 @@ const COLLECTIONS = {
       { k: "keepCur", label: "Currency", options: ["", "EUR", "USD", "JPY"], labels: { "": "As in Settings", EUR: "Always euro (€)", USD: "Always US dollar ($)", JPY: "Always yen (¥)" } },
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
-    columns: ["title", "kind", "year", "format", "edition", "region", "condition", "price"],
+    columns: ["title", "status", "rating", "kind", "year", "format", "edition", "region", "condition", "price"],
   },
   books: {
     label: "Books", one: "book", sub: i => i.author,
     fields: [
       { k: "title", label: "Title", wide: true, required: true },
       { k: "author", label: "Author", wide: true },
+      { k: "status", label: "Status", options: ["", "To read", "Reading", "Read", "Dropped"], owned: true },
+      { k: "rating", label: "My rating", type: "stars", owned: true },
+      { k: "finishedOn", label: "Finished on", type: "date", owned: true },
       { k: "series", label: "Series" },
       { k: "format", label: "Format", options: ["", "Hardcover", "Paperback", "Mass market", "Box set", "Comic / manga"] },
       { k: "edition", label: "Edition" },
       { k: "language", label: "Language" },
       { k: "pages", label: "Pages", type: "number" },
+      { k: "year", label: "Year", type: "number" },
       { k: "isbn", label: "ISBN" },
       { k: "condition", label: "Condition", options: CONDITION },
       { k: "boughtFrom", label: "Bought from", owned: true },
@@ -106,13 +122,13 @@ const COLLECTIONS = {
       { k: "keepCur", label: "Currency", options: ["", "EUR", "USD", "JPY"], labels: { "": "As in Settings", EUR: "Always euro (€)", USD: "Always US dollar ($)", JPY: "Always yen (¥)" } },
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
-    columns: ["title", "author", "series", "format", "language", "condition", "price"],
+    columns: ["title", "author", "status", "rating", "series", "format", "language", "condition", "price"],
   },
 };
 const EDITIONS = ["Standard", "Steelbook", "Collector's edition", "Limited edition", "Special edition", "Director's cut", "Extended edition", "Criterion Collection", "Arrow Video", "Slipcover"];
 const MAKERS = ["Sony", "Nintendo", "Microsoft", "Sega", "Atari", "NEC", "SNK", "Valve", "Panasonic", "Philips", "Bandai", "Analogue"];
 const label = (col, k) => (COLLECTIONS[col].fields.find(f => f.k === k) || { label: k === "added" ? "Recently added" : k === "profit" ? "Profit" : k === "reached" ? "Price watch" : k }).label;
-const NUMERIC = new Set(["price", "value", "profit", "pages", "year", "discs"]);
+const NUMERIC = new Set(["price", "value", "profit", "pages", "year", "discs", "rating", "hours"]);
 // profit: what a copy is worth now against what was paid for it, when both are known
 const known = v => v !== "" && v != null && !isNaN(v);
 /* Money: every amount is kept in the currency it was entered or imported in (price + priceCur, value + valueCur)
@@ -148,7 +164,10 @@ const Store = T ? {
   showExports: () => T.core.invoke("show_exports"),
   fetchImage: url => T.core.invoke("fetch_image", { url }),          // → ArrayBuffer
   openImport: async bytes => JSON.parse(await T.core.invoke("open_import", bytes)),   // zip or GAMEYE backup → JSON
-  fetchText: url => T.core.invoke("fetch_text", { url }),           // price and barcode services, see lib.rs
+  fetchText: url => T.core.invoke("fetch_text", { url }),           // lookup, price and barcode services, see lib.rs
+  gamesStatus: () => T.core.invoke("games_status"),                 // the game list, see gamesdb.rs
+  gamesFetch: date => T.core.invoke("games_fetch", { date }),
+  gamesPlatform: name => T.core.invoke("games_platform", { name }),
 } : {
   where: async () => "this browser (development)",
   load: async () => { try { return JSON.parse(localStorage.getItem("ma-library") || "null"); } catch (e) { return null; } },
@@ -162,6 +181,9 @@ const Store = T ? {
   showExports: async () => {},
   fetchImage: async url => (await fetch(url)).arrayBuffer(),
   openImport: async () => { throw new Error("zips and GAMEYE backups open in the desktop app; in the browser, unzip the CSV first"); },
+  gamesStatus: async () => '{"ready":false}',
+  gamesFetch: async () => { throw new Error("the game list needs the desktop app"); },
+  gamesPlatform: async () => "[]",
   fetchText: async url => { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status}: ${(await r.text()).slice(0, 200)}`); return r.text(); },
 };
 const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
@@ -174,9 +196,9 @@ const ui = { shelf: pref.shelf === "wish" ? "wish" : "owned", col: pref.col || "
              keys: { pricecharting: "", googlebooks: "", upcdatabase: "", goupc: "", barcodelookup: "", ...(pref.keys || {}) },
              sources: { openlibrary: true, googlebooks: true, upcitemdb: true, upcdatabase: true, pricecharting: true, goupc: true, barcodelookup: true, ...(pref.sources || {}) },
              vhs: { fx: "full", noise: true, hs: true, scan: true, stamp: false, ...(pref.vhs || {}) }, hiddenCols: pref.hiddenCols || [],
-             wallLabel: pref.wallLabel !== false, q: "", sel: null, isNew: false, draft: null };
+             wallLabel: pref.wallLabel !== false, auto: pref.auto !== false, show: {}, q: "", sel: null, isNew: false, draft: null };
 ui.picked = new Set(); ui.list = "main";
-const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel })); } catch (e) {} };
+const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto })); } catch (e) {} };
 // the open collection's items: the ones owned, or the wishlist (items marked wish: true)
 const isWish = i => !!i.wish;
 const items = () => lib[ui.col].filter(i => ui.shelf === "wish" ? isWish(i) : !isWish(i) && inList(i));
@@ -193,7 +215,7 @@ const inListCount = id => Object.keys(COLLECTIONS).reduce((n, c) => n + lib[c].f
 function addList(name) { const l = { id: uid(), name }; lib.lists.push(l); return l.id; }
 const fieldsFor = item => COLLECTIONS[ui.col].fields.filter(f => item?.wish ? !f.owned : !f.wish);
 // List columns: the wishlist swaps what was paid and the profit for the target price and whether it's been reached
-const columnsNow = col => ui.shelf === "wish" ? [...col.columns.filter(c => c !== "price" && c !== "profit"), "target", "reached"] : col.columns;
+const columnsNow = col => ui.shelf === "wish" ? [...col.columns.filter(c => !["price", "profit", "status", "rating"].includes(c)), "target", "reached"] : col.columns;
 const reached = i => { if (!i.wish) return false; const cur = ui.money.cur, v = amountIn(i, "value", cur), t = amountIn(i, "target", cur); return v !== undefined && t !== undefined && v <= t; };
 
 function toast(msg, err) {
@@ -298,10 +320,15 @@ async function shrink(file) {
 }
 
 /* ---------- list of what's shown ---------- */
+const NO_STATUS = "No status", statusField = colKey => COLLECTIONS[colKey].fields.find(f => f.k === "status");
+const showing = () => ui.shelf !== "wish" && statusField(ui.col) ? ui.show[ui.col] || "" : "";      // the status filter
+const dirOf = k => ui.dir[ui.col] || (["added", "rating", "hours"].includes(k) ? -1 : 1);          // newest and best first
+const starsText = n => known(n) ? `★ ${n}` : "";
 function visible() {
   const q = ui.q.trim().toLowerCase(), col = COLLECTIONS[ui.col];
   let out = items().filter(i => !q || col.fields.some(f => String(i[f.k] ?? "").toLowerCase().includes(q)));
-  const k = ui.sort[ui.col] || "title", dir = ui.dir[ui.col] || (k === "added" ? -1 : 1);
+  const show = showing(); if (show) out = out.filter(i => (i.status || NO_STATUS) === show);
+  const k = ui.sort[ui.col] || "title", dir = dirOf(k);
   out.sort((a, b) => {
     const x = valueOf(a, k), y = valueOf(b, k);
     if (x === y || (x == null && y == null)) return (a.title || "").localeCompare(b.title || "", undefined, { sensitivity: "base", numeric: true });
@@ -328,12 +355,18 @@ function render() {
   const sortKeys = ["title", ...columnsNow(col).filter(k => k !== "title"), "added"];
   $("sort").replaceChildren(...sortKeys.map(k => h("option", { value: k, textContent: label(ui.col, k), selected: (ui.sort[ui.col] || "title") === k })));
 
+  const sf = ui.shelf !== "wish" && statusField(ui.col); $("show").hidden = !sf;
+  if (sf) {
+    const n = new Map(); for (const i of items()) n.set(i.status || NO_STATUS, (n.get(i.status || NO_STATUS) || 0) + 1);
+    $("show").replaceChildren(h("option", { value: "", textContent: "Status" }), ...[...sf.options.filter(Boolean), NO_STATUS].map(o => h("option", { value: o, textContent: n.get(o) ? `${o} (${n.get(o)})` : o, selected: showing() === o })));
+    $("show").classList.toggle("on", !!showing());
+  }
   const empty = !items().length, none = !empty && !list.length;
   $("empty").hidden = !(empty || none);
   const wishing = ui.shelf === "wish";
   $("empty-title").textContent = empty ? (wishing ? "Your wishlist is empty" : `No ${col.many || col.label.toLowerCase()} yet`) : "Nothing matches";
-  $("empty-text").textContent = empty ? (wishing ? `Add a ${col.one} you're looking for, with the price you'd pay for it. When its current value drops to that price, it's marked ✓.` : `Add your first ${col.one}: a ${col.fields[0].label.toLowerCase()} is enough, the rest can wait.`) : `No ${col.many || col.label.toLowerCase()} match “${ui.q}”.`;
-  $("empty-add").textContent = empty ? `Add a ${col.one}` : "Clear search"; $("empty-add").dataset.act = empty ? "add" : "clear";
+  $("empty-text").textContent = empty ? (wishing ? `Add a ${col.one} you're looking for, with the price you'd pay for it. When its current value drops to that price, it's marked ✓.` : `Add your first ${col.one}: a ${col.fields[0].label.toLowerCase()} is enough, the rest can wait.`) : `No ${col.many || col.label.toLowerCase()}${ui.q ? ` match “${ui.q}”` : ""}${showing() ? ` with the status “${showing()}”` : ""}.`;
+  $("empty-add").textContent = empty ? `Add a ${col.one}` : "Show all"; $("empty-add").dataset.act = empty ? "add" : "clear";
 
   const grid = ui.view === "grid", wall = ui.view === "wall", stats = ui.view === "stats";
   if (stats) { $("empty").hidden = true; renderStats(); }
@@ -344,9 +377,10 @@ function render() {
   if (wall) Wall.set(list);
   else if (grid) {
     $("grid").replaceChildren(...list.map(i => h("button", { type: "button", className: "card", dataset: { id: i.id } },
-      coverEl(i), h("span", { className: "t", textContent: i.title || "Untitled" }), h("span", { className: "s", textContent: (i.check ? "⚠ " : "") + (reached(i) ? "✓ Target reached · " : "") + (col.sub(i) || ""), title: i.check ? CHECK_TEXT[i.check] : "" }))));
+      coverEl(i), h("span", { className: "t", textContent: i.title || "Untitled" }), h("span", { className: "s", textContent: (i.check ? "⚠ " : "") + (reached(i) ? "✓ Target reached · " : "") + (col.sub(i) || ""), title: i.check ? CHECK_TEXT[i.check] : "" }),
+      (i.status || known(i.rating)) && h("span", { className: "s r" }, known(i.rating) && h("i", { textContent: starsText(i.rating) }), i.status && ` ${i.status}`))));
   } else {
-    const k = ui.sort[ui.col] || "title", dir = ui.dir[ui.col] || 1;
+    const k = ui.sort[ui.col] || "title", dir = dirOf(k);
     const allOn = list.length && list.every(i => ui.picked.has(i.id));
     $("list-head").replaceChildren(h("th", { className: "pick" }, h("input", { type: "checkbox", className: "pick-all", checked: !!allOn, ariaLabel: "Select all shown" })), h("th", { className: "thumb" }), ...columnsNow(col).map(c => h("th", {
       textContent: label(ui.col, c), className: NUMERIC.has(c) ? "num" : "", dataset: { k: c },
@@ -356,7 +390,7 @@ function render() {
       h("td", { className: "thumb" }, coverEl(i)),
       ...columnsNow(col).map(c => {
         const cur = shownCur(i), v = valueOf(i, c, cur), cash = MONEY.has(c);
-        let text = cash && known(v) ? (c === "profit" ? signed(v, cur) : plain(v, cur)) + (i.keepCur ? " " + cur : "") : (v ?? "");
+        let text = cash && known(v) ? (c === "profit" ? signed(v, cur) : plain(v, cur)) + (i.keepCur ? " " + cur : "") : c === "rating" ? starsText(v) : (v ?? "");
         if (c === i.check) text = "⚠ " + text;
         return h("td", { className: [NUMERIC.has(c) ? "num" : "", c === "profit" && v ? (v > 0 ? "gain" : "loss") : "", c === "reached" && v ? "gain" : "", c === i.check ? "check" : ""].join(" ").trim(),
           textContent: text, title: c === i.check ? CHECK_TEXT[i.check] : String(text) });
@@ -693,10 +727,30 @@ const Wall = (() => {
 })();
 
 /* ---------- side panel ---------- */
+// five stars in halves: click, or arrow keys; clicking the same rating again (or Delete) takes it away
+function starsEl(item, f) {
+  const fillEl = h("i", { textContent: "★★★★★" }), text = h("small"), box = h("span", { className: "stars-in" }, "★★★★★", fillEl), el = h("div", { className: "stars", tabIndex: 0, role: "slider", ariaLabel: f.label, ariaValueMin: "0", ariaValueMax: "5" }, box, text);
+  const draw = v => { fillEl.style.width = (v || 0) * 20 + "%"; };
+  const set = v => {
+    v = Math.max(0, Math.min(5, v)); if (v) item[f.k] = v; else delete item[f.k];
+    show(); if (!ui.isNew) { persist(); render(); }
+  };
+  const show = () => { const v = item[f.k] || 0; draw(v); text.textContent = v ? `${v} of 5` : "Not rated"; el.ariaValueNow = String(v); el.ariaValueText = text.textContent; };
+  const at = e => { const r = box.getBoundingClientRect(); return Math.max(.5, Math.min(5, Math.ceil((e.clientX - r.left) / r.width * 10) / 2)); };
+  box.addEventListener("pointermove", e => { if (e.pointerType === "mouse") draw(at(e)); });
+  box.addEventListener("pointerleave", () => draw(item[f.k]));
+  box.addEventListener("click", e => { const v = at(e); set(v === item[f.k] ? 0 : v); });
+  el.addEventListener("keydown", e => {
+    const v = item[f.k] || 0, to = { ArrowRight: v + .5, ArrowUp: v + .5, ArrowLeft: v - .5, ArrowDown: v - .5, Home: .5, End: 5, Delete: 0, Backspace: 0 }[e.key];
+    if (to !== undefined) { e.preventDefault(); e.stopPropagation(); set(to); }
+  });
+  show(); return el;
+}
 function fieldEl(f, item) {
   const cur = shownCur(item), v = (MONEY.has(f.k) ? amountIn(item, f.k, cur) : item[f.k]) ?? (known(item[f.k]) ? item[f.k] : "") ?? "";
   let input;
   if (f.options) input = h("select", { name: f.k }, ...[...f.options, ...(v && !f.options.includes(v) ? [v] : [])].map(o => h("option", { value: o, textContent: f.labels?.[o] ?? (o || "—"), selected: o === v })));
+  else if (f.type === "stars") return h("div", { className: "field" }, h("span", { textContent: f.label }), starsEl(item, f));
   else if (f.type === "textarea") input = h("textarea", { name: f.k, value: v, rows: 4 });
   else input = h("input", { name: f.k, value: v, type: f.type || "text", step: MONEY.has(f.k) ? (cur === "JPY" ? "1" : "0.01") : undefined, min: f.type === "number" ? "0" : undefined });
   if (f.list) input.setAttribute("list", f.list);
@@ -726,6 +780,7 @@ function openPanel(id, isNew) {
   $("got-it").hidden = !item.wish || ui.isNew;
   $("cover-preview").replaceWith(Object.assign(coverEl(item), { id: "cover-preview", className: "cover big" }));
   $("photo-clear").hidden = !item.cover;
+  $("add-many").hidden = !isNew;
   $("delete").hidden = isNew; $("delete").classList.remove("armed"); $("delete").textContent = "Delete";
   $("create").hidden = !isNew; $("create").textContent = item.wish ? "Add to wishlist" : `Add ${col.one}`;
   $("saved").textContent = "";
@@ -785,21 +840,23 @@ $("form").addEventListener("submit", e => {
   if (!item.title) { const t = $("form").elements.title; t.closest(".field").classList.add("invalid"); t.focus(); return; }
   lib[ui.col].push(item);
   persist(); toast(item.wish ? `Added ${item.title} to the wishlist` : `Added ${item.title}`);
-  ui.isNew = false; openPanel(item.id);
+  ui.isNew = false; openPanel.last = item.id; openPanel(item.id);
+  // the cover and details, unless a lookup or a photo already brought them
+  if (ui.auto && !item.cover && !item.filled) lookupItem(item, ui.col, true);
 });
 
 $("photo").addEventListener("change", async e => {
   const file = e.target.files[0], item = current(); e.target.value = "";
   if (!file || !item) return;
   try {
-    await setCover(item, await shrink(file)); delete item.example; $("photo-clear").hidden = false;
+    await setCover(item, await shrink(file)); delete item.example; delete item.foundCover; $("photo-clear").hidden = false;
     $("cover-preview").replaceWith(Object.assign(coverEl(item), { id: "cover-preview", className: "cover big" }));
     if (!ui.isNew) { await persist(); render(); }
   } catch (err) { toast("Couldn't use that picture: " + err, true); }
 });
 $("photo-clear").addEventListener("click", async () => {
   const item = current(); if (!item || !item.cover) return;
-  const name = item.cover; delete item.cover; $("photo-clear").hidden = true;
+  const name = item.cover; delete item.cover; delete item.foundCover; $("photo-clear").hidden = true;
   $("cover-preview").replaceWith(Object.assign(coverEl(item), { id: "cover-preview", className: "cover big" }));
   if (!ui.isNew) { await persist(); render(); await Store.delCover(name).catch(() => {}); dropCopies(name); }
 });
@@ -823,7 +880,7 @@ $("close").addEventListener("click", closePanel);
 /* ---------- bar, collection and keys ---------- */
 const startAdd = () => openPanel(null, true);
 $("add").addEventListener("click", startAdd);
-$("empty-add").addEventListener("click", e => { if (e.currentTarget.dataset.act === "clear") { $("q").value = ui.q = ""; render(); } else startAdd(); });
+$("empty-add").addEventListener("click", e => { if (e.currentTarget.dataset.act === "clear") { $("q").value = ui.q = ""; ui.show[ui.col] = ""; render(); } else startAdd(); });
 for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("click", () => {
   if (ui.col === b.dataset.col) return;
   if (ui.sel || ui.isNew) closePanel();
@@ -840,10 +897,11 @@ for (const b of document.querySelectorAll(".seg button[data-view]")) b.addEventL
   swap(() => { ui.view = b.dataset.view; keepUi(); render(); });
 });
 $("q").addEventListener("input", e => { ui.q = e.target.value; render(); });
+$("show").addEventListener("change", e => { ui.show[ui.col] = e.target.value; Wall.reset(); render(); });
 $("sort").addEventListener("change", e => { ui.sort[ui.col] = e.target.value; delete ui.dir[ui.col]; keepUi(); render(); });
 $("list-head").addEventListener("click", e => {
   const k = e.target.closest("th")?.dataset.k; if (!k) return;
-  ui.dir[ui.col] = ui.sort[ui.col] === k ? -(ui.dir[ui.col] || 1) : 1; ui.sort[ui.col] = k; keepUi(); render();
+  ui.dir[ui.col] = ui.sort[ui.col] === k ? -dirOf(k) : ["rating", "hours"].includes(k) ? -1 : 1; ui.sort[ui.col] = k; keepUi(); render();
 });
 $("main").addEventListener("click", e => { const t = e.target.closest("[data-id]"); if (t && !t.classList.contains("tile")) openPanel(t.dataset.id); });
 $("list-body").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.id) openPanel(e.target.dataset.id); });
@@ -915,6 +973,8 @@ function syncSettings() {
   applyTheme();
   for (const c of document.querySelectorAll("[data-vhs]")) { if (c.type === "checkbox") c.checked = !!ui.vhs[c.dataset.vhs]; else c.value = ui.vhs[c.dataset.vhs]; }
   $("wall-label-on").checked = ui.wallLabel;
+  $("auto-lookup").checked = ui.auto; drawGameList();
+  { const n = coverless().length; $("fill-covers").textContent = n ? `Fill in missing covers (${n})…` : "Every item has a cover"; $("fill-covers").disabled = !n; }
   const shown = Object.keys(COLLECTIONS).filter(k => !ui.hiddenCols.includes(k));
   $("col-toggles").replaceChildren(...Object.keys(COLLECTIONS).map(k => {
     const on = !ui.hiddenCols.includes(k), n = lib[k].length;
@@ -1065,7 +1125,12 @@ async function addExamples() {
         for (const f of col.fields) {
           if (f.k === "title" || f.k === "keepCur" || (wish ? f.owned : f.wish)) continue;
           if (f.options) { const opts = f.options.filter(Boolean); if (opts.length && rnd() < .93) item[f.k] = opts[Math.floor(Math.pow(rnd(), 1.6) * opts.length)]; continue; }
-          if (f.k === "platform") item.platform = pick(PLATFORMS.slice(0, 20));
+          if (f.type === "stars") { if (rnd() < .7) item.rating = Math.max(1, Math.round((5 - Math.pow(rnd(), 1.5) * 4) * 2) / 2); }
+          else if (f.k === "hours") item.hours = 2 + Math.floor(Math.pow(rnd(), 2) * 110);
+          else if (f.k === "finishedOn") { if (rnd() < .5) item.finishedOn = dateBack(4); }
+          else if (f.k === "developer") item.developer = pick(["Studio Meridian", "Paper Lantern", "Northlight Works", "Atlas & Co."]);
+          else if (f.k === "genre") item.genre = pick(["Action", "Adventure", "Role-Playing", "Puzzle", "Horror", "Drama"]);
+          else if (f.k === "platform") item.platform = pick(PLATFORMS.slice(0, 20));
           else if (f.k === "manufacturer") item.manufacturer = pick(MAKERS.slice(0, 5));
           else if (f.k === "edition") { if (rnd() < .45) item.edition = pick(EX_EDITIONS[colKey]); }
           else if (f.k === "barcode") item.barcode = "0" + digits(11);
@@ -1253,7 +1318,7 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
     const m = new Map(); for (const f of COLLECTIONS[colKey].fields) { m.set(norm(f.label), f); m.set(norm(f.k), f); }
     m.set("added", { k: "added" }); m.set("dateadded", { k: "added" }); m.set("name", COLLECTIONS[colKey].fields[0]); return m;
   })();
-  const used = new Set(), counts = {}, seen = {};
+  const used = new Set(), counts = {}, seen = {}, fresh = [];
   let dup = 0, untitled = 0, covers = 0;
   // a cover from the zip, for a new item or one already here without its own
   const bringCover = async (item, r) => {
@@ -1267,7 +1332,7 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
     rows[0].forEach((h0, i) => {
       const f = m.get(norm(h0)); if (!f) return; used.add(i);
       const raw = String(r[i] ?? "").trim(); if (!raw) return;
-      if (f.type === "number") { const n = Number(raw.replace(/[^\d.,-]/g, "").replace(",", ".")); if (!Number.isNaN(n)) item[f.k] = n; }
+      if (f.type === "number" || f.type === "stars") { const n = Number(raw.replace(/[^\d.,-]/g, "").replace(",", ".")); if (!Number.isNaN(n)) item[f.k] = f.type === "stars" ? Math.max(.5, Math.min(5, Math.round(n * 2) / 2)) : n; }
       else if (f.options) item[f.k] = f.options.find(o => o.toLowerCase() === raw.toLowerCase()) || raw;
       else item[f.k] = raw;
     });
@@ -1278,7 +1343,7 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
     // what was here before the import, so each row matches one item and two copies of a game stay two
     const here = seen[colKey] ||= lib[colKey].reduce((m2, i) => { const k = same(colKey, i); m2.has(k) ? m2.get(k).push(i) : m2.set(k, [i]); return m2; }, new Map());
     const twin = here.get(same(colKey, item))?.shift(); if (twin) { dup++; await bringCover(twin, r); continue; }
-    await bringCover(item, r); lib[colKey].push(item); counts[colKey] = (counts[colKey] || 0) + 1;
+    await bringCover(item, r); lib[colKey].push(item); fresh.push({ colKey, item }); counts[colKey] = (counts[colKey] || 0) + 1;
   }
   for (const at of [colAt, listAt, wishAt, zip ? coverAt : -1]) if (at >= 0) used.add(at);
   // a file of every tab has columns that only some of them use: only a name no tab knows is worth mentioning
@@ -1287,6 +1352,7 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
   if (added || covers) { await persist(); render(); }
   const into = Object.entries(counts).map(([k, n]) => `${n} into ${COLLECTIONS[k].label}`).join(", ");
   toast([added ? `Imported ${into}` : "Nothing new to import", covers && `${covers} covers`, dup && `${dup} already there`, untitled && `${untitled} without a title`, ignored.length && `ignored columns: ${ignored.join(", ")}`].filter(Boolean).join(" · "), !added && !dup);
+  offerCovers(fresh);
 }
 $("zip-export").addEventListener("click", () => { settings.close(); exportZip(); });
 $("csv-export").addEventListener("click", () => { settings.close(); exportCSV(false); });
@@ -1435,6 +1501,7 @@ async function importOther(file) {
   const added = [counts.games && `${counts.games} ${counts.games === 1 ? "game" : "games"}`, counts.consoles && `${counts.consoles} ${counts.consoles === 1 ? "console" : "consoles"}`].filter(Boolean).join(" and ");
   toast([added ? `Imported ${added}` : "Nothing new to import", updated && `${updated} already here, filled in`, same && `${same} unchanged`,
     unsure && `⚠ ${unsure} with an unknown platform, marked to check`, valued && "current values updated"].filter(Boolean).join(" · "));
+  offerCovers(rows.filter(r => addedNow.has(r.item.id)));
   return { added: counts, updated, same };
 }
 
@@ -1632,6 +1699,9 @@ function renderStats() {
   const charts = () => [
     valueOverTime(all, cur),
     donut(label(ui.col, groupKey), count(i => i[groupKey])),
+    has("status") && all.some(i => i.status) ? donut("Status", count(i => i.status)) : "",
+    all.some(i => known(i.rating)) ? columns("My ratings", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => [`${n / 2}`, all.filter(i => i.rating === n / 2).length])) : "",
+    has("genre") && all.some(i => i.genre) ? donut("Genre", count(i => (i.genre || "").split(",")[0].trim())) : "",
     has("region") ? donut("Region", count(i => i.region)) : "",
     has("condition") ? donut("Condition", count(i => i.condition)) : "",
     has("completeness") ? donut("Completeness", count(i => i.completeness)) : "",
@@ -1686,6 +1756,8 @@ function renderBulk() {
   }
   const eds = new Set([...items().map(i => i.edition).filter(Boolean), ...(ui.col === "movies" ? EDITIONS : [])]);
   $("bulk-editions").replaceChildren(...[...eds].sort().map(e => h("option", { value: e })));
+  const st = ui.shelf !== "wish" && statusField(ui.col); $("bulk-status-wrap").hidden = !st;
+  if (st && $("bulk-status").dataset.col !== ui.col) { $("bulk-status").replaceChildren(h("option", { value: "\u0000keep", textContent: "Leave as it is" }), ...st.options.map(o => h("option", { value: o, textContent: o || "None" }))); $("bulk-status").dataset.col = ui.col; }
   $("bulk-apply").textContent = `Apply to ${n}`;
   $("bulk-undo").hidden = !bulkUndo;
   $("bulk-delete").textContent = $("bulk-delete").classList.contains("armed") ? `Click again to delete ${n}` : `Delete ${n}`;
@@ -1714,23 +1786,26 @@ $("bulk-apply").addEventListener("click", async () => {
   const col = COLLECTIONS[ui.col], region = $("bulk-region-wrap").hidden ? "\u0000keep" : $("bulk-region").value;
   const edition = $("bulk-edition").value.trim(), clearEd = $("bulk-edition-clear").checked;
   const to = $("bulk-list-wrap").hidden ? "" : $("bulk-list").value;
-  if (region === "\u0000keep" && !edition && !clearEd && !to) { toast("Choose what to change first", true); return; }
+  const status = $("bulk-status-wrap").hidden ? "\u0000keep" : $("bulk-status").value;
+  if (region === "\u0000keep" && status === "\u0000keep" && !edition && !clearEd && !to) { toast("Choose what to change first", true); return; }
   const picked = items().filter(i => ui.picked.has(i.id));
-  bulkUndo = picked.map(i => ({ i, region: i.region, edition: i.edition, list: i.list }));
+  bulkUndo = picked.map(i => ({ i, region: i.region, edition: i.edition, list: i.list, status: i.status }));
   for (const i of picked) {
     if (region !== "\u0000keep") { if (region) i.region = region; else delete i.region; }
     if (edition) i.edition = edition; else if (clearEd) delete i.edition;
+    if (status !== "\u0000keep") { if (status) i.status = status; else delete i.status; }
     if (to) putIn(i, to);
   }
-  $("bulk-list").value = "";
+  $("bulk-list").value = ""; if (status !== "\u0000keep") $("bulk-status").value = "\u0000keep";
   await persist(); render();
-  const what = [region !== "\u0000keep" && (region ? `region ${region}` : "no region"), edition ? `edition “${edition}”` : clearEd && "no edition"].filter(Boolean).join(" and ");
+  const what = [region !== "\u0000keep" && (region ? `region ${region}` : "no region"), status !== "\u0000keep" && (status ? `status “${status}”` : "no status"), edition ? `edition “${edition}”` : clearEd && "no edition"].filter(Boolean).join(" and ");
   const n = `${picked.length} ${picked.length === 1 ? col.one : col.many || col.label.toLowerCase()}`;
   toast([what && `Set ${what} on ${n}`, to && `${what ? "moved them" : `Moved ${n}`} to ${listName(to)}`].filter(Boolean).join(" and "));
 });
 $("bulk-undo").addEventListener("click", async () => {
   if (!bulkUndo) return;
-  for (const { i, region, edition, list } of bulkUndo) {
+  for (const { i, region, edition, list, status } of bulkUndo) {
+    if (status === undefined) delete i.status; else i.status = status;
     if (list === undefined) delete i.list; else i.list = list;
     if (region === undefined) delete i.region; else i.region = region;
     if (edition === undefined) delete i.edition; else i.edition = edition;
@@ -1941,54 +2016,220 @@ $("search-on").addEventListener("click", async e => {
   }
 });
 
-/* ---------- online lookup: Open Library for books, Wikidata for games, consoles, movies and series. Search by the
-   title typed in; pick a result to fill the empty fields (your own entries are never overwritten) and, when the item
-   has no cover yet, the picture. ---------- */
-const WD = "https://www.wikidata.org/w/api.php?origin=*&format=json&";
-const WD_TYPES = {
-  games: ["Q7889"],
-  consoles: ["Q8076", "Q941818", "Q1137264"],
-  movies: ["Q11424", "Q5398426", "Q1259759", "Q506240", "Q202866", "Q24862", "Q63952888", "Q581714", "Q117467246", "Q24856"],
-};
-const SERIES = new Set(["Q5398426", "Q1259759", "Q63952888", "Q581714", "Q117467246"]);
-const commons = (file, w) => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}?width=${w}`;
-async function getJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} from ${new URL(url).host}`); return r.json(); }
-async function lookupBooks(q) {
-  const d = await getJSON(`https://openlibrary.org/search.json?limit=8&fields=title,author_name,first_publish_year,isbn,number_of_pages_median,cover_i,series&q=${encodeURIComponent(q)}`);
-  return (d.docs || []).map(b => ({
-    title: b.title, detail: [b.author_name?.slice(0, 2).join(", "), b.first_publish_year].filter(Boolean).join(" · "),
-    thumb: b.cover_i && `https://covers.openlibrary.org/b/id/${b.cover_i}-S.jpg`, image: b.cover_i && `https://covers.openlibrary.org/b/id/${b.cover_i}-L.jpg`,
-    fields: { author: b.author_name?.slice(0, 3).join(", "), pages: b.number_of_pages_median, isbn: (b.isbn || []).find(i => i.length === 13) || b.isbn?.[0], series: b.series?.[0] },
-  }));
-}
-async function lookupWikidata(q, colKey) {
-  const s = await getJSON(WD + `action=wbsearchentities&language=en&uselang=en&type=item&limit=25&search=${encodeURIComponent(q)}`);
-  const ids = (s.search || []).map(x => x.id); if (!ids.length) return [];
-  const e = await getJSON(WD + `action=wbgetentities&props=labels|descriptions|claims&languages=en&ids=${ids.join("|")}`);
-  const val = (en, p) => (en.claims?.[p] || []).map(c => c.mainsnak?.datavalue?.value).filter(Boolean);
-  const types = new Set(WD_TYPES[colKey]);
-  // Wikidata files things under many specific types ("home video game console", "anime television series"…), so a
-  // matching description counts too
-  const desc = { games: /video game/i, consoles: /console/i, movies: /\bfilm\b|movie|television series|tv series|miniseries|anime/i }[colKey];
-  const hits = ids.map(id => e.entities[id]).filter(en => en && (val(en, "P31").some(v => types.has(v.id)) || desc.test(en.descriptions?.en?.value || ""))).slice(0, 8);
-  const refs = new Set(); for (const en of hits) for (const p of ["P400", "P178", "P57", "P272", "P176"]) for (const v of val(en, p)) refs.add(v.id);
-  const names = new Map();
-  if (refs.size) { const l = await getJSON(WD + `action=wbgetentities&props=labels&languages=en&ids=${[...refs].slice(0, 50).join("|")}`); for (const [id, en] of Object.entries(l.entities || {})) names.set(id, en.labels?.en?.value); }
-  const nm = (en, p, n = 3) => val(en, p).map(v => names.get(v.id)).filter(Boolean).slice(0, n);
-  return hits.map(en => {
-    const year = val(en, "P577").map(v => v.time?.slice(1, 5)).filter(Boolean).sort()[0], img = val(en, "P3383")[0] || val(en, "P18")[0];   // film poster, else the main image
-    const series = val(en, "P31").some(v => SERIES.has(v.id));
-    const r = { title: en.labels?.en?.value || q, thumb: img && commons(img, 120), image: img && commons(img, 900), fields: {} };
-    if (colKey === "games") { const pl = nm(en, "P400", 4); r.detail = [pl.join(", "), nm(en, "P178", 1)[0], year].filter(Boolean).join(" · "); if (pl.length === 1) r.fields.platform = pl[0]; }
-    if (colKey === "consoles") { const mk = nm(en, "P176", 1)[0]; r.detail = [mk, year].filter(Boolean).join(" · "); r.fields.manufacturer = mk; }
-    if (colKey === "movies") {
-      const dir = nm(en, "P57", 2).join(", "); r.detail = [series ? "Series" : "Movie", year, dir].filter(Boolean).join(" · ");
-      Object.assign(r.fields, { kind: series ? "TV series" : "Movie", year: year && Number(year), director: dir || undefined, studio: nm(en, "P272", 1)[0] });
+/* ---------- online lookup. Games: the game list (LaunchBox Games Database), kept on this computer, so the box is the
+   one for the item's own platform and region. Movies, series and consoles: Wikipedia, with the details from Wikidata and
+   series posters from TVmaze. Books: Open Library. A lookup fills empty fields (what you typed is never overwritten) and
+   brings the cover when the item has none, or has one that an earlier lookup brought. ---------- */
+const askAt = new Map();                        // each service gets one request at a time, with a pause between them
+async function ask(url) {
+  const host = new URL(url).host, gap = /wiki/.test(host) ? 900 : 400;
+  const run = (askAt.get(host) || Promise.resolve()).then(async () => {
+    for (let go = 0; ; go++) {
+      try { const r = JSON.parse(await Store.fetchText(url)); await new Promise(ok => setTimeout(ok, gap)); return r; }
+      catch (e) {
+        if (go >= 3 || !/^(Error: )?(429|5\d\d)/.test(String(e.message || e))) throw e;      // busy: wait, then ask again
+        await new Promise(ok => setTimeout(ok, [4000, 12000, 30000][go]));
+      }
     }
-    if (!r.detail) r.detail = en.descriptions?.en?.value || "";
-    return r;
   });
+  askAt.set(host, run.catch(() => {})); return run;
 }
+const NUMERALS = { ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10, xi: 11, xii: 12, xiii: 13, xiv: 14, xv: 15, xvi: 16 };
+const SMALL = new Set(["the", "a", "an", "and"]);
+function nameWords(t) {                             // "The Legend of Zelda™ II" and "legend of zelda 2" are the same words
+  const all = String(t || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, " and ").replace(/['’`™®©]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").map(w => String(NUMERALS[w] || w));
+  const kept = all.filter(w => !SMALL.has(w)); return kept.length ? kept : all;
+}
+const squash = t => nameWords(t).join("");
+const plainEdition = t => String(t || "").replace(/\[[^\]]*\]/g, " ").replace(/\b(steelbook|launch|day one|limited|collector'?s?|special|standard|platinum|greatest hits|essentials|player'?s choice|game of the year|goty|edition|version)\b/ig, " ").trim();
+function likeness(q, name) {                    // 0 to 1; a different number is a different game
+  const a = nameWords(q), b = nameWords(name); if (a.join("") === b.join("")) return 1;
+  const A = new Set(a), B = new Set(b), both = [...A].filter(w => B.has(w)).length, num = s => [...s].filter(w => /^\d+$/.test(w)).sort().join();
+  let s = 2 * both / (A.size + B.size);
+  if (both === A.size) s = Math.max(s, .7 + .2 * A.size / B.size); else if (both === B.size) s = Math.max(s, .55 + .3 * B.size / A.size);
+  const sub = String(name).indexOf(":"); if (sub > 0 && a.join("") === nameWords(String(name).slice(0, sub)).join("")) return .93;     // all but the subtitle
+  return Math.min(num(A) === num(B) ? .92 : .55, s);
+}
+
+/* The game list. Each platform is a file, read when first needed. */
+const GAME_FILES = { "PlayStation 5": "ps5", "PlayStation 4": "ps4", "PlayStation 3": "ps3", "PlayStation 2": "ps2", PlayStation: "ps1", PSP: "psp", "PS Vita": "vita",
+  "Nintendo Switch 2": "switch2", "Nintendo Switch": "switch", "Wii U": "wiiu", Wii: "wii", GameCube: "gamecube", "Nintendo 64": "n64", SNES: "snes", NES: "nes",
+  "Nintendo 3DS": "3ds", "Nintendo DS": "ds", "Game Boy Advance": "gba", "Game Boy Color": "gbc", "Game Boy": "gb", "Xbox Series X|S": "xboxseries", "Xbox One": "xboxone",
+  "Xbox 360": "xbox360", Xbox: "xbox", PC: "pc", "Mega Drive": "megadrive", Dreamcast: "dreamcast", Saturn: "saturn", "Master System": "mastersystem" };
+const BOX_REGIONS = {
+  PAL: ["Europe", "United Kingdom", "World", "", "Australia", "Oceania", "The Netherlands", "France", "Spain", "Italy", "Germany", "North America", "United States"],
+  "NTSC-U": ["North America", "United States", "Canada", "World", "", "Europe", "United Kingdom"],
+  "NTSC-J": ["Japan", "Asia", "World", "", "North America", "Europe"],
+};
+const GameList = (() => {
+  const loaded = new Map(); let ready = false, timer = 0; const waiting = new Set();
+  async function status() { const s = JSON.parse(await Store.gamesStatus()); ready = s.ready; return s; }
+  function load(platform) {
+    if (!loaded.has(platform)) loaded.set(platform, Store.gamesPlatform(GAME_FILES[platform]).then(t => {
+      const rows = JSON.parse(t), by = new Map();
+      for (const g of rows) { g.p = platform; for (const k of new Set([g.t, ...(g.a || [])].flatMap(n => [squash(n), squash(plainEdition(n))]))) { if (!k) continue; if (!by.has(k)) by.set(k, [g]); else if (!by.get(k).includes(g)) by.get(k).push(g); } }
+      return { rows, by };
+    }).catch(e => { loaded.delete(platform); throw e; }));
+    return loaded.get(platform);
+  }
+  // the download, shown wherever it was asked for: prompt(box, then) draws the question, then the progress, then goes on
+  function prompt(box, then, again) {
+    const line = h("p", { className: "hint" }), bar = h("progress", { max: 1, value: 0, hidden: true }), go = h("button", { type: "button", className: "btn small" + (again ? "" : " primary"), textContent: again ? "Update the list" : "Download the game list" });
+    line.textContent = again || "To find the box for the right platform, the app needs its game list: 29 platforms, downloaded once (about 110 MB, 60 MB once unpacked). After that, games are looked up on this computer.";
+    const draw = s => {
+      if (!box.isConnected) { waiting.delete(draw); return; }
+      go.hidden = s.running; bar.hidden = !s.running;
+      if (s.running) { if (s.total) bar.value = s.done / s.total; else bar.removeAttribute("value"); line.textContent = s.unpacking ? "Unpacking the game list…" : `Downloading the game list… ${Math.round(s.done / 1e6)}${s.total ? ` of ${Math.round(s.total / 1e6)}` : ""} MB`; return; }
+      waiting.delete(draw);
+      if (s.error) { line.textContent = "The download didn't work: " + s.error; go.textContent = "Try again"; }
+      else if (s.ready) then(s);
+    };
+    go.addEventListener("click", async () => { waiting.add(draw); await Store.gamesFetch(today()); watch(); });
+    box.replaceChildren(h("div", { className: "list-get" }, line, bar, go));
+    status().then(s => { if (s.running) { waiting.add(draw); draw(s); watch(); } }).catch(() => {});
+  }
+  function watch() {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      let s; try { s = await status(); } catch (e) { s = { running: false, error: String(e) }; }
+      if (!s.running && !s.error) loaded.clear();
+      for (const d of [...waiting]) d(s);
+      if (s.running) watch();
+    }, 400);
+  }
+  return { status, load, prompt, isReady: async () => ready || (await status().catch(() => ({}))).ready };
+})();
+function boxFor(g, region) {
+  if (!g.b) return undefined;
+  const want = BOX_REGIONS[region] || BOX_REGIONS[{ USD: "NTSC-U", JPY: "NTSC-J" }[ui.money.cur] || "PAL"];
+  const rank = b => { const at = want.indexOf(b[0]); return at < 0 ? 99 : at; };
+  return g.b.reduce((best, b) => rank(b) < rank(best) ? b : best);
+}
+async function findGames(item) {
+  const wanted = item.platform && item.platform !== "Unknown" ? [item.platform] : Object.keys(GAME_FILES);
+  if (!GAME_FILES[wanted[0]]) return { list: [], sure: false, why: `${item.platform} isn't in the game list` };
+  const lists = await Promise.all(wanted.map(GameList.load)), bare = plainEdition(item.title), hits = new Map(), flat = t => String(t).toLowerCase().replace(/[^\p{L}\p{N}+]+/gu, " ").trim();
+  for (const key of [squash(item.title), squash(bare)]) { if (!key) continue; for (const l of lists) for (const g of l.by.get(key) || []) if (!hits.has(g)) hits.set(g, flat(g.t) === flat(item.title) ? 1 : squash(g.t) === key ? .99 : (g.a || []).some(n => squash(n) === key) ? .98 : .96); if (hits.size) break; }
+  const exact = hits.size;
+  // nothing by that exact name, or only one match to offer: add the closest names
+  if (!exact || wanted.length === 1) {
+    const close = [];
+    for (const l of lists) for (const g of l.rows) { if (hits.has(g)) continue; const s = Math.max(...[g.t, ...(g.a || [])].map(n => likeness(bare || item.title, n))); if (s >= .5) close.push([g, s]); }
+    close.sort((a, b) => b[1] - a[1] || !!b[0].b - !!a[0].b); for (const [g, s] of close.slice(0, 8)) hits.set(g, s);
+  }
+  const list = [...hits].map(([g, s]) => {
+    const box = boxFor(g, item.region), url = box && "https://images.launchbox-app.com/" + box[1];
+    return { title: g.t, score: s, detail: [g.p, g.y, g.d].filter(Boolean).join(" · "), thumb: url, image: url, fields: { platform: g.p, year: g.y && Number(g.y), developer: g.d, genre: g.g }, from: "the game list" };
+  }).sort((a, b) => b.score - a.score || !!b.image - !!a.image);
+  // sure when one game has this name on this platform: the closest spelling that has a box, then the year if it's known
+  let top = list.filter(r => r.score >= .95); if (top.some(r => r.image)) top = top.filter(r => r.image);
+  top = top.filter(r => r.score === top[0].score);
+  if (top.length > 1 && item.year) top = top.filter(r => r.fields.year === Number(item.year));
+  return { list: top.length === 1 ? [top[0], ...list.filter(r => r !== top[0])] : list, sure: top.length === 1 };
+}
+
+const WP = "https://en.wikipedia.org/w/api.php?origin=*&format=json&action=query&redirects=1&prop=pageimages%7Cdescription%7Cpageprops&piprop=thumbnail&pithumbsize=960&pilicense=any&pilimit=50&ppprop=wikibase_item&";
+const WD = "https://www.wikidata.org/w/api.php?origin=*&format=json&action=wbgetentities&languages=en&";
+const WIKI_KIND = {
+  movies: [/\bfilms?\b|television|tv series|miniseries|mini-series|anime|web series|documentary/i, /film (series|director|actor|actress|producer|score|franchise)|cancell?ed|planned|unproduced|unmade|franchise|director|actor|actress|characters?\b|soundtrack|episode|topics referred|list of/i],
+  consoles: [/console|handheld/i, /compan|franchise|controller|list of|topics referred|video game for/i],
+};
+const wikiAsk = (item, colKey) => {            // the names its article could have
+  const { q, year } = wikiSaid(item);
+  return colKey === "movies" ? [q, `${q} (film)`, ...(year ? [`${q} (${year} film)`] : []), `${q} (TV series)`] : [q, `${q} (console)`];
+};
+const wikiSaid = item => { const said = String(item.title || "").match(/^(.*?)\s*\((\d{4})\)\s*$/); return { q: said ? said[1] : item.title, year: item.year || (said && Number(said[2])) }; };
+// for a list of titles: their articles in as few requests as possible (50 names each)
+async function wikiAhead(entries) {
+  const names = entries.flatMap(e => wikiAsk(e.item, e.colKey)), pages = [];
+  for (let k = 0; k < names.length; k += 50) pages.push(...Object.values((await ask(WP + "titles=" + encodeURIComponent(names.slice(k, k + 50).join("|")))).query?.pages || {}));
+  return pages;
+}
+async function findWiki(item, colKey, ahead) {
+  const { q, year } = wikiSaid(item);
+  const [yes, no] = WIKI_KIND[colKey], seen = new Map();
+  const take = d => { for (const p of Object.values(d.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0))) {
+    const desc = p.description || ""; if (p.missing !== undefined || seen.has(p.pageid) || !yes.test(desc) || no.test(desc)) continue;
+    const title = p.title.replace(/\s*\([^)]*\)$/, ""), img = p.thumbnail?.source?.split("?")[0], y = Number(desc.match(/\b(19|20)\d\d\b/)?.[0] || p.title.match(/\b(19|20)\d\d\b/)?.[0]) || undefined;
+    const series = colKey === "movies" && /television|tv |series/i.test(desc), by = desc.match(/\bfilm by (.+)$/i)?.[1];
+    let score = likeness(q, title); if (year && y) score = Math.abs(y - year) <= 1 ? score + .01 : Math.min(score, .6);
+    seen.set(p.pageid, { title, score, detail: desc, thumb: img, image: img, qid: p.pageprops?.wikibase_item, series, year: y,
+      fields: colKey === "movies" ? { kind: series ? "TV series" : "Movie", year: y, director: by } : { year: y }, from: "Wikipedia" });
+  } };
+  if (ahead) take({ query: { pages: ahead.filter(p => likeness(q, p.title.replace(/\s*\([^)]*\)$/, "")) === 1) } });
+  else take(await ask(WP + "titles=" + encodeURIComponent(wikiAsk(item, colKey).join("|"))));
+  const full = () => [...seen.values()].filter(r => r.score >= 1);
+  const primary = full().length === 1;           // the article with just this name
+  if (!primary) take(await ask(WP + `generator=search&gsrlimit=10&gsrsearch=${encodeURIComponent(`${q} ${year || ""} ${colKey === "movies" ? (/series|season/i.test(item.kind || "") ? "television series" : "film") : "video game console"}`)}`));
+  let list = [...seen.values()].filter(r => r.score >= .4);
+  if (item.kind) { const tv = item.kind !== "Movie" && !/collection/i.test(item.kind); for (const r of list) if (r.series !== tv) r.score -= .1; }
+  list.sort((a, b) => b.score - a.score);
+  if (colKey === "consoles" && !ahead) await enrichWiki(list.slice(0, 5), colKey).catch(() => {});       // for the photos
+  return { list: list.slice(0, 8), sure: list.length > 0 && list[0].score >= 1 && !(list[1]?.score >= list[0].score) };
+}
+// what Wikidata knows about the chosen ones: director, studio, maker, genre, year; and a sharper poster for a series
+async function enrichWiki(list, colKey) {
+  list = list.filter(r => r.qid && !r.rich);
+  for (let at = 0; at < list.length; at += 40) {
+    const part = list.slice(at, at + 40), val = (en, p) => (en?.claims?.[p] || []).map(c => c.mainsnak?.datavalue?.value).filter(Boolean);
+    const ent = (await ask(WD + `props=claims&ids=${part.map(r => r.qid).join("%7C")}`)).entities || {};
+    const refs = [...new Set(part.flatMap(r => ["P57", "P170", "P272", "P178", "P176", "P136"].flatMap(p => val(ent[r.qid], p).slice(0, 3).map(v => v.id))).filter(Boolean))], names = new Map();
+    for (let k = 0; k < refs.length; k += 50) for (const [id, e] of Object.entries((await ask(WD + `props=labels&ids=${refs.slice(k, k + 50).join("%7C")}`)).entities || {})) names.set(id, e.labels?.en?.value);
+    for (const r of part) {
+      const en = ent[r.qid], nm = (p, n) => val(en, p).slice(0, 3).map(v => names.get(v.id)).filter(Boolean).slice(0, n), y = val(en, "P577").map(v => Number(v.time?.slice(1, 5))).filter(Boolean).sort()[0];
+      r.fields.year ||= y;
+      if (colKey === "consoles") r.fields.manufacturer = MAKERS.find(m => [r.detail, ...nm("P178", 3), ...nm("P176", 3)].some(t => t?.includes(m)));
+      if (colKey === "consoles") {               // Wikipedia often leads with a logo; Wikidata has the photo
+        const photo = val(en, "P18")[0], at = w => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(photo)}?width=${w}`;
+        if (photo) { r.image = at(960); r.thumb = at(250); }
+      }
+      else Object.assign(r.fields, { director: nm(r.series ? "P170" : "P57", 2).join(", ") || nm(r.series ? "P57" : "P170", 2).join(", ") || r.fields.director, studio: nm("P272", 1)[0],
+        genre: nm("P136", 3).map(g => g.replace(/ (film|television series|anime and manga)$/i, "")).filter((g, k, a) => a.indexOf(g) === k).slice(0, 2).map(g => g[0].toUpperCase() + g.slice(1)).join(", ") });
+      r.rich = true;
+    }
+  }
+  for (const r of list) if (r.series) try {
+    const show = (await ask("https://api.tvmaze.com/search/shows?q=" + encodeURIComponent(r.title))).map(x => x.show).find(s => squash(s.name) === squash(r.title) && (!r.year || Math.abs(Number(s.premiered?.slice(0, 4)) - r.year) <= 1));
+    if (show?.image?.original) r.image = show.image.original;
+  } catch (e) { /* Wikipedia's poster stays */ }
+}
+async function findBooks(item) {
+  const isbn = String(item.isbn || "").replace(/[^0-9Xx]/g, ""), by = String(item.title).match(/^(.+?)(?: by | [-–] )(.+)$/i), what = "&fields=title,author_name,first_publish_year,number_of_pages_median,cover_i,series,edition_count&limit=8";
+  const search = async p => (await ask("https://openlibrary.org/search.json?" + p + what)).docs || [];
+  let docs = isbn ? await search("isbn=" + isbn) : []; const known1 = docs.length === 1;
+  if (!docs.length) docs = await search("q=" + encodeURIComponent([item.title.replace(/ by | [-–] /i, " "), item.author].filter(Boolean).join(" ")));
+  const list = docs.map(b => ({ title: b.title, score: Math.max(likeness(item.title, b.title), by ? likeness(by[1], b.title) : 0), detail: [b.author_name?.slice(0, 2).join(", "), b.first_publish_year].filter(Boolean).join(" · "),
+    thumb: b.cover_i && `https://covers.openlibrary.org/b/id/${b.cover_i}-M.jpg`, image: b.cover_i && `https://covers.openlibrary.org/b/id/${b.cover_i}-L.jpg`,
+    fields: { author: b.author_name?.slice(0, 3).join(", "), pages: b.number_of_pages_median, series: b.series?.[0], year: b.first_publish_year }, known: b.edition_count || 0, from: "Open Library" }));
+  // of several with the same title, the one printed far more often than the rest
+  const top = list.filter(r => r.score === 1 && r.image).sort((a, b) => b.known - a.known);
+  return { list: top.length ? [top[0], ...list.filter(r => r !== top[0])] : list, sure: known1 || top.length === 1 || (top.length > 1 && (!!item.author || !!by || top[0].known >= 4 * top[1].known)) };
+}
+const findFor = (colKey, item, ahead) => colKey === "games" ? findGames(item) : colKey === "books" ? findBooks(item) : findWiki(item, colKey, ahead);
+
+// the core of every lookup: fills the item's empty fields (and those an earlier lookup filled), brings the cover
+// item.filled remembers what a lookup put in, so the next one may replace it but never something typed
+async function fillFrom(item, r, colKey, picked) {
+  if (r.qid && !r.rich) await enrichWiki([r], colKey).catch(() => {});
+  const before = item.filled || {}, now = {}; let filled = 0, cover = "";
+  if (r.title && (picked || likeness(item.title, r.title) === 1)) item.title = r.title;
+  for (const [k, v] of Object.entries(r.fields)) {
+    if (v == null || v === "" || !COLLECTIONS[colKey].fields.some(f => f.k === k)) continue;
+    if (item[k] == null || item[k] === "" || (k in before && item[k] === before[k])) { if (item[k] !== v) filled++; item[k] = v; now[k] = v; }
+  }
+  if (item.check && item[item.check] && item[item.check] !== "Unknown") delete item.check;
+  item.filled = now; delete item.example;
+  if (r.image && (!item.cover || hasPoster(item) || item.foundCover)) {
+    try {
+      let bytes; for (let go = 0; ; go++) try { bytes = await Store.fetchImage(r.image); break; } catch (e) { if (go >= 3) throw e; await new Promise(ok => setTimeout(ok, [2000, 6000, 15000][go])); }
+      await setCover(item, await shrink(new Blob([bytes]))); item.foundCover = true; cover = "new";
+    } catch (e) { cover = "failed"; }
+  } else if (r.image) cover = "kept";
+  if (cover !== "new") await redrawPoster(item);
+  return { filled, cover };
+}
+
+/* ---------- lookup in the side panel ---------- */
 function refreshPanel(item) {
   const col = COLLECTIONS[ui.col];
   $("fields").replaceChildren(...panelFields(item));
@@ -1997,41 +2238,182 @@ function refreshPanel(item) {
   $("photo-clear").hidden = !item.cover;
   $("panel-title").textContent = item.title || (ui.isNew ? `New ${col.one}` : "Untitled");
 }
-async function applyLookup(r) {
-  const item = current(); if (!item) return;
-  const col = COLLECTIONS[ui.col]; let filled = 0;
-  item.title = r.title; delete item.example;
-  for (const [k, v] of Object.entries(r.fields)) if (v != null && v !== "" && (item[k] == null || item[k] === "") && col.fields.some(f => f.k === k)) { item[k] = v; filled++; }
-  $("lookup-results").replaceChildren(); $("lookup-note").textContent = "";
-  let coverNote = "";
-  if (r.image && (!item.cover || hasPoster(item))) {
-    $("lookup-note").textContent = "Getting the cover…";
-    try {
-      await setCover(item, await shrink(new Blob([await Store.fetchImage(r.image)]))); coverNote = " and the cover";
-    } catch (e) { coverNote = " (couldn't get the cover: " + e + ")"; await redrawPoster(item); }
-    $("lookup-note").textContent = "";
-  } else if (r.image) coverNote = " (kept your own cover)";
-  else await redrawPoster(item);
-  refreshPanel(item);
-  if (!ui.isNew) { await persist(); render(); }
-  toast(`Filled ${filled} field${filled === 1 ? "" : "s"}${coverNote}`);
+const thumbEl = url => h("span", { className: "th" }, url && h("img", { src: url, alt: "", loading: "lazy", decoding: "async", onerror: e => e.target.remove() }));
+function showMatches(list, item, colKey) {
+  $("lookup-results").replaceChildren(...list.map(r => {
+    const b = h("button", { type: "button" }, thumbEl(r.thumb), h("span", {}, h("b", { textContent: r.title }), h("small", { textContent: r.detail || "" })));
+    b.addEventListener("click", () => applyLookup(r, item, colKey, true));
+    return b;
+  }));
 }
-$("lookup-btn").addEventListener("click", async () => {
-  const item = current(), q = (item?.title || "").trim();
-  if (!q) { $("lookup-note").textContent = "Type a title first, then look it up."; $("form").elements.title.focus(); return; }
-  const btn = $("lookup-btn"); btn.disabled = true; $("lookup-note").textContent = "Searching…"; $("lookup-results").replaceChildren();
+async function applyLookup(r, item = current(), colKey = ui.col, picked = true, rest) {
+  if (!item) return;
+  const here = () => current() === item;
+  if (here()) { $("lookup-results").replaceChildren(); $("lookup-note").textContent = "Getting the cover and details…"; }
+  // a barcode service knows the name and platform but has no box: the game list does
+  if (colKey === "games" && !r.image && await GameList.isReady()) {
+    const g = await findGames({ title: r.title, platform: r.fields.platform || item.platform, region: r.fields.region || item.region }).catch(() => null);
+    if (g?.sure) r = { ...r, image: g.list[0].image, fields: { ...g.list[0].fields, ...r.fields } };
+  }
+  const { filled, cover } = await fillFrom(item, r, colKey, picked);
+  if (lib[colKey].includes(item)) { await persist(); render(); }
+  if (!here()) return;
+  refreshPanel(item); $("lookup-note").textContent = "";
+  if (rest?.length) $("lookup-note").replaceChildren(`Filled in from ${r.from || "the lookup"}: ${[r.title, r.detail].filter(Boolean).join(" · ")}. `, h("button", { type: "button", className: "link", textContent: "Not this one?", onclick: () => { $("lookup-note").textContent = "Pick the right one:"; showMatches(rest, item, colKey); } }));
+  toast(`Filled ${filled} field${filled === 1 ? "" : "s"}${{ new: " and the cover", kept: " (kept your own cover)", failed: " (the cover couldn't be downloaded)" }[cover] || (r.image ? "" : " (no cover there)")}`, cover === "failed");
+}
+// auto: right after adding. One clear match is used; otherwise the matches are shown to pick from
+async function lookupItem(item, colKey, auto) {
+  const here = () => current() === item, note = t => { if (here()) $("lookup-note").textContent = t; };
+  $("lookup-results").replaceChildren();
+  if (colKey === "games" && !await GameList.isReady()) { note(""); if (here()) GameList.prompt($("lookup-results"), () => { if (here()) lookupItem(item, colKey, auto); }); return; }
+  const btn = $("lookup-btn"); btn.disabled = true; note("Searching…");
   try {
-    const res = ui.col === "books" ? await lookupBooks(q) : await lookupWikidata(q, ui.col);
-    $("lookup-note").textContent = res.length ? `${res.length} found on ${ui.col === "books" ? "Open Library" : "Wikidata"}; pick one to fill the empty fields` : `Nothing found for “${q}”. Try a shorter title.`;
-    $("lookup-results").replaceChildren(...res.map(r => {
-      const b = h("button", { type: "button" }, h("span", { className: "th" }), h("span", {}, h("b", { textContent: r.title }), h("small", { textContent: r.detail || "" })));
-      if (r.thumb) b.querySelector(".th").style.backgroundImage = `url("${r.thumb}")`;
-      b.addEventListener("click", () => applyLookup(r));
-      return b;
-    }));
-  } catch (e) { $("lookup-note").textContent = "The lookup didn't work (offline?): " + e.message; }
+    const { list, sure, why } = await findFor(colKey, item);
+    if (auto && sure) { await applyLookup(list[0], item, colKey, false, list.slice(1)); return; }
+    note(list.length ? (auto ? "Which one is it? Pick one to fill in the cover and details." : `${list.length} found; pick one to fill the empty fields.`) : `${why || `Nothing found for “${item.title}”`}.${why ? "" : " Try a shorter title."}`);
+    if (here()) showMatches(list, item, colKey);
+  } catch (e) { note("The lookup didn't work (offline?): " + (e.message || e)); }
   finally { btn.disabled = false; }
+}
+$("lookup-btn").addEventListener("click", () => {
+  const item = current();
+  if (!(item?.title || "").trim()) { $("lookup-note").textContent = "Type a title first, then look it up."; $("form").elements.title.focus(); return; }
+  lookupItem(item, ui.col, false);
 });
+// another platform or region has another box: a cover that a lookup brought follows
+$("form").addEventListener("change", async e => {
+  const item = current(), colKey = ui.col;
+  if (colKey !== "games" || ui.isNew || !item || !["platform", "region"].includes(e.target.name) || !item.foundCover || !GAME_FILES[item.platform] || !await GameList.isReady()) return;
+  const { list, sure } = await findGames({ ...item, year: undefined }).catch(() => ({ list: [] }));
+  if (sure && list[0].image) applyLookup(list[0], item, colKey, false, list.slice(1));
+  else if (current() === item) { $("lookup-note").textContent = list.length ? `Which one is the ${item.platform} version?` : `No box found for ${item.platform}; the old cover stays.`; showMatches(list, item, colKey); }
+});
+
+/* ---------- many at once: paste a list of titles, or fill in the items that have no cover. Every row shows what was
+   found before anything is added or changed; a row that isn't certain is marked and waits for a choice. ---------- */
+const PLATFORM_ALIAS = (() => {
+  const m = new Map(PLATFORMS.map(p => [p.toLowerCase(), p]));
+  const more = { "PlayStation 5": "ps5", "PlayStation 4": "ps4", "PlayStation 3": "ps3", "PlayStation 2": "ps2", PlayStation: "ps1 psx ps|playstation 1", "PS Vita": "vita psvita|playstation vita", PSP: "playstation portable",
+    "Nintendo Switch 2": "switch2|switch 2", "Nintendo Switch": "switch", "Wii U": "wiiu", GameCube: "gc gcn|nintendo gamecube", "Nintendo 64": "n64", SNES: "super nintendo", NES: "nintendo entertainment system", "Nintendo 3DS": "3ds", "Nintendo DS": "ds nds",
+    "Game Boy Advance": "gba", "Game Boy Color": "gbc", "Game Boy": "gb gameboy", "Xbox Series X|S": "xsx|xbox series x|xbox series s|xbox series|series x", "Xbox One": "xone|xb1", "Xbox 360": "x360", Xbox: "original xbox", PC: "windows steam", "Mega Drive": "megadrive genesis|sega genesis|sega mega drive", Dreamcast: "sega dreamcast", Saturn: "sega saturn", "Master System": "sega master system" };
+  for (const [p, list] of Object.entries(more)) for (const group of list.split("|")) { m.set(group, p); if (!/^(nintendo|super|sega|playstation|xbox|series|original|switch) /.test(group)) for (const a of group.split(" ")) m.set(a, p); }
+  return m;
+})();
+function readLine(line, colKey) {              // "Title (PS4)", "Title, PS4", "Title - PlayStation 4", "Heat (1995)"
+  const t = line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").replace(/\s+/g, " ").trim(), out = { title: t };
+  if (colKey === "games") {
+    const m = t.match(/^(.+?)\s*[([]([^()[\]]+)[)\]]$/) || t.match(/^(.+)(?:\s[-–|]\s|\s*[,;]\s*)([^,;|]+)$/), p = m && PLATFORM_ALIAS.get(m[2].trim().toLowerCase());
+    if (p) { out.title = m[1].trim(); out.platform = p; }
+  } else if (colKey === "movies") { const m = t.match(/^(.+?)\s*\(((?:19|20)\d\d)\)$/); if (m) { out.title = m[1]; out.year = Number(m[2]); } }
+  return out;
+}
+const Batch = (() => {
+  const dlg = $("batch"), body = $("batch-body"), foot = $("batch-foot"), head = $("batch-title"); let run = 0, rows = [], mode = "add", busy = false;
+  const btn = (text, cls, fn) => h("button", { type: "button", className: "btn " + cls, textContent: text, onclick: fn });
+  const plural = (n, c) => `${n} ${n === 1 ? COLLECTIONS[c].one : COLLECTIONS[c].many || COLLECTIONS[c].label.toLowerCase()}`;
+  const foots = (...kids) => foot.replaceChildren(h("span", { className: "grow batch-note", id: "batch-note" }), ...kids);
+  const say = t => { const n = $("batch-note"); if (n) n.textContent = t; };
+  function open() { run++; busy = false; if (!dlg.open) dlg.showModal(); }
+  dlg.addEventListener("close", () => { run++; busy = false; rows = []; body.replaceChildren(); });
+
+  function addMany() {
+    mode = "add"; open(); const colKey = ui.col, col = COLLECTIONS[colKey];
+    if (ui.sel || ui.isNew) closePanel();
+    head.textContent = `Add many ${col.many || col.label.toLowerCase()}`;
+    const eg = { games: "Bloodborne\nKingdom Hearts (PS2)\nMetroid Prime, GameCube", consoles: "PlayStation 2\nGame Boy Advance", movies: "Akira\nHeat (1995)\nTwin Peaks", books: "Dune by Frank Herbert\nNeuromancer" }[colKey];
+    const area = h("textarea", { id: "batch-text", rows: 12, placeholder: eg, spellcheck: false, ariaLabel: "Titles, one on each line" });
+    const plat = h("select", { id: "batch-platform" }, h("option", { value: "", textContent: "Different ones" }), ...PLATFORMS.map(p => h("option", { value: p, textContent: p })));
+    const go = btn("Look them up", "primary", () => {
+      const lines = area.value.split(/\r?\n/).map(l => l.trim()).filter(Boolean); if (!lines.length) { say("Type or paste at least one title."); area.focus(); return; }
+      const here = new Set(lib[colKey].map(i => dupKey(colKey, i)));
+      search(lines.map(l => { const d = readLine(l, colKey); if (colKey === "games" && !d.platform && plat.value) d.platform = plat.value;
+        const item = { id: uid(), added: today(), ...d, ...(ui.shelf === "wish" ? { wish: true } : putIn({}, intoList())) }, k = dupKey(colKey, item), dup = here.has(k); here.add(k); return { colKey, item, dup }; }));
+    });
+    body.replaceChildren(h("p", { className: "hint", textContent: `One title on each line.${colKey === "games" ? " A platform can follow it, such as (PS2); the others get the one chosen here." : colKey === "movies" ? " A year in brackets helps with remakes." : ""} They go to ${ui.shelf === "wish" ? "the wishlist" : listName(intoList())}, after you've seen what was found.` }),
+      area, ...(colKey === "games" ? [h("label", { className: "check" }, "Platform ", plat)] : []));
+    foots(btn("Cancel", "quiet", () => dlg.close()), go); area.focus();
+  }
+  function fill(entries, why) {                // entries: [{ colKey, item }] already in the library
+    if (!entries.length) { toast("Every item has a cover already"); return; }
+    mode = "fill"; open(); head.textContent = "Covers and details";
+    const per = Object.keys(COLLECTIONS).map(c => [c, entries.filter(e => e.colKey === c).length]).filter(x => x[1]).map(([c, n]) => plural(n, c)).join(", ");
+    body.replaceChildren(h("p", { className: "hint", textContent: `${why || `Looks up ${per}.`} You see what was found before anything changes, and nothing you typed is overwritten. Games are matched on this computer; other titles are looked up on Wikipedia, TVmaze and Open Library, about one a second.` }));
+    foots(btn("Not now", "quiet", () => dlg.close()), btn(`Look up ${entries.length}`, "primary", () => search(entries.map(e => ({ ...e })))));
+  }
+
+  const NONE = -1;
+  function drawRow(r) {
+    const pick = r.at === NONE ? null : r.list[r.at], state = !r.done ? "…" : r.dup ? "Already here" : r.error ? "Didn't work" : !r.list.length ? "Not found" : r.sure || r.chosen ? "" : "Check";
+    const sel = h("select", { ariaLabel: `Match for ${r.item.title}`, disabled: !r.done || !r.list.length }, ...r.list.map((m, k) => h("option", { value: k, textContent: [m.title, m.detail].filter(Boolean).join(" · ").slice(0, 110), selected: k === r.at })),
+      h("option", { value: NONE, textContent: r.list.length ? (mode === "add" ? "None of these: title only" : "None of these") : "Title only", selected: r.at === NONE }));
+    sel.addEventListener("change", () => { r.at = Number(sel.value); r.chosen = true; r.on = mode === "add" || r.at !== NONE; drawRow(r); count(); });
+    const box = h("input", { type: "checkbox", checked: r.on, disabled: !r.done || busy, ariaLabel: `Include ${r.item.title}` });
+    box.addEventListener("change", () => { r.on = box.checked; drawRow(r); count(); });
+    const el = h("div", { className: "batch-row" + (r.on ? "" : " off") }, box, thumbEl(pick?.thumb), h("div", { className: "batch-t" }, h("b", { textContent: pick ? pick.title : r.item.title }),
+      h("small", { textContent: pick ? pick.detail + (pick.thumb || pick.series ? "" : " · no cover there") : [r.item.platform || r.item.year, r.done && r.list.length ? `${r.list.length} possible` : r.why].filter(Boolean).join(" · ") }), sel), h("span", { className: "tag" + (state === "Check" || state === "Didn't work" ? " paid" : " key"), textContent: state, hidden: !state }));
+    if (r.el) r.el.replaceWith(el); r.el = el; return el;
+  }
+  function count() {
+    const on = rows.filter(r => r.on).length, check = rows.filter(r => r.done && !r.sure && !r.chosen && !r.dup && r.list.length).length, none = rows.filter(r => r.done && !r.list.length).length, left = rows.filter(r => !r.done).length;
+    say(left ? `Looking up ${rows.length - left + 1} of ${rows.length}…` : [`${rows.filter(r => r.sure).length} of ${rows.length} found`, check && `${check} to check`, none && `${none} not found`].filter(Boolean).join(" · "));
+    const go = $("batch-go"); if (go) { go.disabled = !!left || !on; go.textContent = mode === "add" ? `Add ${on}` : `Fill in ${on}`; }
+  }
+  async function search(list) {
+    const me = ++run;
+    if (list.some(r => r.colKey === "games") && !await GameList.isReady()) {
+      body.replaceChildren(h("div")); foots(btn("Cancel", "quiet", () => dlg.close()));
+      GameList.prompt(body.firstChild, () => { if (run === me) search(list); }); return;
+    }
+    if (run !== me) return;
+    rows = list.map(r => ({ ...r, list: [], at: NONE, on: mode === "add" && !r.dup, done: false }));
+    body.replaceChildren(h("div", { className: "batch-list" }, ...rows.map(drawRow)));
+    const go = btn("", "primary", apply); go.id = "batch-go"; foots(btn("Cancel", "quiet", () => dlg.close()), go); count();
+    let n = 0, ahead;
+    const wiki = rows.filter(r => r.colKey === "movies" || r.colKey === "consoles"); if (wiki.length > 1) ahead = await wikiAhead(wiki).catch(() => undefined);
+    for (const r of rows) {
+      try { const f = await findFor(r.colKey, r.item, ahead); r.list = f.list.slice(0, 12); r.sure = f.sure; r.why = f.why || (f.list.length ? "" : "Nothing by that name"); if (f.sure) { r.at = 0; r.on = !r.dup; } else if (f.list[0]?.score >= .7) r.at = 0; }
+      catch (e) { r.error = true; r.why = "The lookup didn't work: " + String(e.message || e).slice(0, 80); }
+      if (run !== me) return;
+      r.done = true; drawRow(r); count();
+      if (r.colKey === "games" && ++n % 5 === 0) await new Promise(ok => setTimeout(ok));      // let the window draw
+    }
+    const shown = rows.filter(r => r.colKey === "consoles" && r.at !== NONE);
+    if (shown.length) { await enrichWiki(shown.map(r => r.list[r.at]), "consoles").catch(() => {}); if (run !== me) return; for (const r of shown) drawRow(r); }      // the photos
+    const need = r => r.dup ? 3 : r.sure || r.chosen ? 2 : r.list.length ? 0 : 1;             // the ones to look at come first
+    body.querySelector(".batch-list").append(...[...rows].sort((a, b) => need(a) - need(b)).map(r => r.el)); body.scrollTop = 0;
+  }
+  async function apply() {
+    const me = ++run, todo = rows.filter(r => r.on), colsIn = new Set(todo.map(r => r.colKey)); let done = 0, covers = 0, failed = 0, stop = false; busy = true;
+    for (const r of rows) drawRow(r);
+    foots(btn("Stop", "quiet", () => { stop = true; say("Stopping…"); }));
+    const tell = () => say(`${mode === "add" ? "Adding" : "Filling in"} ${Math.min(done + 1, todo.length)} of ${todo.length}…`); tell();
+    for (const c of colsIn) if (c === "movies" || c === "consoles") await enrichWiki(todo.filter(r => r.colKey === c && r.at !== NONE).map(r => r.list[r.at]), c).catch(() => {});
+    const queue = [...todo];
+    const worker = async () => { for (let r; !stop && run === me && (r = queue.shift());) {
+      if (r.at !== NONE) { const f = await fillFrom(r.item, r.list[r.at], r.colKey, true).catch(() => ({ cover: "failed" })); if (f.cover === "new") covers++; if (f.cover === "failed") failed++; }
+      if (mode === "add") lib[r.colKey].push(r.item);
+      r.on = false; done++; tell(); if (done % 10 === 0) persist();
+    } };
+    await Promise.all([worker(), worker(), worker()]);
+    await persist(); if (run === me) dlg.close(); Wall.reset(); render();
+    toast([`${mode === "add" ? "Added" : "Filled in"} ${done}`, `${covers} cover${covers === 1 ? "" : "s"}`, failed && `${failed} covers couldn't be downloaded: try Fill in missing covers in Settings`].filter(Boolean).join(" · "), failed > 0);
+  }
+  return { addMany, fill };
+})();
+const coverless = () => Object.keys(COLLECTIONS).flatMap(colKey => lib[colKey].filter(i => !i.cover && !i.example && i.title).map(item => ({ colKey, item })));
+$("add-many").addEventListener("click", () => Batch.addMany());
+$("fill-covers").addEventListener("click", () => { settings.close(); Batch.fill(coverless()); });
+$("auto-lookup").addEventListener("change", e => { ui.auto = e.target.checked; keepUi(); });
+$("bulk-lookup").addEventListener("click", () => Batch.fill(items().filter(i => ui.picked.has(i.id)).map(item => ({ colKey: ui.col, item }))));
+function offerCovers(added) {                  // after an import: added = [{ colKey, item }]
+  const bare = added.filter(e => !e.item.cover); if (bare.length) Batch.fill(bare, `${bare.length} of the imported items ${bare.length === 1 ? "has" : "have"} no cover. Look them up now?`);
+}
+async function drawGameList() {                // Settings → Covers and details
+  const box = $("game-list"); let s; try { s = await GameList.status(); } catch (e) { box.replaceChildren(); return; }
+  const old = s.ready ? `${Number(s.about.games).toLocaleString()} games, list of ${s.about.on}. Update it to find newer games.` : "";
+  GameList.prompt(box, () => drawGameList(), old);
+}
 
 // The toolbar wraps in narrow windows: keep --bar-h (the side panel's top) equal to its real height
 { const bar = document.querySelector(".bar"), root = document.documentElement;

@@ -5,6 +5,16 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 ## Unreleased
 
 ### Added
+- Covers and details by themselves: add a title and the cover, year, developer or director and genre are looked up. One
+  clear match is used; otherwise the app asks which one it is. Nothing typed in is overwritten. Can be switched off in
+  Settings → Covers and details.
+- Game boxes match the platform (a PS3 game gets its PS3 box) and the region, from the LaunchBox Games Database: 29
+  platforms, downloaded once (about 110 MB) and searched on the computer itself. Change an item's platform or region and
+  a looked-up box changes with it. Movies, series and consoles come from Wikipedia, Wikidata and TVmaze.
+- "Add many at once…" (in the panel for a new item): paste a list of titles, one a line, see what was found, add them all.
+- "Fill in missing covers…" in Settings, the same after an import, and "Look up…" for selected items in bulk edit.
+- Status (Backlog, Playing, Finished… for games; To watch, To read… for the rest), your rating in half stars, the date
+  finished and hours played. Filter by status at the top, sort by rating, set the status in bulk; Stats has both.
 - Several collections: the ▾ next to "Collection" at the top switches between them, adds and renames them, and chooses
   the main one (it opens first). Each holds items from every tab. Move items with the Collection field in their panel, or
   many at once with bulk edit. Deleting a collection moves its items to the main one. Existing libraries keep
@@ -15,6 +25,7 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 - Bulk edit: "Delete" for everything selected (click twice), "Move to" another collection, and Esc closes the bar.
 
 ### Changed
+- A looked-up book no longer gets an ISBN: the lookup can't know which edition is on the shelf.
 - Stats fill the whole window: as many columns as fit, every box the same size, and rows stretch to the bottom of the
   window when there's room.
 - An example you rename or give a cover is yours from then on: exports include it and "Remove examples" leaves it.
