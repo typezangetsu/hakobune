@@ -1,0 +1,18 @@
+# Pacman package made from the Linux .deb that the GitHub build produces.
+# Build: put memory-archive-linux.deb next to this file, then: makepkg -f
+# Install: sudo pacman -U memory-archive-*.pkg.tar.zst
+pkgname=memory-archive
+pkgver=0.1.0.20261218
+pkgrel=1
+pkgdesc="Catalogue for games, consoles, films and books"
+arch=(x86_64)
+license=(custom)
+depends=(webkit2gtk-4.1 gtk3)
+options=(!strip !debug)
+source=(memory-archive-linux.deb)
+noextract=(memory-archive-linux.deb)
+sha256sums=(56cd5ec3f32a533ce56119f4cbdd899d608520a4185617cd48672cb1b106bed8)
+
+package() {
+  bsdtar -xOf memory-archive-linux.deb 'data.tar*' | bsdtar -xf - -C "$pkgdir"
+}
