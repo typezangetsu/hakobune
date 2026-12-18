@@ -2,8 +2,8 @@
 # Build: put memory-archive-linux.deb next to this file, then: makepkg -f
 # Install: sudo pacman -U memory-archive-*.pkg.tar.zst
 pkgname=memory-archive
-pkgver=0.1.0.20261218
-pkgrel=3
+pkgver=0.1.0.20261219
+pkgrel=1
 pkgdesc="Catalogue for games, consoles, films and books"
 arch=(x86_64)
 license=(custom)
@@ -11,7 +11,7 @@ depends=(webkit2gtk-4.1 gtk3)
 options=(!strip !debug)
 source=(memory-archive-linux.deb)
 noextract=(memory-archive-linux.deb)
-sha256sums=(d7aa4491a530347ec87b373021c298a336bcdc4d23263b4c54e5399256d27de9)
+sha256sums=(82126061bd36dccda9be62415ea440fc58fccf051d311a816e51ede67ad68e3a)
 
 package() {
   bsdtar -xOf memory-archive-linux.deb 'data.tar*' | bsdtar -xf - -C "$pkgdir"
