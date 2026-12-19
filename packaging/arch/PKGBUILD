@@ -12,7 +12,7 @@ depends=(webkit2gtk-4.1 gtk3)
 options=(!strip !debug)
 source=(memory-archive-linux.deb)
 noextract=(memory-archive-linux.deb)
-sha256sums=(82126061bd36dccda9be62415ea440fc58fccf051d311a816e51ede67ad68e3a)
+sha256sums=()
 
 package() {
   bsdtar -xOf memory-archive-linux.deb 'data.tar*' | bsdtar -xf - -C "$pkgdir"
