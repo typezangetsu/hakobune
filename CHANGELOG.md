@@ -6,6 +6,24 @@ the git tag `vX.Y.Z`. (Builds up to 0.4.0 were handed out under their dates, sho
 
 ## Unreleased
 
+## 0.6.0 pre-alpha (2026-12-19)
+
+### Added
+- **Scan many**: scan a whole shelf, barcode after barcode, with a hand scanner, the camera or by typing. Every code gets a
+  row at once and is looked up in the background, with its cover and details. Games, consoles, films and books can be mixed.
+  Codes nobody knows take a typed title; misread codes, codes scanned twice and things already in the library are pointed out.
+  Region, condition and completeness can be set for all of them. The list is kept when the window is closed. It's under
+  Add → Scan many, and in the scan window.
+- What a barcode service answered is remembered, so the same code doesn't use up the day's free lookups.
+
+### Changed
+- When a barcode service asks for a pause, the app waits and goes on by itself.
+
+### Fixed
+- The globe showed holes, whole rows of them, until its small covers were made. They are now made while the Wall is open, and
+  a cover that isn't ready yet shows as a plain plate.
+- ISBN lookups on Open Library and the daily exchange rates did nothing: both called a function that no longer existed.
+
 ## 0.5.0 pre-alpha (2026-12-19)
 
 ### Added

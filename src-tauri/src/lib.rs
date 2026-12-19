@@ -301,7 +301,7 @@ async fn fetch_image(url: String) -> Result<Response, String> {
     tauri::async_runtime::spawn_blocking(move || {
         use std::io::Read;
         let resp = ureq::get(&url)
-            .set("User-Agent", "MemoryArchive/0.1 (personal catalogue app)")
+            .set("User-Agent", concat!("MemoryArchive/", env!("CARGO_PKG_VERSION"), " (personal catalogue app)"))
             .call()
             .map_err(|e| e.to_string())?;
         let mut bytes = Vec::new();
@@ -346,7 +346,7 @@ async fn fetch_text(url: String, auth: Option<String>, body: Option<String>) -> 
     tauri::async_runtime::spawn_blocking(move || {
         use std::io::Read;
         let mut req = if body.is_some() { ureq::post(&url) } else { ureq::get(&url) }
-            .set("User-Agent", "MemoryArchive/0.1 (personal catalogue app)")
+            .set("User-Agent", concat!("MemoryArchive/", env!("CARGO_PKG_VERSION"), " (personal catalogue app)"))
             .set("Accept", "application/json");
         if let Some(token) = auth {
             req = req.set("Authorization", &format!("Bearer {token}"));

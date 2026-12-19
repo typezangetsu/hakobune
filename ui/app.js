@@ -197,11 +197,12 @@ const pref = (() => { try { return JSON.parse(localStorage.getItem("ma-ui") || "
 const ui = { shelf: pref.shelf === "wish" ? "wish" : "owned", col: pref.col || "games", view: pref.view || "wall", theme: pref.theme || "system", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
              money: { cur: "EUR", rates: {}, ratesOn: "", remind: true, remindDays: 30, remindedOn: "", ...(pref.money || {}) },
              keys: { pricecharting: "", googlebooks: "", upcdatabase: "", goupc: "", barcodelookup: "", tmdb: "", omdb: "", tvdb: "", tvdbPin: "", ...(pref.keys || {}) },
+             scan: { region: "", condition: "", completeness: "", sound: true, ...(pref.scan || {}) },
              sources: { openlibrary: true, googlebooks: true, upcitemdb: true, upcdatabase: true, pricecharting: true, goupc: true, barcodelookup: true, ...(pref.sources || {}) },
              vhs: { fx: "full", noise: true, hs: true, scan: true, stamp: false, ...(pref.vhs || {}) }, hiddenCols: pref.hiddenCols || [],
              wallLabel: pref.wallLabel !== false, auto: pref.auto !== false, show: {}, q: "", sel: null, isNew: false, draft: null };
 ui.picked = new Set(); ui.list = "all";
-const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto })); } catch (e) {} };
+const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan })); } catch (e) {} };
 // the open collection's items: the ones owned, or the wishlist (items marked wish: true)
 const isWish = i => !!i.wish;
 const items = () => lib[ui.col].filter(i => ui.shelf === "wish" ? isWish(i) : !isWish(i) && inList(i));
@@ -275,7 +276,23 @@ async function coverURL(name) {
 // The picture's bytes come through the Store, not from the cover's address: the app serves covers from another origin,
 // and a canvas that has drawn one of those can't be read back.
 const copies = new Map();
-let baking = Promise.resolve();                  // one at a time, so making a hundred copies never holds up a frame for long
+// Two lanes for the covers on screen; the rest of the tab is made ready one by one while nothing else is asked for, so
+// zooming out finds its covers waiting.
+const bakeNow = []; let bakers = 0;
+function bake(job) {
+  return new Promise((ok, no) => { bakeNow.push(() => job().then(ok, no)); turn(); });
+  async function turn() { if (bakers >= 2) return; bakers++; for (let j; (j = bakeNow.shift());) await j(); bakers--; }
+}
+const vhsLook = () => { const c = document.documentElement.classList; return c.contains("fx-full") ? "full" : c.contains("fx-light") ? "light" : ""; };
+let ahead = 0;
+async function bakeAhead(list, look) {
+  const me = ++ahead; await new Promise(r => setTimeout(r, 400));
+  for (const i of list) {
+    while (me === ahead && (bakers || document.hidden)) await new Promise(r => setTimeout(r, 60));
+    if (me !== ahead) return;
+    if (i.cover && !copies.has(`${i.cover}|s|${look}`)) { await copyURL(i.cover, true, look); await new Promise(r => setTimeout(r, 8)); }
+  }
+}
 function wash(g, w, h, full) {                   // the same sums as CSS saturate(), contrast() and brightness()
   const [sat, con, bri] = full ? [.6, .86, 1.06] : [.8, .94, 1.02], d = g.getImageData(0, 0, w, h), p = d.data, add = 127.5 * (1 - con);
   for (let k = 0; k < p.length; k += 4) {
@@ -291,16 +308,14 @@ function copyURL(name, small, look) {
   const p = (async () => {
     try {
       const buf = await Store.getCover(name); if (!buf) return null;
-      const bmp = await createImageBitmap(new Blob([buf]));
-      const job = baking.then(async () => {
+      return await bake(async () => {
+        const bmp = await createImageBitmap(new Blob([buf]));
         const s = Math.min(1, (small ? 300 : 720) / bmp.height), w = Math.max(1, Math.round(bmp.width * s)), hh = Math.max(1, Math.round(bmp.height * s));
         const c = h("canvas", { width: w, height: hh }), g = c.getContext("2d", { willReadFrequently: !!look });
         g.drawImage(bmp, 0, 0, w, hh); bmp.close(); if (look) wash(g, w, hh, look === "full");
         const blob = await new Promise(r => c.toBlob(r, "image/jpeg", .82));
         return blob && URL.createObjectURL(blob);
-      });
-      baking = job.catch(() => {});
-      return await job || coverURL(name);
+      }) || coverURL(name);
     } catch (e) { return coverURL(name); }
   })();
   copies.set(key, p); return p;
@@ -418,7 +433,8 @@ function render() {
   // the Wall fills the page edge to edge, but only when it's showing: an empty collection keeps the normal page, so
   // the "No games yet" message sits in the same place in every view
   document.body.classList.toggle("view-wall", !$("wall").hidden);
-  if (wall) Wall.set(list);
+  if (!wall) ahead++;                            // stop making small covers
+  if (wall) { Wall.set(list); bakeAhead(list, vhsLook()); }
   else if (grid) {
     near.disconnect(); $("grid").replaceChildren(...list.map(i => h("button", { type: "button", className: "card", dataset: { id: i.id } },
       h("span", { className: "stand" }, coverEl(i)), h("span", { className: "t", textContent: i.title || "Untitled" }), h("span", { className: "s", textContent: (i.check ? "⚠ " : "") + (reached(i) ? "✓ Target reached · " : "") + (col.sub(i) || ""), title: i.check ? CHECK_TEXT[i.check] : "" }),
@@ -828,7 +844,7 @@ function openPanel(id, isNew) {
   $("got-it").hidden = !item.wish || ui.isNew;
   $("cover-preview").replaceWith(Object.assign(coverEl(item, true), { id: "cover-preview", className: "cover big" }));
   $("photo-clear").hidden = !item.cover;
-  $("add-many").hidden = !isNew;
+  $("add-many").hidden = $("scan-many-btn").hidden = !isNew;
   $("search-on").querySelector('[data-site="bluray"]').hidden = ui.col !== "movies"; $("search-on").querySelector('[data-site="pricecharting"]').hidden = ui.col === "movies" || ui.col === "books";
   $("delete").hidden = isNew; $("delete").classList.remove("armed"); $("delete").textContent = "Delete";
   $("create").hidden = !isNew; $("create").textContent = item.wish ? "Add to wishlist" : `Add ${col.one}`;
@@ -991,7 +1007,7 @@ function applyTheme() {
   for (const b of document.querySelectorAll(".theme-pick [data-theme]")) b.setAttribute("aria-checked", String(b.dataset.theme === t));
   $("vhs-opts").disabled = t !== "vhs";
   try { T?.window.getCurrentWindow().setTheme(t === "system" ? null : t === "vhs" ? "light" : t === "crystal" ? "dark" : t); } catch (e) {}
-  Footage.set(fx && !!ui.vhs.noise, fx && !!ui.vhs.stamp); Wall.draw();
+  Footage.set(fx && !!ui.vhs.noise, fx && !!ui.vhs.stamp); Wall.draw(); if (ui.view === "wall" && lib) bakeAhead(visible(), vhsLook());
 }
 /* VHS footage: grain is a small canvas of random greys, redrawn about 20 times a second and stretched over the window,
    so it reads soft like tape noise; the date stamp is a camcorder's, bottom left. Both stop when switched off. */
@@ -1505,7 +1521,7 @@ function findSame(colKey, item, addedNow) {
 const FRESH_VALUE = new Set(["value", "valueCur", "valueAuto", "valueOn"]);
 async function refreshRates() {             // European Central Bank rates of the day, via Frankfurter
   try {
-    const r = await getJSON("https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,JPY");
+    const r = await (await fetch("https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,JPY")).json();
     if (r.rates?.EUR) { ui.money.rates = { USD: 1, ...r.rates }; ui.money.ratesOn = r.date || today(); keepUi(); return true; }
   } catch (e) {}
   return false;
@@ -1938,16 +1954,16 @@ const KNOWN_PLATFORMS = [...PLATFORMS].sort((a, b) => b.length - a.length);
 function guessPlatform(title) {         // "Kingdom Hearts III - PlayStation 4 (PS4)" → title + platform
   const ps = { ps5: "PlayStation 5", ps4: "PlayStation 4", ps3: "PlayStation 3", ps2: "PlayStation 2", "nintendo switch": "Nintendo Switch", "xbox series x": "Xbox Series X|S" };
   let t = String(title || ""), platform = "";
-  for (const p of KNOWN_PLATFORMS) if (t.toLowerCase().includes(p.toLowerCase())) { platform = p; break; }
+  for (const p of KNOWN_PLATFORMS) if (new RegExp(`(^|[^a-z0-9])${p.replace(/[|]/g, "\\|")}(?![a-z0-9])`, "i").test(t)) { platform = p; break; }   // whole words: "NES" isn't in "Kindness"
   if (!platform) for (const [k, v] of Object.entries(ps)) if (new RegExp(`\\b${k}\\b`, "i").test(t)) { platform = v; break; }
   if (platform) t = t.replace(new RegExp(`\\s*[-–:(\\[]?\\s*(${platform.replace(/[|]/g, "\\|")}|${Object.keys(ps).join("|")})\\s*[)\\]]?`, "ig"), " ");
   return { title: t.replace(/\s+/g, " ").replace(/[\s\-–:,]+$/, "").trim(), platform, raw: String(title || "").replace(/\s+/g, " ").trim() };
 }
 const BARCODE_SOURCES = [
   { id: "openlibrary", name: "Open Library", books: true, async find(code) {
-      const r = await getJSON(`https://openlibrary.org/search.json?isbn=${code}&fields=title,author_name,first_publish_year,number_of_pages_median,publisher,cover_i&limit=1`);
+      const r = JSON.parse(await Store.fetchText(`https://openlibrary.org/search.json?isbn=${code}&fields=title,author_name,first_publish_year,number_of_pages_median,publisher,cover_i&limit=1`));
       const d = r.docs?.[0]; if (!d) return null;
-      return { title: d.title, fields: { author: (d.author_name || []).join(", "), pages: d.number_of_pages_median, isbn: code },
+      return { title: d.title, fields: { author: (d.author_name || []).join(", "), pages: d.number_of_pages_median, year: d.first_publish_year, isbn: code },
         thumb: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-S.jpg` : "", image: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg` : "" };
     } },
   { id: "googlebooks", name: "Google Books", books: true, async find(code) {
@@ -1988,34 +2004,63 @@ const BARCODE_SOURCES = [
       return { title: g.title, raw: g.raw, fields: { platform: g.platform, barcode: code, manufacturer: pr.brand }, thumb: pr.images?.[0] || "", detail: [pr.brand, pr.category].filter(Boolean).join(" · ") };
     } },
 ];
+const cleanCode = c => String(c || "").replace(/[^0-9Xx]/g, "").toUpperCase();
+const sameCode = c => String(c || "").replace(/\D/g, "").replace(/^0+/, "");       // a UPC is an EAN with a 0 in front
+// the last digit of a barcode is worked out from the others, so a misread or mistyped one shows
+function goodCode(c) {
+  if (/^\d{9}[\dX]$/.test(c)) return [...c].reduce((t, d, k) => t + (d === "X" ? 10 : Number(d)) * (10 - k), 0) % 11 === 0;
+  if (!/^(\d{8}|\d{12,14})$/.test(c)) return false;
+  return [...c].reverse().reduce((t, d, k) => t + Number(d) * (k % 2 ? 3 : 1), 0) % 10 === 0;
+}
+// what the services said, kept so that a code never costs a second request from a day's allowance
+const Codes = (() => {
+  let m; try { m = new Map(JSON.parse(localStorage.getItem("ma-codes") || "[]")); } catch (e) { m = new Map(); }
+  return { get: c => m.get(sameCode(c)), set(c, r) { m.delete(sameCode(c)); m.set(sameCode(c), r); while (m.size > 600) m.delete(m.keys().next().value); try { localStorage.setItem("ma-codes", JSON.stringify([...m])); } catch (e) {} } };
+})();
+const spent = {};                                // service → the day its allowance ran out
+async function askBarcode(code, books, say, alive = () => true) {   // → { r, tried, off, spent }
+  const usable = BARCODE_SOURCES.filter(s => !!s.books === books && ui.sources[s.id] !== false && (!s.needs || ui.keys[s.needs])), tried = [], out = [];
+  const known = Codes.get(code); if (known) return { r: structuredClone(known), tried, out, off: [] };
+  for (const s of usable) {
+    if (spent[s.id] === today()) { out.push(s.name); continue; }
+    for (let go = 0; ; go++) {
+      say(`Looking up ${code} on ${s.name}…`);
+      try {
+        const r = await s.find(code); tried.push(s.name); if (!r) break;
+        r.image = r.image && /^https:\/\/covers\.openlibrary\.org\//.test(r.image) ? r.image : undefined;   // only covers the app may download
+        for (const k of Object.keys(r.fields)) if (r.fields[k] == null || r.fields[k] === "") delete r.fields[k];
+        r.service = s.name; if (s.id !== "pricecharting") Codes.set(code, r);       // prices go out of date
+        return { r: structuredClone(r), tried, out, off: [] };
+      } catch (e) {
+        const why = String(e.message || e), limit = /^429/.test(why);
+        if (limit && !/EXCEED|daily|quota/i.test(why) && go < 5) {                    // too many in a minute: wait, then go on
+          for (let t = 15; t > 0; t--) { if (!alive()) return { tried, out, off: [] }; say(`${s.name} takes only a few codes a minute; going on in ${t} s`); await new Promise(ok => setTimeout(ok, 1000)); }
+          continue;
+        }
+        if (limit) { spent[s.id] = today(); out.push(s.name); } else tried.push(`${s.name} (${why.slice(0, 80)})`);
+        break;
+      }
+    }
+  }
+  return { tried, out, off: BARCODE_SOURCES.filter(s => !!s.books === books && s.needs && !ui.keys[s.needs]).map(s => s.name) };
+}
+const notFound = (code, a) => `${code} wasn't found on ${a.tried.join(", ") || "any service"}.${a.out.length ? ` ${a.out.join(" and ")} answered as many codes as it does in a day; try again tomorrow.` : ""}`;
 async function lookupBarcode(code) {
-  code = String(code || "").replace(/[^0-9Xx]/g, "").toUpperCase();
+  code = cleanCode(code);
   if (code.length < 8) { $("lookup-note").textContent = "That doesn't look like a barcode: UPC and EAN codes have 8 to 13 digits."; return; }
   const item = current(); if (!item) return;
   const books = ui.col === "books" || isIsbn(code);
   if (ui.col === "books") item.isbn = code; else item.barcode = code;
   refreshPanel(item); if (!ui.isNew) persist();
-  const sources = BARCODE_SOURCES.filter(s => !!s.books === books && ui.sources[s.id] !== false && (!s.needs || ui.keys[s.needs]));
-  $("lookup-results").replaceChildren(); const tried = [];
-  for (const s of sources) {
-    $("lookup-note").textContent = `Looking up ${code} on ${s.name}…`;
-    try {
-      const r = await s.find(code); tried.push(s.name);
-      if (r) {
-        r.image = r.image && /^https:\/\/covers\.openlibrary\.org\//.test(r.image) ? r.image : undefined;   // only covers the app may download
-        if (ui.col !== "games" && r.raw) r.title = r.raw;                  // a console's name includes its platform
-        for (const k of Object.keys(r.fields)) if (r.fields[k] == null || r.fields[k] === "") delete r.fields[k];
-        $("lookup-note").textContent = `Found on ${s.name}. Pick it to fill the empty fields, or use Look up online for more details.`;
-        const b = h("button", { type: "button" }, h("span", { className: "th" }), h("span", {}, h("b", { textContent: r.title }), h("small", { textContent: [s.name, r.detail].filter(Boolean).join(" · ") })));
-        if (r.thumb) b.querySelector(".th").style.backgroundImage = `url("${r.thumb}")`;
-        b.addEventListener("click", () => applyLookup(r));
-        $("lookup-results").replaceChildren(b);
-        return;
-      }
-    } catch (e) { tried.push(`${s.name} (${String(e.message || e).slice(0, 80)})`); }
-  }
-  const off = BARCODE_SOURCES.filter(s => !!s.books === books && s.needs && !ui.keys[s.needs]).map(s => s.name);
-  $("lookup-note").textContent = `${code} wasn't found on ${tried.join(", ") || "any service"}.` + (off.length ? ` More services can be added in Settings → Barcode lookup (${off.join(", ")}: these need a key).` : "");
+  $("lookup-results").replaceChildren();
+  const here = () => current() === item, a = await askBarcode(code, books, t => { if (here()) $("lookup-note").textContent = t; }, here); if (!here()) return;
+  if (!a.r) { $("lookup-note").textContent = notFound(code, a) + (a.off.length ? ` More services can be added in Settings → Barcode lookup (${a.off.join(", ")}: these need a key).` : ""); return; }
+  const r = a.r; if (ui.col !== "games" && r.raw) r.title = r.raw;                  // a console's name includes its platform
+  $("lookup-note").textContent = `Found on ${r.service}. Pick it to fill the empty fields, or use Look up online for more details.`;
+  const b = h("button", { type: "button" }, h("span", { className: "th" }), h("span", {}, h("b", { textContent: r.title }), h("small", { textContent: [r.service, r.detail].filter(Boolean).join(" · ") })));
+  if (r.thumb) b.querySelector(".th").style.backgroundImage = `url("${r.thumb}")`;
+  b.addEventListener("click", () => applyLookup(r));
+  $("lookup-results").replaceChildren(b);
 }
 // the scan window: a field that a barcode scanner types into, and the camera
 const scanDlg = $("scan");
@@ -2596,10 +2641,155 @@ const Batch = (() => {
     await persist(); if (run === me) dlg.close(); Wall.reset(); render();
     toast([`${mode === "add" ? "Added" : "Filled in"} ${done}`, `${covers} cover${covers === 1 ? "" : "s"}`, failed && `${failed} covers couldn't be downloaded: try Fill in missing covers in Settings`].filter(Boolean).join(" · "), failed > 0);
   }
-  return { addMany, fill };
+
+  /* Scan many: every code gets a row the moment it's scanned and is looked up in the background, so scanning never waits.
+     The codes are kept until they're added or cleared: closing the window loses nothing. */
+  const FILM = /\b(blu-?\s?ray|dvd|4k ultra hd|ultra hd|uhd|vhs|laserdisc)\b/i;
+  function kindOf(r, code, tab) {
+    const t = r?.raw || r?.title || "";
+    if (isIsbn(code)) return "books"; if (!r) return tab;
+    return r.fields.platform && !/\bconsole\b/i.test(t) ? "games" : /\bconsole\b/i.test(t) ? "consoles" : FILM.test(t) ? "movies" : tab;
+  }
+  function filmName(raw) {                        // "Heat [Blu-ray] [1995]" → title, year, format
+    const uhd = /4k|ultra hd|uhd/i.test(raw), bd = /blu-?\s?ray/i.test(raw), out = {}, y = raw.match(/[([]((?:19|20)\d\d)[)\]]/);
+    out.format = uhd ? (bd && /\+|\/|&/.test(raw) ? "4K UHD + Blu-ray" : "4K UHD") : bd ? (/3d/i.test(raw) ? "Blu-ray 3D" : "Blu-ray") : /dvd/i.test(raw) ? "DVD" : /vhs/i.test(raw) ? "VHS" : /laserdisc/i.test(raw) ? "LaserDisc" : "";
+    if (y) out.year = Number(y[1]);
+    const cut = raw.replace(/\s*[([][^()[\]]*[)\]]/g, " "), at = cut.search(/\s*[-–:,+/]?\s*\b(4k|ultra hd|uhd|blu-?\s?ray|dvd|vhs|laserdisc|digital)\b/i);
+    out.title = (at > 1 ? cut.slice(0, at) : cut).replace(/\s+/g, " ").replace(/[\s\-–:,/+]+$/, "").trim() || raw; return out;
+  }
+  function consoleName(f) {                       // "Sony PlayStation 2 Console Slim Black" → PlayStation 2, edition "Slim Black"
+    const raw = f.raw || f.title, p = f.fields.platform; if (!p) return { title: raw };
+    const rest = raw.replace(new RegExp(p.replace(/[|]/g, "\\|"), "i"), " ").replace(/\b(sony|microsoft|nintendo|sega|video ?game|gaming|console|system|playstation)\b/ig, " ").replace(/\s+/g, " ").replace(/^[\s\-–:,]+|[\s\-–:,]+$/g, "");
+    return { title: p, ...(rest && rest.length < 40 ? { edition: rest } : {}) };
+  }
+  const KIND = { games: "Game", consoles: "Console", movies: "Movie or series", books: "Book" };
+  let scans = [], tab = "games", working = false, cam = null, camSeen = new Map(), audio;
+  const keepScans = () => { try { localStorage.setItem("ma-scan", JSON.stringify(scans.map(r => ({ code: r.code, colKey: r.colKey, fixed: r.fixed, typed: r.typed, copy: r.copy, wish: r.wish, list: r.list })))); } catch (e) {} };
+  const showing = () => mode === "scan" && dlg.open;
+  function beep(good) {
+    if (!ui.scan.sound) return;
+    try { audio ||= new AudioContext(); audio.resume();
+      for (const [f, at] of good ? [[1250, 0]] : [[330, 0], [250, .13]]) { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at; o.frequency.value = f; g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .11); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .12); } } catch (e) {}
+  }
+  function freshItem(r) {
+    const item = { id: uid(), added: today(), title: r.typed || "", [r.colKey === "books" ? "isbn" : "barcode"]: r.code, ...(r.wish ? { wish: true } : putIn({}, r.list)) };
+    const f = r.named && !r.typed ? r.named : null;
+    if (f) { Object.assign(item, r.colKey === "movies" ? filmName(f.raw || f.title) : r.colKey === "consoles" ? consoleName(f) : { title: r.colKey === "games" ? f.title : f.raw || f.title });
+      for (const [k, v] of Object.entries(f.fields)) if (k !== "barcode" && k !== "isbn" && COLLECTIONS[r.colKey].fields.some(x => x.k === k) || ["pcId", "valueAuto", "valueCur", "valueOn"].includes(k)) item[k] = v; }
+    if (!item.region && r.colKey === "games" && ui.scan.region) item.region = ui.scan.region;
+    return item;
+  }
+  const owns = r => Object.values(COLLECTIONS) && Object.keys(COLLECTIONS).some(c => lib[c].some(i => sameCode(i.barcode || i.isbn) === sameCode(r.code)));
+  async function details(r) {                     // the code has a name: find the cover and the rest by it
+    r.item = freshItem(r); r.matches = []; r.at = NONE; r.sure = false; r.why = "";
+    if (r.colKey === "books" && r.named?.image && !r.typed) { r.matches = [{ ...r.named, detail: [r.named.fields.author, r.named.service].filter(Boolean).join(" · "), thumb: r.named.thumb }]; r.at = 0; r.sure = true; }
+    else if (r.item.title) {
+      if (r.colKey === "games" && !await GameList.isReady()) { r.waits = true; askList(); }
+      else { r.waits = false;
+        try { const f = await findFor(r.colKey, r.item); r.matches = f.list.slice(0, 12); r.sure = f.sure; if (f.sure || f.list[0]?.score >= .7) r.at = 0; if (!f.list.length) r.why = "no cover or details by that name"; if (f.trouble) toast(f.trouble, true);
+          if (r.colKey === "consoles" && r.at !== NONE) await enrichWiki([r.matches[r.at]], "consoles").catch(() => {}); }
+        catch (e) { r.why = "the details couldn't be looked up: " + String(e.message || e).slice(0, 60); } }
+    }
+    const k = dupKey(r.colKey, { ...r.item, ...(r.at !== NONE ? { title: r.matches[r.at].title, platform: r.item.platform || r.matches[r.at].fields.platform } : {}) });
+    r.dup = !r.copy && (owns(r) || !!r.item.title && lib[r.colKey].some(i => dupKey(r.colKey, i) === k)); r.on = !!r.item.title && !r.dup;
+  }
+  function askList() {                            // the first game without the game list on this computer
+    const box = $("scan-list-ask"); if (!box || box.childElementCount) return;
+    GameList.prompt(box, async () => { box.replaceChildren(); for (const r of scans.filter(x => x.waits)) { await details(r); drawScan(r); } tally(); });
+  }
+  async function pump() {
+    if (working) return; working = true;
+    for (let r; showing() && (r = scans.find(x => !x.done)); ) {
+      const alive = () => showing() && scans.includes(r);
+      if (!r.typed && !r.named) { const a = await askBarcode(r.code, r.fixed ? r.colKey === "books" : isIsbn(r.code) || r.colKey === "books", t => { if (alive()) { r.step = t; tally(t); } }, alive);
+        if (!alive()) continue;
+        if (a.r) { r.named = a.r; if (!r.fixed) r.colKey = kindOf(a.r, r.code, r.colKey); } else { r.none = notFound(r.code, a); } }
+      await details(r); if (!scans.includes(r)) continue;
+      r.done = true; keepScans(); if (showing()) { drawScan(r); tally(); beep(!!r.item.title && !r.dup); }
+    }
+    working = false;
+  }
+  function drawScan(r) {
+    const pick = r.done && r.at !== NONE ? r.matches[r.at] : null, named = r.done && r.item.title, state = !r.done ? "…" : !named ? "Not found" : r.dup ? "Already here" : r.sure || r.chosen ? "" : "Check";
+    const back = () => $("scan-many")?.focus();
+    const box = h("input", { type: "checkbox", checked: !!r.on, disabled: !named || busy, ariaLabel: "Include this one" }); box.addEventListener("change", () => { r.on = box.checked; drawScan(r); tally(); back(); });
+    const kind = h("select", { ariaLabel: "What it is", disabled: !r.done || busy }, ...Object.keys(KIND).map(k => h("option", { value: k, textContent: KIND[k], selected: r.colKey === k })));
+    kind.addEventListener("change", async () => { r.colKey = kind.value; r.fixed = true; r.done = false; r.chosen = false; drawScan(r); back(); pump(); });
+    const name = () => { const i = h("input", { value: r.typed || "", placeholder: "Type its title, then Enter", ariaLabel: "Title", spellcheck: false, disabled: busy }); i.addEventListener("keydown", e => { if (e.key !== "Enter") return; e.preventDefault(); const t = i.value.trim(); if (!t) return;
+      if (goodCode(cleanCode(t)) && /^[\dXx\s-]+$/.test(t)) { i.value = ""; take(t); back(); return; }                   // the scanner typed into the wrong field
+      const d = readLine(t, r.colKey); r.typed = d.title; r.extra = d; r.chosen = false; r.done = false; back(); retype(r); }); return i; };
+    const sel = h("select", { ariaLabel: "Match", disabled: busy }, ...(r.matches || []).map((m, k) => h("option", { value: k, textContent: [m.title, m.detail].filter(Boolean).join(" · ").slice(0, 110), selected: k === r.at })), h("option", { value: NONE, textContent: "None of these: title only", selected: r.at === NONE }));
+    sel.addEventListener("change", async () => { r.at = Number(sel.value); r.chosen = true; r.on = true; drawScan(r); tally(); back(); });
+    const drop = h("button", { type: "button", className: "link", textContent: "Remove", disabled: busy, onclick: () => { scans = scans.filter(x => x !== r); r.el.remove(); keepScans(); tally(); back(); } });
+    const again = r.twice && h("button", { type: "button", className: "link", textContent: "Add a second copy", disabled: busy, onclick: () => { r.twice = false; drawScan(r); take(r.code, true); back(); } });
+    const sub = !r.done ? r.step || "Waiting its turn" : [r.code, pick ? pick.detail : r.item.platform || r.item.format, !named && r.none?.replace(r.code + " ", ""), r.waits ? "waiting for the game list" : r.why, r.twice && "scanned again"].filter(Boolean).join(" · ");
+    const el = h("div", { className: "batch-row" + (r.on || !r.done || !named ? "" : " off") }, box, thumbEl(pick?.thumb || pick?.image), h("div", { className: "batch-t" }, h("b", { textContent: pick ? pick.title : named || r.code }), h("small", { textContent: sub, title: sub }),
+      h("div", { className: "scan-pick" }, kind, r.done && !busy && (!named || r.typed && !r.matches.length ? name() : r.matches.length ? sel : null), again, drop)), h("span", { className: "tag" + (["Check", "Not found"].includes(state) ? " paid" : " key"), textContent: state, hidden: !state }));
+    if (r.el) r.el.replaceWith(el); r.el = el; return el;
+  }
+  async function retype(r) { drawScan(r); tally(); await details(r); for (const k of ["platform", "year"]) if (r.extra?.[k] && !r.item[k]) { r.item[k] = r.extra[k]; }
+    if (r.extra?.platform) { const f = await findFor(r.colKey, r.item).catch(() => null); if (f) { r.matches = f.list.slice(0, 12); r.sure = f.sure; r.at = f.sure || f.list[0]?.score >= .7 ? 0 : NONE; } }
+    if (!scans.includes(r)) return; r.done = true; keepScans(); if (showing()) { drawScan(r); tally(); } }
+  function tally(t) {
+    const left = scans.filter(r => !r.done).length, on = scans.filter(r => r.done && r.on).length, check = scans.filter(r => r.done && r.on && !r.sure && !r.chosen && r.matches.length).length, none = scans.filter(r => r.done && !r.item.title).length;
+    say(scans.length ? [`${scans.length} scanned`, left && (t && / s$/.test(t) ? t : `${left} being looked up`), check && `${check} to check`, none && `${none} without a title`].filter(Boolean).join(" · ") : "");
+    const go = $("batch-go"); if (go && !busy) { go.disabled = !on; go.textContent = on ? `Add ${on}` : "Add"; } const c = $("scan-clear"); if (c) c.hidden = !scans.length;
+  }
+  function take(raw, copy) {                      // one scanned code
+    const code = cleanCode(raw), note = $("scan-said"); if (!code) return;
+    if (!goodCode(code)) { note.textContent = code.length < 8 ? `${code}: too short for a barcode` : `${code}: misread or mistyped, the last digit doesn't fit. Scan it again.`; note.classList.add("warn"); beep(false); return; }
+    note.classList.remove("warn"); const twin = !copy && scans.find(r => sameCode(r.code) === sameCode(code));
+    if (twin) { twin.twice = true; note.textContent = `${code} was scanned already. Two copies? Press “Add a second copy” in its row.`; drawScan(twin); twin.el.scrollIntoView({ block: "nearest" }); beep(false); return; }
+    const r = { code, colKey: isIsbn(code) ? "books" : tab, copy: !!copy, wish: ui.shelf === "wish", list: intoList(), matches: [], at: -1, done: false };
+    scans.unshift(r); note.textContent = `${code} scanned`; body.querySelector(".batch-list").prepend(drawScan(r)); keepScans(); tally(); pump();
+  }
+  function camOff() { try { cam?.reset(); } catch (e) {} cam = null; camSeen.clear(); const v = $("many-video"); if (v) v.hidden = true; const b = $("many-cam"); if (b) b.textContent = "Use the camera"; }
+  async function camOn() {
+    if (cam) return camOff(); const note = $("scan-said"); note.classList.remove("warn"); note.textContent = "Starting the camera…";
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error("this system doesn't let the app use a camera");
+      await loadZXing(); if (!showing()) return; cam = new ZXing.BrowserMultiFormatReader(); const v = $("many-video"); v.hidden = false; $("many-cam").textContent = "Stop the camera"; note.textContent = "Hold one barcode after another up to the camera, flat and well lit.";
+      await cam.decodeFromVideoDevice(undefined, v, res => {               // it reads the same code many times a second: once until it has been out of sight
+        if (!res) return; const c = res.getText(), t = Date.now(), last = camSeen.get(c) || 0; camSeen.set(c, t); if (t - last > 2500 && goodCode(cleanCode(c))) take(c);
+      });
+    } catch (e) { camOff(); note.textContent = "The camera didn't start: " + (e.message || e) + ". A barcode scanner, or typing the digits, works too."; }
+  }
+  dlg.addEventListener("close", camOff);
+  async function addScans() {
+    const me = run, todo = scans.filter(r => r.done && r.on && r.item.title); if (!todo.length || busy) return; let done = 0, covers = 0, failed = 0; busy = true;
+    for (const r of scans) drawScan(r); $("batch-go").disabled = true;
+    for (const c of ["movies", "consoles"]) await enrichWiki(todo.filter(r => r.colKey === c && r.at !== NONE).map(r => r.matches[r.at]), c).catch(() => {});
+    const queue = [...todo], worker = async () => { for (let r; (r = queue.shift()); ) {
+      if (r.at !== NONE) { const f = await fillFrom(r.item, r.matches[r.at], r.colKey, true).catch(() => ({ cover: "failed" })); if (f.cover === "new") covers++; if (f.cover === "failed") failed++; }
+      for (const k of ["region", "condition", "completeness"]) if (ui.scan[k] && !r.item[k] && COLLECTIONS[r.colKey].fields.find(f => f.k === k)?.options?.includes(ui.scan[k])) r.item[k] = ui.scan[k];
+      lib[r.colKey].push(r.item); scans = scans.filter(x => x !== r); r.el?.remove(); done++; if (run === me) say(`Adding ${Math.min(done + 1, todo.length)} of ${todo.length}…`);
+    } };
+    await Promise.all([worker(), worker(), worker()]); busy = false; keepScans(); await persist(); Wall.reset(); render();
+    toast([`Added ${done}`, `${covers} cover${covers === 1 ? "" : "s"}`, failed && `${failed} covers couldn't be downloaded: try Fill in missing covers in Settings`].filter(Boolean).join(" · "), failed > 0);
+    if (showing()) { for (const r of scans) drawScan(r); $("scan-said").textContent = scans.length ? "These are left." : "All added. Scan more, or close."; tally(); $("scan-many").focus(); pump(); }
+  }
+  function scanMany() {
+    open(); mode = "scan"; tab = ui.col; if (ui.sel || ui.isNew) closePanel(); head.textContent = "Scan many";
+    if (!scans.length) { try { scans = JSON.parse(localStorage.getItem("ma-scan") || "[]").map(r => ({ ...r, matches: [], at: NONE, done: false })); } catch (e) { scans = []; } }
+    else for (const r of scans) r.el = null;
+    const input = h("input", { id: "scan-many", inputMode: "numeric", autocomplete: "off", spellcheck: false, placeholder: "Scan here, one after another", ariaLabel: "Barcode" });
+    input.addEventListener("keydown", e => { if (e.key !== "Enter" && e.key !== "Tab" || e.key === "Tab" && !input.value) return; e.preventDefault(); const v = input.value; input.value = ""; take(v); });
+    const opt = (k, text, from) => { const x = h("select", {}, ...COLLECTIONS.games.fields.find(f => f.k === from).options.map(o => h("option", { value: o, textContent: o || "—", selected: ui.scan[k] === o })));
+      x.addEventListener("change", async () => { ui.scan[k] = x.value; keepUi(); input.focus(); if (k === "region") for (const r of scans.filter(y => y.done && y.colKey === "games" && y.item.title && !y.chosen)) { await details(r); drawScan(r); } }); return h("label", { className: "check" }, text + " ", x); };
+    const snd = h("input", { type: "checkbox", checked: ui.scan.sound }); snd.addEventListener("change", () => { ui.scan.sound = snd.checked; keepUi(); beep(true); input.focus(); });
+    body.replaceChildren(h("p", { className: "hint", textContent: "A barcode scanner types the code and presses Enter by itself; keep scanning, the lookups catch up. A high beep is a match, a low one needs a look. Nothing is added until you press Add, and closing this window keeps the list." }),
+      h("div", { className: "scan-bar" }, input, h("button", { type: "button", id: "many-cam", className: "btn small", textContent: "Use the camera", onclick: camOn }), h("p", { className: "hint", id: "scan-said", ariaLive: "polite" })), h("video", { id: "many-video", hidden: true, muted: true, playsInline: true }),
+      h("div", { className: "scan-opts" }, h("span", { className: "hint", textContent: "For all of them:" }), opt("region", "Region", "region"), opt("condition", "Condition", "condition"), opt("completeness", "Completeness", "completeness"), h("label", { className: "check" }, snd, " Sounds")),
+      h("div", { id: "scan-list-ask" }), h("div", { className: "batch-list" }, ...scans.map(drawScan)));
+    const go = btn("Add", "primary", addScans); go.id = "batch-go"; const clear = btn("Clear the list", "quiet", () => { if (clear.dataset.sure) { scans = []; keepScans(); body.querySelector(".batch-list").replaceChildren(); $("scan-said").textContent = ""; tally(); delete clear.dataset.sure; clear.textContent = "Clear the list"; input.focus(); } else { clear.dataset.sure = 1; clear.textContent = "Click again to clear"; setTimeout(() => { delete clear.dataset.sure; clear.textContent = "Clear the list"; }, 3000); } }); clear.id = "scan-clear";
+    foots(clear, btn("Close", "quiet", () => dlg.close()), go); tally(); input.focus(); if (scans.length) $("scan-said").textContent = "Still here from last time."; pump();
+  }
+  return { addMany, fill, scanMany };
 })();
 const coverless = () => Object.keys(COLLECTIONS).flatMap(colKey => lib[colKey].filter(i => !i.cover && !i.example && i.title).map(item => ({ colKey, item })));
 $("add-many").addEventListener("click", () => Batch.addMany());
+$("scan-many-btn").addEventListener("click", () => Batch.scanMany());
+$("scan-more").addEventListener("click", () => { scanDlg.close(); Batch.scanMany(); });
 $("fill-covers").addEventListener("click", () => { settings.close(); Batch.fill(coverless()); });
 $("auto-lookup").addEventListener("change", e => { ui.auto = e.target.checked; keepUi(); });
 $("bulk-lookup").addEventListener("click", () => Batch.fill(items().filter(i => ui.picked.has(i.id)).map(item => ({ colKey: ui.col, item }))));

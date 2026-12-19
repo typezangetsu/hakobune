@@ -572,6 +572,8 @@ main { view-transition-name: content; }
 .search-on { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .375rem; }
 .search-on .lookup-note { margin-right: .125rem; }
 
+.batch-row .link { font-size: .8125rem; }
+:root[data-theme="vhs"] .scan-bar input, :root[data-theme="vhs"] .batch-row .scan-pick input { border: 0; border-radius: 0; background: #fff; box-shadow: var(--in); } :root[data-theme="vhs"] .scan-bar input::placeholder { color: #666; }
 /* Wall: no spotlight sheen while moving or as a globe; a tile waits, unseen, for its cover */
 .wall.moving .tile::after, .wall.globe .tile::after { opacity: 0; transition: none; }
 /* no shadows on the globe: about 240 soft shadows redrawn every frame took a third of its speed */
@@ -581,6 +583,7 @@ main { view-transition-name: content; }
 /* on the globe a cover not drawn yet is a dark gap, never a light placeholder */
 .wall.globe .tile { background: rgba(0, 0, 0, .35); }
 .wall.globe .tile:not(.bare) .ph { visibility: hidden; }
+.wall.globe .tile.wait { visibility: visible; background: #24262c; }   /* a plain plate, so the globe is whole from the first moment */
 /* no cover: a plain card with the title, so it never looks like a hole in the Wall */
 :root .tile.bare { background: #3a3d45; place-items: end start; }
 :root .tile.bare .ph { padding: calc(var(--tw, 300px) * .07); font-size: calc(var(--tw, 300px) * .1); font-weight: 700; color: #f2f2f4; text-align: left; text-shadow: none; }
@@ -663,13 +666,20 @@ main { view-transition-name: content; }
 .list-get progress { width: 100%; height: .5rem; accent-color: var(--accent); }
 .batch { width: min(46rem, calc(100vw - 2rem)); max-height: min(48rem, calc(100vh - 3rem)); overflow: hidden; }
 .batch-card { display: flex; flex-direction: column; gap: .75rem; max-height: inherit; padding: 1.125rem 1.25rem; }
-.batch-body { flex: 1; min-height: 0; overflow: auto; display: grid; gap: .75rem; align-content: start; overscroll-behavior: contain; overflow-x: hidden; }
+.batch-body { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; align-content: start; overscroll-behavior: contain; overflow-x: hidden; }
 .batch .batch-foot { flex-wrap: nowrap; } .batch-note { min-width: 0; font-size: .8125rem; color: var(--ink2); }
 .batch .hint { line-height: 1.45; }
 #batch-text { width: 100%; resize: vertical; border: 1px solid var(--line); border-radius: .5rem; background: var(--bg); color: var(--ink); padding: .625rem .75rem; font: inherit; font-size: .9375rem; line-height: 1.5; }
 .batch select { height: 1.75rem; border: 1px solid var(--line); border-radius: .375rem; background: var(--bg); color: var(--ink); padding: 0 .375rem; font-size: .8125rem; max-width: 100%; }
 .batch-t select { width: 100%; margin-top: .125rem; text-overflow: ellipsis; }
 .batch-list { display: grid; }
+.scan-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: .375rem .5rem; align-items: center; padding: 3px; background: var(--surface); }
+:root[data-theme="vhs"] .scan-bar { background: var(--face); } .scan-bar input { flex: 1; min-width: 0; height: 2.5rem; padding: 0 .75rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--bg); color: var(--ink); font-size: 1rem; font-variant-numeric: tabular-nums; }
+#many-video { width: 100%; max-height: 14rem; object-fit: cover; border-radius: .5rem; background: #000; }
+#scan-said { flex: 1 0 100%; margin: 0; min-height: 1.2em; } #scan-said.warn { color: var(--danger); } #scan-list-ask:empty { display: none; }
+.scan-opts { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem 1rem; font-size: .8125rem; } .scan-opts .hint { margin: 0; }
+.scan-pick { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .625rem; width: 100%; margin-top: .125rem; } .batch .scan-pick select { width: auto; margin: 0; } .batch .scan-pick select:nth-child(2) { flex: 1 1 10rem; min-width: 0; }
+.batch-row .scan-pick input { flex: 1 1 10rem; width: auto; height: 1.75rem; border: 1px solid var(--line); border-radius: .375rem; background: var(--bg); color: var(--ink); padding: 0 .5rem; font-size: .8125rem; }
 .batch-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding: .5rem .25rem; border-bottom: 1px solid var(--line); min-height: 5.25rem; }
 .batch-row:last-child { border-bottom: 0; }
 .batch-row.off .th, .batch-row.off .batch-t b, .batch-row.off .batch-t small { opacity: .5; }
@@ -799,3 +809,4 @@ main { view-transition-name: content; }
 @media (max-width: 48rem) { :root[data-theme="crystal"] .seg { margin-left: 0; } :root[data-theme="crystal"] .bar .search { flex-basis: 100%; } :root[data-theme="crystal"] :is(.tabs, .seg, .shelf) button { padding-inline: .5rem; letter-spacing: .04em; } }
 @media (prefers-reduced-motion: reduce) { :root[data-theme="crystal"] .tabs button[aria-selected="true"] { animation: none; } }
 .sw-crystal { background: linear-gradient(115deg, #2ef2d0, #7fb8ff, #a99bff, #ff8ad8, #ffd98a) 14% 20% / 62% 12% no-repeat, linear-gradient(#a5b4ff, #a5b4ff) 0 0 / 22% 2px no-repeat, linear-gradient(#a5b4ff, #a5b4ff) 0 0 / 2px 28% no-repeat, linear-gradient(#a5b4ff, #a5b4ff) 100% 100% / 22% 2px no-repeat, linear-gradient(#a5b4ff, #a5b4ff) 100% 100% / 2px 28% no-repeat, linear-gradient(#1a1830, #1a1830) 50% 72% / 76% 40% no-repeat, #07060d; }
+@media (max-width: 560px) { .batch-row { position: relative; gap: .5rem; } .batch-row > .tag { position: absolute; top: .375rem; right: .25rem; } .scan-bar { flex-wrap: wrap; } .scan-bar input { flex-basis: 100%; } .batch .scan-pick select:nth-child(2) { flex-basis: 100%; } .batch .batch-foot { flex-wrap: wrap; } }

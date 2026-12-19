@@ -66,7 +66,7 @@
       </div>
     </div>
     <div class="lookup" id="lookup">
-      <div class="row"><button type="button" class="btn small" id="lookup-btn">Look up online</button><button type="button" class="btn small" id="scan-btn">Scan a barcode…</button><button type="button" class="btn small quiet" id="add-many" hidden>Add many at once…</button></div>
+      <div class="row"><button type="button" class="btn small" id="lookup-btn">Look up online</button><button type="button" class="btn small" id="scan-btn">Scan a barcode…</button><button type="button" class="btn small quiet" id="add-many" hidden>Add many at once…</button><button type="button" class="btn small quiet" id="scan-many-btn" hidden>Scan many…</button></div>
       <span class="lookup-note" id="lookup-note" aria-live="polite"></span>
       <div class="lookup-results" id="lookup-results"></div>
       <div class="search-on" id="search-on" aria-label="Search for this item on">
@@ -115,7 +115,7 @@
     <input id="scan-code" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="e.g. 711719541028">
     <video id="scan-video" hidden muted playsinline></video>
     <p class="hint" id="scan-note" aria-live="polite"></p>
-    <div class="row"><button type="button" class="btn small" id="scan-cam">Use the camera</button><span class="grow"></span><button type="button" class="btn small quiet" onclick="this.closest('dialog').close()">Cancel</button><button type="submit" class="btn small primary">Look up</button></div>
+    <div class="row"><button type="button" class="btn small" id="scan-cam">Use the camera</button><button type="button" class="btn small quiet" id="scan-more">Scan many…</button><span class="grow"></span><button type="button" class="btn small quiet" onclick="this.closest('dialog').close()">Cancel</button><button type="submit" class="btn small primary">Look up</button></div>
   </form>
 </dialog>
 <dialog class="scan batch" id="batch" aria-labelledby="batch-title">

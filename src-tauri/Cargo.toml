@@ -1,6 +1,6 @@
 [package]
 name = "memory-archive"
-version = "0.5.0"
+version = "0.6.0"
 description = "Memory Archive: a portable catalogue for physical game and book collections"
 edition = "2021"
 publish = false
