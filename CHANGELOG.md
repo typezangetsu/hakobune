@@ -6,6 +6,14 @@ the git tag `vX.Y.Z`. (Builds up to 0.4.0 were handed out under their dates, sho
 
 ## Unreleased
 
+## 0.7.0 pre-alpha (2026-12-19)
+
+### Added
+- **Sold**: "Mark as sold…" in an item's panel, or for several at once in the List, asks for the price, costs, date and buyer. The
+  item leaves the collection and its totals, and stays under Sold (next to Wishlist, once something is sold) with the profit made.
+  Several items sold together for one price share it by their current values. "Back in collection" undoes it.
+- Stats under Sold: sales, costs and profit, by year and by buyer, best sales and losses. CSV files have the sale's columns.
+
 ### Changed
 - A lookup that finds nothing says which tab it searched and offers to move the item to another one, for a game started under
   Movies & TV, for example. With the game list on the computer it recognises a game by itself.
@@ -14,6 +22,7 @@ the git tag `vX.Y.Z`. (Builds up to 0.4.0 were handed out under their dates, sho
 - The "Download the game list" button in the panel was cut off after "Download".
 - Closing the panel while the game list downloaded left "Unpacking the game list…" and the button there for good. A new panel
   now starts clean, and a message says when the list is ready.
+- Esc in the barcode window closed the panel behind it and left the window open.
 
 ## 0.6.0 pre-alpha (2026-12-19)
 

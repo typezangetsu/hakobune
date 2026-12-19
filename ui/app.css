@@ -615,7 +615,7 @@ main { view-transition-name: content; }
   :root[data-theme="vhs"] .tabs { order: 7; flex: 1 0 100%; }
   :root[data-theme="vhs"] .tabs button { white-space: nowrap; padding-left: .5rem; padding-right: .5rem; }
 }
-@media (max-width: 25rem) { :root[data-theme="vhs"] .tabs .n { display: none; } }
+@media (max-width: 28rem) { :root[data-theme="vhs"] .tabs .n { display: none; } }
 
 /* ---- Collections menu ---- */
 .shelf button.more { padding: .3125rem .4375rem; margin-left: -.25rem; color: var(--ink2); }
@@ -812,3 +812,7 @@ main { view-transition-name: content; }
 @media (max-width: 560px) { .batch-row { position: relative; gap: .5rem; } .batch-row > .tag { position: absolute; top: .375rem; right: .25rem; } .scan-bar { flex-wrap: wrap; } .scan-bar input { flex-basis: 100%; } .batch .scan-pick select:nth-child(2) { flex-basis: 100%; } .batch .batch-foot { flex-wrap: wrap; } }
 .move-to { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
 :root[data-theme="crystal"] .lookup-results > button, :root[data-theme="crystal"] .lookup-results .th { border-radius: 0; }
+.sale .fields { padding: 0; } .sale h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sale .hint.gain { color: #1a7f37; }
+:root[data-theme="dark"] .sale .hint.gain, :root[data-theme="crystal"] .sale .hint.gain { color: #58b86a; }
+@media (max-width: 60rem) { :root[data-theme="vhs"] .shelf button { padding-inline: 5px; } :root[data-theme="vhs"] .shelf .n { margin-left: 0; } :root[data-theme="vhs"] .shelf #list-name { max-width: 6rem; } }
+@media (min-width: 45.01rem) and (max-width: 58rem) { :root[data-theme="vhs"] .show, :root[data-theme="vhs"] .bar .sort select { width: 4.25rem; } }

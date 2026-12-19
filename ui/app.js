@@ -128,10 +128,14 @@ const COLLECTIONS = {
     columns: ["title", "author", "status", "rating", "series", "format", "language", "condition", "price"],
   },
 };
+// what is known about a sale: the same fields in every tab, only for items marked sold: true
+const SALE = [{ k: "soldFor", label: "Sold for", type: "number", sold: true }, { k: "soldCosts", label: "Selling costs", type: "number", sold: true },
+  { k: "soldOn", label: "Sold on", type: "date", sold: true }, { k: "soldTo", label: "Sold to", sold: true }];
+for (const c of Object.values(COLLECTIONS)) c.fields.push(...SALE);
 const EDITIONS = ["Standard", "Steelbook", "Collector's edition", "Limited edition", "Special edition", "Director's cut", "Extended edition", "Criterion Collection", "Arrow Video", "Slipcover"];
 const MAKERS = ["Sony", "Nintendo", "Microsoft", "Sega", "Atari", "NEC", "SNK", "Valve", "Panasonic", "Philips", "Bandai", "Analogue"];
-const label = (col, k) => (COLLECTIONS[col].fields.find(f => f.k === k) || { label: k === "added" ? "Recently added" : k === "profit" ? "Profit" : k === "reached" ? "Price watch" : k }).label;
-const NUMERIC = new Set(["price", "value", "profit", "pages", "year", "discs", "rating", "hours", "imdb", "rt"]);
+const label = (col, k) => (COLLECTIONS[col].fields.find(f => f.k === k) || { label: k === "added" ? "Recently added" : k === "profit" ? "Profit" : k === "made" ? "Profit made" : k === "reached" ? "Price watch" : k }).label;
+const NUMERIC = new Set(["price", "value", "profit", "pages", "year", "discs", "rating", "hours", "imdb", "rt", "soldFor", "soldCosts", "made"]);
 // profit: what a copy is worth now against what was paid for it, when both are known
 const known = v => v !== "" && v != null && !isNaN(v);
 /* Money: every amount is kept in the currency it was entered or imported in (price + priceCur, value + valueCur)
@@ -144,9 +148,11 @@ const roundIn = (n, cur) => n === undefined ? undefined : cur === "JPY" ? Math.r
 const shownCur = i => i.keepCur || ui.money.cur;
 const amountIn = (i, k, cur) => known(i[k]) ? roundIn(convert(Number(i[k]), i[k + "Cur"] || ui.money.cur, cur), cur) : undefined;
 const profitIn = (i, cur) => { const v = amountIn(i, "value", cur), p = amountIn(i, "price", cur); return v !== undefined && p !== undefined ? roundIn(v - p, cur) : undefined; };
+// made: what a sale left over: what it sold for, less the costs of selling and what was paid for the item
+const madeIn = (i, cur) => { const s = amountIn(i, "soldFor", cur), p = amountIn(i, "price", cur); return i.sold && s !== undefined && p !== undefined ? roundIn(s - (amountIn(i, "soldCosts", cur) || 0) - p, cur) : undefined; };
 const profitOf = i => profitIn(i, ui.money.cur);
-const MONEY = new Set(["price", "value", "profit", "target"]);
-const valueOf = (i, k, cur = ui.money.cur) => k === "profit" ? profitIn(i, cur) : k === "reached" ? (reached(i) ? "Target reached" : "") : MONEY.has(k) ? amountIn(i, k, cur) : i[k];
+const MONEY = new Set(["price", "value", "profit", "target", "soldFor", "soldCosts", "made"]);
+const valueOf = (i, k, cur = ui.money.cur) => k === "profit" ? profitIn(i, cur) : k === "made" ? madeIn(i, cur) : k === "reached" ? (reached(i) ? "Target reached" : "") : MONEY.has(k) ? amountIn(i, k, cur) : i[k];
 const plain = (n, cur) => cur === "JPY" ? String(Math.round(n)) : n.toFixed(2);
 const signed = (n, cur = ui.money.cur) => (n > 0 ? "+" : n < 0 ? "−" : "") + plain(Math.abs(n), cur);
 const money = (n, cur) => { try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur }).format(n); } catch (e) { return `${n.toFixed(2)} ${cur}`; } };
@@ -194,7 +200,7 @@ const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onl
 /* ---------- state ---------- */
 let lib = { version: 2, lists: [], games: [], consoles: [], movies: [], books: [] };
 const pref = (() => { try { return JSON.parse(localStorage.getItem("ma-ui") || "{}"); } catch (e) { return {}; } })();
-const ui = { shelf: pref.shelf === "wish" ? "wish" : "owned", col: pref.col || "games", view: pref.view || "wall", theme: pref.theme || "system", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
+const ui = { shelf: ["wish", "sold"].includes(pref.shelf) ? pref.shelf : "owned", col: pref.col || "games", view: pref.view || "wall", theme: pref.theme || "system", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
              money: { cur: "EUR", rates: {}, ratesOn: "", remind: true, remindDays: 30, remindedOn: "", ...(pref.money || {}) },
              keys: { pricecharting: "", googlebooks: "", upcdatabase: "", goupc: "", barcodelookup: "", tmdb: "", omdb: "", tvdb: "", tvdbPin: "", ...(pref.keys || {}) },
              scan: { region: "", condition: "", completeness: "", sound: true, ...(pref.scan || {}) },
@@ -203,11 +209,12 @@ const ui = { shelf: pref.shelf === "wish" ? "wish" : "owned", col: pref.col || "
              wallLabel: pref.wallLabel !== false, auto: pref.auto !== false, show: {}, q: "", sel: null, isNew: false, draft: null };
 ui.picked = new Set(); ui.list = "all";
 const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan })); } catch (e) {} };
-// the open collection's items: the ones owned, or the wishlist (items marked wish: true)
-const isWish = i => !!i.wish;
-const items = () => lib[ui.col].filter(i => ui.shelf === "wish" ? isWish(i) : !isWish(i) && inList(i));
-const owned0 = c => lib[c].filter(i => !i.wish).length;
-const owned = c => lib[c].filter(i => !i.wish && inList(i));
+// the open collection's items: the ones owned, the wishlist (items marked wish: true) or the ones sold (sold: true)
+const isWish = i => !!i.wish, isSold = i => !!i.sold, isOwned = i => !i.wish && !i.sold;
+const items = () => lib[ui.col].filter(i => ui.shelf === "wish" ? isWish(i) : ui.shelf === "sold" ? isSold(i) : isOwned(i) && inList(i));
+const owned0 = c => lib[c].filter(isOwned).length;
+const owned = c => lib[c].filter(i => isOwned(i) && inList(i));
+const newHere = () => ui.shelf === "wish" ? { wish: true } : ui.shelf === "sold" ? { sold: true, soldOn: today() } : putIn({}, intoList());
 // "Collection" shows everything owned. The collections the user makes (lib.lists) are categories on top of that: an item
 // can be put in one (item.list), from any tab, and still shows in Collection. ui.list is the open one, or "all" for
 // everything. The wishlist stands apart.
@@ -226,11 +233,12 @@ function upgradeLists() {
   for (const i of all) { const at = i.wish ? "" : was(i); putIn(i, at === "main" ? id : at); }
   lib.lists = lib.lists.filter(l => l !== main || named).map(l => l === main ? { ...l, id } : l); delete lib.home; lib.version = 2;
 }
-const inListCount = id => Object.keys(COLLECTIONS).reduce((n, c) => n + lib[c].filter(i => !i.wish && (id === "all" || listOf(i) === id)).length, 0);
+const inListCount = id => Object.keys(COLLECTIONS).reduce((n, c) => n + lib[c].filter(i => isOwned(i) && (id === "all" || listOf(i) === id)).length, 0);
 function addList(name) { const l = { id: uid(), name }; lib.lists.push(l); return l.id; }
-const fieldsFor = item => COLLECTIONS[ui.col].fields.filter(f => item?.wish ? !f.owned : !f.wish);
+const fieldsFor = item => COLLECTIONS[ui.col].fields.filter(f => item?.sold ? !f.wish : !f.sold && (item?.wish ? !f.owned : !f.wish)).sort((a, b) => item?.sold ? (b.k === "title") - (a.k === "title") || !!b.sold - !!a.sold : 0);
 // List columns: the wishlist swaps what was paid and the profit for the target price and whether it's been reached
-const columnsNow = col => (ui.shelf === "wish" ? [...col.columns.filter(c => !["price", "profit", "status", "rating"].includes(c)), "target", "reached"] : col.columns).filter(c => (c !== "imdb" && c !== "rt") || lib[ui.col].some(i => known(i[c])));
+const SOLD_COLS = ["title", "platform", "manufacturer", "author", "format", "edition", "condition"];
+const columnsNow = col => (ui.shelf === "sold" ? [...col.columns.filter(c => SOLD_COLS.includes(c)), "price", "soldFor", "soldCosts", "made", "soldOn", "soldTo"] : ui.shelf === "wish" ? [...col.columns.filter(c => !["price", "profit", "status", "rating"].includes(c)), "target", "reached"] : col.columns).filter(c => (c !== "imdb" && c !== "rt") || lib[ui.col].some(i => known(i[c])));
 const reached = i => { if (!i.wish) return false; const cur = ui.money.cur, v = amountIn(i, "value", cur), t = amountIn(i, "target", cur); return v !== undefined && t !== undefined && v <= t; };
 
 function toast(msg, err) {
@@ -373,15 +381,16 @@ async function shrink(file) {
 
 /* ---------- list of what's shown ---------- */
 const NO_STATUS = "No status", statusField = colKey => COLLECTIONS[colKey].fields.find(f => f.k === "status");
-const showing = () => ui.shelf !== "wish" && statusField(ui.col) ? ui.show[ui.col] || "" : "";      // the status filter
-const dirOf = k => ui.dir[ui.col] || (["added", "rating", "hours", "imdb", "rt"].includes(k) ? -1 : 1);          // newest and best first
+const showing = () => ui.shelf === "owned" && statusField(ui.col) ? ui.show[ui.col] || "" : "";      // the status filter
+const sortId = () => ui.col + (ui.shelf === "sold" ? "-sold" : ""), sortKey = () => ui.sort[sortId()] || (ui.shelf === "sold" ? "soldOn" : "title");   // sold: the latest sale first
+const dirOf = k => ui.dir[sortId()] || (["added", "soldOn", "soldFor", "made", "rating", "hours", "imdb", "rt"].includes(k) ? -1 : 1);          // newest and best first
 const publicRatings = i => [known(i.imdb) && `IMDb ${Number(i.imdb).toFixed(1)}`, known(i.rt) && `RT ${i.rt}%`].filter(Boolean).join(" · ");
 const starsText = n => known(n) ? `★ ${n}` : "";
 function visible() {
   const q = ui.q.trim().toLowerCase(), col = COLLECTIONS[ui.col];
   let out = items().filter(i => !q || col.fields.some(f => String(i[f.k] ?? "").toLowerCase().includes(q)));
   const show = showing(); if (show) out = out.filter(i => (i.status || NO_STATUS) === show);
-  const k = ui.sort[ui.col] || "title", dir = dirOf(k);
+  const k = sortKey(), dir = dirOf(k);
   out.sort((a, b) => {
     const x = valueOf(a, k), y = valueOf(b, k);
     if (x === y || (x == null && y == null)) return (a.title || "").localeCompare(b.title || "", undefined, { sensitivity: "base", numeric: true });
@@ -404,13 +413,15 @@ function render() {
   $("list-name").textContent = listName(ui.list);
   const wishN = lib[ui.col].filter(isWish).length, hits = lib[ui.col].filter(reached).length;
   $("n-wish").textContent = wishN ? (hits ? `${wishN} · ${hits} ✓` : wishN) : "";
+  // Sold shows once something has been sold, in any tab
+  const soldN = lib[ui.col].filter(isSold).length; $("n-sold").textContent = soldN || ""; $("shelf-sold").hidden = ui.shelf !== "sold" && !Object.keys(COLLECTIONS).some(c => lib[c].some(isSold));
   $("stats").hidden = ui.view !== "stats";
   $("q").placeholder = "Search " + (col.many || col.label.toLowerCase());
 
   const sortKeys = ["title", ...columnsNow(col).filter(k => k !== "title"), "added"];
-  $("sort").replaceChildren(...sortKeys.map(k => h("option", { value: k, textContent: label(ui.col, k), selected: (ui.sort[ui.col] || "title") === k })));
+  $("sort").replaceChildren(...sortKeys.map(k => h("option", { value: k, textContent: label(ui.col, k), selected: sortKey() === k })));
 
-  const sf = ui.shelf !== "wish" && statusField(ui.col); $("show").hidden = !sf;
+  const sf = ui.shelf === "owned" && statusField(ui.col); $("show").hidden = !sf;
   if (sf) {
     const n = new Map(); for (const i of items()) n.set(i.status || NO_STATUS, (n.get(i.status || NO_STATUS) || 0) + 1);
     $("show").replaceChildren(h("option", { value: "", textContent: "Status" }), ...[...sf.options.filter(Boolean), NO_STATUS].map(o => h("option", { value: o, textContent: n.get(o) ? `${o} (${n.get(o)})` : o, selected: showing() === o })));
@@ -421,7 +432,10 @@ function render() {
   const wishing = ui.shelf === "wish";
   $("empty-title").textContent = empty ? (wishing ? "Your wishlist is empty" : `No ${col.many || col.label.toLowerCase()} yet`) : "Nothing matches";
   $("empty-text").textContent = empty ? (wishing ? `Add a ${col.one} you're looking for, with the price you'd pay for it. When its current value drops to that price, it's marked ✓.` : `Add your first ${col.one}: a ${col.fields[0].label.toLowerCase()} is enough, the rest can wait.`) : `No ${col.many || col.label.toLowerCase()}${ui.q ? ` match “${ui.q}”` : ""}${showing() ? ` with the status “${showing()}”` : ""}.`;
-  if (empty && !wishing && ui.list !== "all") {
+  if (empty && ui.shelf === "sold") {
+    $("empty-title").textContent = `No ${col.many || col.label.toLowerCase()} sold yet`;
+    $("empty-text").textContent = `Open a ${col.one} in Collection and press “Mark as sold”. It moves here with its price and date. A ${col.one} sold earlier can be added here directly.`;
+  } else if (empty && !wishing && ui.list !== "all") {
     $("empty-title").textContent = `No ${col.many || col.label.toLowerCase()} in ${listName(ui.list)}`;
     $("empty-text").textContent = owned0(ui.col) ? `To put some here: choose ${listName(ui.list)} under Collection in an item's panel, or select several in the List view.` : `Add a ${col.one} and it goes here, and into Collection.`;
   }
@@ -438,9 +452,9 @@ function render() {
   else if (grid) {
     near.disconnect(); $("grid").replaceChildren(...list.map(i => h("button", { type: "button", className: "card", dataset: { id: i.id } },
       h("span", { className: "stand" }, coverEl(i)), h("span", { className: "t", textContent: i.title || "Untitled" }), h("span", { className: "s", textContent: (i.check ? "⚠ " : "") + (reached(i) ? "✓ Target reached · " : "") + (col.sub(i) || ""), title: i.check ? CHECK_TEXT[i.check] : "" }),
-      (i.status || known(i.rating)) && h("span", { className: "s r" }, known(i.rating) && h("i", { textContent: starsText(i.rating) }), i.status && ` ${i.status}`), publicRatings(i) && h("span", { className: "s r", textContent: publicRatings(i) }))));
+      i.sold && known(i.soldFor) && h("span", { className: "s r", textContent: "Sold for " + money(amountIn(i, "soldFor", shownCur(i)) ?? i.soldFor, shownCur(i)) }), !i.sold && (i.status || known(i.rating)) && h("span", { className: "s r" }, known(i.rating) && h("i", { textContent: starsText(i.rating) }), i.status && ` ${i.status}`), publicRatings(i) && h("span", { className: "s r", textContent: publicRatings(i) }))));
   } else {
-    const k = ui.sort[ui.col] || "title", dir = dirOf(k);
+    const k = sortKey(), dir = dirOf(k);
     const allOn = list.length && list.every(i => ui.picked.has(i.id));
     $("list-head").replaceChildren(h("th", { className: "pick" }, h("input", { type: "checkbox", className: "pick-all", checked: !!allOn, ariaLabel: "Select all shown" })), h("th", { className: "thumb" }), ...columnsNow(col).map(c => h("th", {
       textContent: col.fields.find(f => f.k === c)?.short || label(ui.col, c), title: label(ui.col, c), className: NUMERIC.has(c) ? "num" : "", dataset: { k: c },
@@ -450,9 +464,9 @@ function render() {
       h("td", { className: "thumb" }, coverEl(i)),
       ...columnsNow(col).map(c => {
         const cur = shownCur(i), v = valueOf(i, c, cur), cash = MONEY.has(c);
-        let text = cash && known(v) ? (c === "profit" ? signed(v, cur) : plain(v, cur)) + (i.keepCur ? " " + cur : "") : c === "rating" ? starsText(v) : known(v) && c === "imdb" ? Number(v).toFixed(1) : known(v) && c === "rt" ? `${v}%` : (v ?? "");
+        let text = cash && known(v) ? (c === "profit" || c === "made" ? signed(v, cur) : plain(v, cur)) + (i.keepCur ? " " + cur : "") : c === "rating" ? starsText(v) : known(v) && c === "imdb" ? Number(v).toFixed(1) : known(v) && c === "rt" ? `${v}%` : (v ?? "");
         if (c === i.check) text = "⚠ " + text;
-        return h("td", { className: [NUMERIC.has(c) ? "num" : "", c === "profit" && v ? (v > 0 ? "gain" : "loss") : "", c === "reached" && v ? "gain" : "", c === i.check ? "check" : ""].join(" ").trim(),
+        return h("td", { className: [NUMERIC.has(c) ? "num" : "", (c === "profit" || c === "made") && v ? (v > 0 ? "gain" : "loss") : "", c === "reached" && v ? "gain" : "", c === i.check ? "check" : ""].join(" ").trim(),
           textContent: text, title: c === i.check ? CHECK_TEXT[i.check] : String(text) });
       }))));
   }
@@ -460,6 +474,11 @@ function render() {
   if (ui.shelf === "wish") {
     const n = items().length, hit = items().filter(reached).length, cur = ui.money.cur, want = items().reduce((s, i) => s + (amountIn(i, "target", cur) || 0), 0);
     $("count").textContent = n ? [`${n} on the wishlist`, want && `${money(want, cur)} in target prices`, hit && `✓ ${hit} at or below target`].filter(Boolean).join(" · ") : "";
+    return;
+  }
+  if (ui.shelf === "sold") {
+    const list = items(), cur = ui.money.cur, sales = list.reduce((s, i) => s + (amountIn(i, "soldFor", cur) || 0), 0), both = list.map(i => madeIn(i, cur)).filter(v => v !== undefined), made = both.reduce((a, b) => a + b, 0);
+    $("count").textContent = list.length ? [`${list.length} sold`, sales && `${money(sales, cur)} in sales`, both.length && `${made >= 0 ? "profit" : "loss"} ${money(Math.abs(made), cur)} on ${both.length} with both prices`].filter(Boolean).join(" · ") : "";
     return;
   }
   const total = items().length, cur = ui.money.cur, sum = f => items().reduce((s, i) => s + (Number(f(i)) || 0), 0);
@@ -822,32 +841,34 @@ function fieldEl(f, item) {
   const extra = [];
   if (f.k === "target" && reached(item)) extra.push(h("small", { className: "note good", textContent: `✓ The current value (${money(amountIn(item, "value", ui.money.cur), ui.money.cur)}) is at or below your target.` }));
   if (f.k === "target" && !known(item.value) && (ui.col === "games" || ui.col === "consoles")) extra.push(h("small", { className: "note", textContent: "Needs a current value to watch: from a PriceCharting export, a barcode lookup with a PriceCharting token, or typed in." }));
+  if (f.k === "soldFor") extra.push(h("small", { className: "note made", textContent: madeText(item) }));
   if (f.k === item.check) { input.classList.add("check"); extra.push(h("small", { className: "note warn", textContent: "⚠ " + CHECK_TEXT[item.check] })); }
   return h("label", { className: "field" + (f.wide ? " wide" : "") }, h("span", { textContent: f.label + (MONEY.has(f.k) ? ` (${cur})` : "") }), input, ...extra);
 }
 
+const madeText = i => { const cur = shownCur(i), m = madeIn(i, cur); return m !== undefined ? `${m < 0 ? "Loss" : "Profit"} ${money(Math.abs(m), cur)}${known(i.soldCosts) ? " after costs" : ""}` : known(i.soldFor) ? "Enter what you paid to see the profit" : ""; };
 // the item's fields, and with more than one collection, which one it's in
 function panelFields(item) {
   const out = fieldsFor(item).map(f => fieldEl(f, item));
-  if (lib.lists.length && !item.wish) out.splice(1, 0, h("label", { className: "field wide" }, h("span", { textContent: "Collection" }),
+  if (lib.lists.length && isOwned(item)) out.splice(1, 0, h("label", { className: "field wide" }, h("span", { textContent: "Collection" }),
     h("select", { name: "in-list" }, h("option", { value: "", textContent: "None" }), ...lib.lists.map(l => h("option", { value: l.id, textContent: l.name, selected: l.id === listOf(item) })))));
   return out;
 }
 function openPanel(id, isNew) {
   const col = COLLECTIONS[ui.col];
   ui.sel = isNew ? null : id; ui.isNew = !!isNew;
-  ui.draft = isNew ? { id: uid(), title: "", added: today(), ...(ui.shelf === "wish" ? { wish: true } : putIn({}, intoList())) } : null;
+  ui.draft = isNew ? { id: uid(), title: "", added: today(), ...newHere() } : null;
   const item = isNew ? ui.draft : items().find(i => i.id === id);
   if (!item) return closePanel();
   $("panel-title").textContent = isNew ? `New ${col.one}` : item.title || "Untitled";
   $("fields").replaceChildren(...panelFields(item));
-  $("got-it").hidden = !item.wish || ui.isNew;
+  $("got-it").hidden = !item.wish || ui.isNew; $("sell").hidden = !isOwned(item) || ui.isNew; $("unsell").hidden = !item.sold || ui.isNew;
   $("cover-preview").replaceWith(Object.assign(coverEl(item, true), { id: "cover-preview", className: "cover big" }));
   $("photo-clear").hidden = !item.cover;
   $("add-many").hidden = $("scan-many-btn").hidden = !isNew;
   $("search-on").querySelector('[data-site="bluray"]').hidden = ui.col !== "movies"; $("search-on").querySelector('[data-site="pricecharting"]').hidden = ui.col === "movies" || ui.col === "books";
   $("delete").hidden = isNew; $("delete").classList.remove("armed"); $("delete").textContent = "Delete";
-  $("create").hidden = !isNew; $("create").textContent = item.wish ? "Add to wishlist" : `Add ${col.one}`;
+  $("create").hidden = !isNew; $("create").textContent = item.wish ? "Add to wishlist" : item.sold ? "Add to Sold" : `Add ${col.one}`;
   $("saved").textContent = "";
   if (isNew || id !== openPanel.last) { $("panel-body").scrollTop = 0; $("lookup-results").replaceChildren(); $("lookup-note").textContent = ""; }   // each item starts at the top (title first)
   openPanel.last = isNew ? null : id;
@@ -886,6 +907,7 @@ $("form").addEventListener("input", e => {
   if (v === undefined) delete item[f.k]; else item[f.k] = v;
   if (f.k === "title") delete item.example;                          // renamed: it's yours now, so exports include it and "Remove examples" leaves it
   if (MONEY.has(f.k)) { if (v === undefined) delete item[f.k + "Cur"]; else item[f.k + "Cur"] = shownCur(item); }   // typed in the currency shown
+  if (item.sold && MONEY.has(f.k)) { const m = $("fields").querySelector(".made"); if (m) m.textContent = madeText(item); }
   if (f.k === "value") item.valueAuto = false;                       // typed by hand: an import won't overwrite it
   if (f.k === "keepCur") { clearTimeout(editTimer); persist(); render(); if (!ui.isNew) openPanel(item.id); return; }
   if (f.k === item.check && v && v !== "Unknown") { delete item.check; e.target.classList.remove("check"); e.target.closest(".field").querySelector(".warn")?.remove(); }
@@ -904,7 +926,7 @@ $("form").addEventListener("submit", e => {
   const item = ui.draft;
   if (!item.title) { const t = $("form").elements.title; t.closest(".field").classList.add("invalid"); t.focus(); return; }
   lib[ui.col].push(item);
-  persist(); toast(item.wish ? `Added ${item.title} to the wishlist` : `Added ${item.title}`);
+  persist(); toast(item.wish ? `Added ${item.title} to the wishlist` : item.sold ? `Added ${item.title} to Sold` : `Added ${item.title}`);
   ui.isNew = false; openPanel.last = item.id; openPanel(item.id);
   // the cover and details, unless a lookup or a photo already brought them
   if (ui.auto && !item.cover && !item.filled) lookupItem(item, ui.col, true);
@@ -964,10 +986,10 @@ for (const b of document.querySelectorAll(".seg button[data-view]")) b.addEventL
 });
 $("q").addEventListener("input", e => { ui.q = e.target.value; render(); });
 $("show").addEventListener("change", e => { ui.show[ui.col] = e.target.value; Wall.reset(); render(); });
-$("sort").addEventListener("change", e => { ui.sort[ui.col] = e.target.value; delete ui.dir[ui.col]; keepUi(); render(); });
+$("sort").addEventListener("change", e => { ui.sort[sortId()] = e.target.value; delete ui.dir[sortId()]; keepUi(); render(); });
 $("list-head").addEventListener("click", e => {
   const k = e.target.closest("th")?.dataset.k; if (!k) return;
-  ui.dir[ui.col] = ui.sort[ui.col] === k ? -dirOf(k) : ["rating", "hours"].includes(k) ? -1 : 1; ui.sort[ui.col] = k; keepUi(); render();
+  ui.dir[sortId()] = sortKey() === k ? -dirOf(k) : ["rating", "hours", "soldOn", "soldFor", "made"].includes(k) ? -1 : 1; ui.sort[sortId()] = k; keepUi(); render();
 });
 $("main").addEventListener("click", e => { const t = e.target.closest("[data-id]"); if (t && !t.classList.contains("tile")) openPanel(t.dataset.id); });
 $("list-body").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.id) openPanel(e.target.dataset.id); });
@@ -975,7 +997,7 @@ $("list-body").addEventListener("keydown", e => { if (e.key === "Enter" && e.tar
 const typing = el => el && (el.matches("input, textarea, select") || el.isContentEditable);
 document.addEventListener("keydown", e => {
   const mod = e.ctrlKey || e.metaKey;
-  if (settings.open) return;                       // the Settings window handles its own keys (Esc closes it)
+  if (document.querySelector("dialog[open]")) return;   // an open window handles its own keys (Esc closes it, not the panel behind)
   if (e.key === "Escape") {
     if (ListMenu.close()) e.preventDefault();
     else if (ui.sel || ui.isNew) { e.preventDefault(); closePanel(); }
@@ -1186,10 +1208,10 @@ async function addExamples() {
     for (const colKey of Object.keys(COLLECTIONS)) {
       const col = COLLECTIONS[colKey], ratio = posterRatio(colKey), [lo, hi] = EX_MONEY[colKey];
       for (let n = 0; n < 100; n++) {
-        const title = pick(EX_A) + " " + pick(EX_B), wish = n >= 88;
+        const title = pick(EX_A) + " " + pick(EX_B), wish = n >= 88, sold = n >= 80 && !wish;
         const item = { id: uid(), title, example: true, posterSeed: Math.floor(rnd() * 4294967295) };
         for (const f of col.fields) {
-          if (f.k === "title" || f.k === "keepCur" || (wish ? f.owned : f.wish)) continue;
+          if (f.k === "title" || f.k === "keepCur" || f.sold || (wish ? f.owned : f.wish)) continue;
           if (f.options) { const opts = f.options.filter(Boolean); if (opts.length && rnd() < .93) item[f.k] = opts[Math.floor(Math.pow(rnd(), 1.6) * opts.length)]; continue; }
           if (f.type === "stars") { if (rnd() < .7) item.rating = Math.max(1, Math.round((5 - Math.pow(rnd(), 1.5) * 4) * 2) / 2); }
           else if (f.k === "hours") item.hours = 2 + Math.floor(Math.pow(rnd(), 2) * 110);
@@ -1225,14 +1247,18 @@ async function addExamples() {
         if (!wish) { item.price = cur === "JPY" ? Math.round(paid * conv("JPY")) : Math.round(paid * conv(cur) * 100) / 100; item.priceCur = cur; if (cur !== ui.money.cur && rnd() < .5) item.keepCur = cur; }
         if (rnd() < .92 || wish) { item.value = worth; item.valueCur = ui.money.cur; item.valueOn = today(); }
         if (wish) { item.wish = true; item.target = Math.round(worth * between(.75, 1.25) * 100) / 100; item.targetCur = ui.money.cur; }
+        if (sold) {
+          const got = Math.round(worth * between(.7, 1.15)); Object.assign(item, { sold: true, soldFor: got, soldForCur: ui.money.cur, soldOn: dateBack(2), soldTo: pick(["eBay", "Vinted", "A friend", "Local shop", "Flea market"]) });
+          if (rnd() < .6) { item.soldCosts = Math.round((2 + got * .08) * 100) / 100; item.soldCostsCur = ui.money.cur; }
+        }
         item.added = item.boughtOn || dateBack(2);
         const name = `${item.id}.jpg`;
         await Store.putCover(name, await exPoster(title, ratio, exRand(item.posterSeed)));
-        item.cover = name; putIn(item, wish ? "" : intoList()); lib[colKey].push(item); made++;
+        item.cover = name; putIn(item, wish || sold ? "" : intoList()); lib[colKey].push(item); made++;
         btn.textContent = `Adding examples… ${made}/400`;
       }
     }
-    await persist(); render(); toast("Added 100 examples to every tab, 12 of each on the wishlist");
+    await persist(); render(); toast("Added 100 examples to every tab, 12 of each on the wishlist and 8 sold");
   } catch (err) { await persist(); render(); toast("Couldn't add all the examples: " + err, true); }
   finally { btn.disabled = false; btn.textContent = "Add 100 examples to every tab"; }
 }
@@ -1261,7 +1287,7 @@ const colLabel = k => k === "added" ? "Added" : k;
 function csvColumns(colKeys) {
   const cols = [];
   for (const c of colKeys) for (const f of COLLECTIONS[c].fields) if (!cols.includes(f.label)) cols.push(f.label);
-  return ["Section", "Collection", ...cols, "Added", "Wishlist"];
+  return ["Section", "Collection", ...cols, "Added", "Wishlist", "Sold"];
 }
 function toCSV(colKeys, entries, covers) {    // entries: [{ colKey, item }]
   colKeys = [].concat(colKeys);
@@ -1272,7 +1298,8 @@ function toCSV(colKeys, entries, covers) {    // entries: [{ colKey, item }]
     if (h0 === "Cover") return i.cover;
     if (h0 === "Added") return i.added;
     if (h0 === "Wishlist") return i.wish ? "Yes" : "";
-    const f = COLLECTIONS[colKey].fields.find(x => x.label === h0); if (!f) return "";
+    if (h0 === "Sold") return i.sold ? "Yes" : "";
+    const f = COLLECTIONS[colKey].fields.find(x => x.label === h0); if (!f || f.sold && !i.sold) return "";
     return MONEY.has(f.k) ? amountIn(i, f.k, shownCur(i)) : i[f.k];
   };
   return "\ufeff" + [head.map(csvCell).join(","), ...entries.map(({ colKey, item }) => head.map(h0 => csvCell(cell(colKey, item, h0))).join(","))].join("\r\n") + "\r\n";
@@ -1372,7 +1399,7 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
   const rows = parseCSV(text);
   if (rows.length < 2) { toast("That file has no rows under its header", true); return; }
   const norm = t => String(t || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
-  const heads = rows[0].map(norm), wishAt = heads.indexOf("wishlist"), coverAt = heads.indexOf("cover");
+  const heads = rows[0].map(norm), wishAt = heads.indexOf("wishlist"), soldAt = heads.indexOf("sold"), coverAt = heads.indexOf("cover");
   // which tab a row belongs to: its Section cell (name or key), else the open one
   const byCol = {}; for (const [k, c] of Object.entries(COLLECTIONS)) { byCol[norm(k)] = k; byCol[norm(c.label)] = k; byCol[norm(c.one)] = k; byCol[norm(c.many || "")] = k; }
   byCol.movies = "movies"; byCol.tv = "movies"; byCol.movie = "movies"; byCol.book = "books"; byCol.game = "games"; byCol.console = "consoles";
@@ -1380,7 +1407,7 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
   let colAt = heads.indexOf("section"), listAt = heads.indexOf("collection");
   if (colAt < 0 && listAt >= 0 && rows.slice(1).every(r => !String(r[listAt] || "").trim() || byCol[norm(r[listAt])])) { colAt = listAt; listAt = -1; }
   const listFor = name => { name = String(name || "").trim().slice(0, 40); if (!name) return intoList(); if (/^collection$/i.test(name)) return ""; return lib.lists.find(l => l.name.toLowerCase() === name.toLowerCase())?.id || addList(name); };
-  const same = (colKey, i) => dupKey(colKey, i) + (i.wish ? "|w" : "");
+  const same = (colKey, i) => dupKey(colKey, i) + (i.wish ? "|w" : i.sold ? "|s" : "");
   const maps = {};
   const fieldMap = colKey => maps[colKey] ||= (() => {
     const m = new Map(); for (const f of COLLECTIONS[colKey].fields) { m.set(norm(f.label), f); m.set(norm(f.k), f); }
@@ -1405,15 +1432,16 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
       else item[f.k] = raw;
     });
     if (!item.title) { untitled++; continue; }
-    for (const k of ["price", "value", "target"]) if (known(item[k])) item[k + "Cur"] = item.keepCur || ui.money.cur;
-    if (wishAt >= 0 ? /^(yes|y|true|1|x|wishlist)$/i.test(String(r[wishAt] || "").trim()) : ui.shelf === "wish") item.wish = true;
+    for (const k of ["price", "value", "target", "soldFor", "soldCosts"]) if (known(item[k])) item[k + "Cur"] = item.keepCur || ui.money.cur;
+    if (soldAt >= 0 && /^(yes|y|true|1|x|sold)$/i.test(String(r[soldAt] || "").trim())) item.sold = true;
+    else if (wishAt >= 0 ? /^(yes|y|true|1|x|wishlist)$/i.test(String(r[wishAt] || "").trim()) : ui.shelf === "wish") item.wish = true;
     else putIn(item, listAt >= 0 ? listFor(r[listAt]) : intoList());
     // what was here before the import, so each row matches one item and two copies of a game stay two
     const here = seen[colKey] ||= lib[colKey].reduce((m2, i) => { const k = same(colKey, i); m2.has(k) ? m2.get(k).push(i) : m2.set(k, [i]); return m2; }, new Map());
     const twin = here.get(same(colKey, item))?.shift(); if (twin) { dup++; if (item.list && !listOf(twin)) putIn(twin, item.list); await bringCover(twin, r); continue; }
     await bringCover(item, r); lib[colKey].push(item); fresh.push({ colKey, item }); counts[colKey] = (counts[colKey] || 0) + 1;
   }
-  for (const at of [colAt, listAt, wishAt, zip ? coverAt : -1]) if (at >= 0) used.add(at);
+  for (const at of [colAt, listAt, wishAt, soldAt, zip ? coverAt : -1]) if (at >= 0) used.add(at);
   // a file of every tab has columns that only some of them use: only a name no tab knows is worth mentioning
   const ignored = rows[0].filter((h0, i) => !used.has(i) && String(h0).trim() && !Object.keys(COLLECTIONS).some(k => fieldMap(k).has(norm(h0))));
   const added = Object.values(counts).reduce((a, b) => a + b, 0);
@@ -1512,7 +1540,7 @@ const looseKey = (c, i) => [c, words(i.title).map(w => w in ALIAS ? ALIAS[w] : w
 const sameRegion = (a, b) => !a.region || !b.region || a.region === b.region;
 const sameEdition = (a, b) => !a.edition || !b.edition || words(a.edition)[0] === words(b.edition)[0];
 function findSame(colKey, item, addedNow) {
-  const list = lib[colKey].filter(i => !addedNow.has(i.id) && sameRegion(i, item));
+  const list = lib[colKey].filter(i => !addedNow.has(i.id) && sameRegion(i, item)).sort((a, b) => !!a.sold - !!b.sold);   // a copy still owned before one that was sold
   if (item.pcId) { const m = list.find(i => i.pcId === item.pcId); if (m) return m; }
   const ek = exactKey(colKey, item), exact = list.find(i => exactKey(colKey, i) === ek); if (exact) return exact;
   const lk = looseKey(colKey, item), loose = list.filter(i => looseKey(colKey, i) === lk && sameEdition(i, item));
@@ -1597,7 +1625,7 @@ const ListMenu = (() => {
     f.addEventListener("submit", e => {
       e.preventDefault(); const name = input.value.trim().replace(/\s+/g, " ");
       if (!name) { note.textContent = "Type a name first."; return; }
-      if (name.toLowerCase() !== value.toLowerCase() && [...lib.lists.map(l => l.name), "Wishlist", "Collection"].some(n => n.toLowerCase() === name.toLowerCase())) { note.textContent = "That name is taken."; return; }
+      if (name.toLowerCase() !== value.toLowerCase() && [...lib.lists.map(l => l.name), "Wishlist", "Collection", "Sold"].some(n => n.toLowerCase() === name.toLowerCase())) { note.textContent = "That name is taken."; return; }
       done(name);
     });
     setTimeout(() => { input.focus(); input.select(); }, 0);
@@ -1605,7 +1633,7 @@ const ListMenu = (() => {
   }
   function draw(m) {
     mode = m;
-    const open = ui.shelf === "wish" ? null : ui.list, one = lib.lists.find(l => l.id === open);
+    const open = ui.shelf !== "owned" ? null : ui.list, one = lib.lists.find(l => l.id === open);
     const entry = (id, name, note) => row(name, () => { close(); showShelf("owned", id); }, { ariaCurrent: String(id === open) }, ...(note ? [h("span", { className: "n", textContent: note })] : []), h("span", { className: "n", textContent: inListCount(id) || "" }));
     const kids = [entry("all", "Collection", "Everything you own"), ...(lib.lists.length ? [h("div", { className: "menu-head", textContent: "Your collections" }), ...[...lib.lists].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true })).map(l => entry(l.id, l.name))] : []), h("hr")];
     if (mode === "new") kids.push(nameForm("", "Create", async name => { const id = addList(name); close(); showShelf("owned", id); await save(); toast(`Created ${name}`); }));
@@ -1646,6 +1674,58 @@ $("got-it").addEventListener("click", async () => {
   await persist(); closePanel(); render();
   toast(`${item.title} moved to your collection. Add what you paid in its panel.`);
 });
+/* ---------- sold: "Mark as sold" in the panel, or for several in the List, asks for the price, costs, date and buyer.
+   The item leaves Collection (and its totals) and moves to Sold, with everything known about it. "Back in collection"
+   undoes it; what was typed stays with the item, unseen, in case it's sold again. ---------- */
+const Sale = (() => {
+  const dlg = $("sale"), val = k => { const n = Number($("sale-" + k).value); return $("sale-" + k).value === "" || isNaN(n) ? undefined : n; };
+  let list = [];
+  // several for one price: each gets its share by current value, or an equal one when not every value is known
+  function shares(total, cur) {
+    if (total === undefined) return list.map(() => undefined);
+    const v = list.map(i => amountIn(i, "value", cur)), sum = v.reduce((a, b) => a + (b || 0), 0), by = list.length > 1 && sum > 0 && v.every(x => x !== undefined);
+    const f = cur === "JPY" ? 1 : 100, out = v.map(x => Math.floor(total * f * (by ? x / sum : 1 / list.length) + 1e-6) / f);
+    out[0] = Math.round((out[0] + total - out.reduce((a, b) => a + b, 0)) * f) / f; return out;                // the cents left over
+  }
+  function draw() {
+    const cur = ui.money.cur, got = val("for"), costs = val("costs") || 0, paid = list.map(i => amountIn(i, "price", cur)), all = paid.every(p => p !== undefined), one = list.length === 1;
+    const m = got === undefined || !all ? undefined : roundIn(got - costs - paid.reduce((a, b) => a + b, 0), cur);
+    $("sale-note").textContent = [got === undefined ? "The price can be filled in later, too." : m !== undefined ? `${m < 0 ? "Loss" : "Profit"} ${money(Math.abs(m), cur)}${costs ? " after costs" : ""}` : `No profit shown: what you paid isn't known${one ? "" : " for all of them"}.`,
+      !one && `The amounts are for all ${list.length} together, divided ${list.every(i => amountIn(i, "value", cur) !== undefined) ? "by their current values" : "equally"}.`].filter(Boolean).join(" ");
+    $("sale-note").classList.toggle("gain", m > 0);
+  }
+  function open(l) {
+    list = l; if (!l.length) return; const one = l.length === 1 ? l[0] : null, cur = ui.money.cur;
+    $("sale-title").textContent = one ? `Sold: ${one.title}` : `Sold: ${l.length} ${COLLECTIONS[ui.col].many || COLLECTIONS[ui.col].label.toLowerCase()}`;
+    $("sale-for-l").textContent = `Sold for (${cur})`; $("sale-costs-l").textContent = `Selling costs (${cur})`;
+    $("sale-for").value = one ? amountIn(one, "soldFor", cur) ?? "" : ""; $("sale-costs").value = one ? amountIn(one, "soldCosts", cur) ?? "" : "";
+    $("sale-on").value = one?.soldOn || today(); $("sale-to").value = one?.soldTo || "";
+    $("sale-tos").replaceChildren(...[...new Set([...Object.keys(COLLECTIONS).flatMap(c => lib[c].map(i => i.soldTo)), "eBay", "Vinted"].filter(Boolean))].slice(0, 40).map(v => h("option", { value: v })));
+    draw(); dlg.showModal(); $("sale-for").focus();
+  }
+  $("sale-form").addEventListener("input", draw);
+  $("sale-form").addEventListener("submit", async e => {
+    e.preventDefault(); const cur = ui.money.cur, got = shares(val("for"), cur), costs = shares(val("costs"), cur), on = $("sale-on").value, to = $("sale-to").value.trim(), l = list; if (!l.length) return; list = [];
+    l.forEach((i, n) => {
+      i.sold = true;
+      for (const [k, v] of [["soldFor", got[n]], ["soldCosts", costs[n]]]) if (v === undefined) { delete i[k]; delete i[k + "Cur"]; } else { i[k] = v; i[k + "Cur"] = cur; }
+      for (const [k, v] of [["soldOn", on], ["soldTo", to]]) if (v) i[k] = v; else delete i[k];
+    });
+    dlg.close(); if (ui.sel) closePanel(); endBulk(); await persist();
+    const m = l.map(i => madeIn(i, cur)), sum = m.every(x => x !== undefined) ? m.reduce((a, b) => a + b, 0) : undefined;
+    toast(`${l.length === 1 ? l[0].title : l.length} moved to Sold${sum !== undefined ? ` · ${sum < 0 ? "loss" : "profit"} ${money(Math.abs(sum), cur)}` : ""}`);
+  });
+  async function back(l) {
+    if (!l.length) return; for (const i of l) delete i.sold;
+    if (ui.sel) closePanel(); endBulk(); await persist(); toast(`${l.length === 1 ? l[0].title : l.length} back in your collection`);
+  }
+  return { open, back };
+})();
+const pickedNow = () => items().filter(i => ui.picked.has(i.id));
+$("sell").addEventListener("click", () => { const i = current(); if (i) Sale.open([i]); });
+$("unsell").addEventListener("click", () => { const i = current(); if (i?.sold) Sale.back([i]); });
+$("bulk-sell").addEventListener("click", () => Sale.open(pickedNow()));
+$("bulk-unsell").addEventListener("click", () => Sale.back(pickedNow()));
 function announceTargets() {
   const hits = Object.keys(COLLECTIONS).flatMap(c => lib[c].filter(reached));
   if (!hits.length) return;
@@ -1748,7 +1828,7 @@ function rankBars(title, rows, fmt, signedCls) {
 const Box = { w: 340, ww: 1200, h: 150, span: 1, drawn: "" };     // the space inside a chart's box, set by renderStats
 new ResizeObserver(() => requestAnimationFrame(() => { const m = $("main"); if (ui.view === "stats" && Box.drawn !== m.clientWidth + "x" + m.clientHeight) renderStats(); })).observe($("main"));
 function renderStats() {
-  const col = COLLECTIONS[ui.col], all = owned(ui.col), cur = ui.money.cur, m = n => money(n, cur);
+  const gone = ui.shelf === "sold", sales = lib[ui.col].filter(isSold), col = COLLECTIONS[ui.col], all = gone ? sales : owned(ui.col), cur = ui.money.cur, m = n => money(n, cur);
   const count = f => { const mp = new Map(); for (const i of all) { const k = f(i) || "Not set"; mp.set(k, (mp.get(k) || 0) + 1); } return [...mp].sort((a, b) => (a[0] === "Not set") - (b[0] === "Not set") || b[1] - a[1]); };
   const sumIn = k => all.reduce((s, i) => s + (amountIn(i, k, cur) || 0), 0);
   const withBoth = all.filter(i => profitOf(i) !== undefined), profit = withBoth.reduce((s, i) => s + profitOf(i), 0);
@@ -1760,10 +1840,20 @@ function renderStats() {
   const years = count(i => (i.boughtOn || i.added || "").slice(0, 4)).filter(([y]) => /^\d{4}$/.test(y)).sort((a, b) => a[0].localeCompare(b[0]));
   const has = k => col.fields.some(f => f.k === k);
   const short = n => money(n, cur).replace(/[.,]00(?=\D*$)/, "");
-  if (!all.length) { $("stats").innerHTML = `<p class="st-empty">Stats appear once ${esc(col.many || col.label.toLowerCase())} are in the collection.</p>`; return; }
+  if (!all.length) { $("stats").innerHTML = `<p class="st-empty">${gone ? "Sales show here once something is marked as sold." : ""}${gone ? "" : "Stats appear once  " + esc(col.many || col.label.toLowerCase()) + " are in the collection."}</p>`; return; }
   // The page is filled edge to edge with equal boxes: as many columns as fit, every row the same height (stretched to the
   // bottom of the window when there's room), and Value over time takes the cells that would be left over.
-  const charts = () => [
+  const made = sales.map(i => [i, madeIn(i, cur)]).filter(x => x[1] !== undefined), total = made.reduce((s, x) => s + x[1], 0), best = made.slice().sort((a, b) => b[1] - a[1]);
+  const perYear = new Map(); for (const [i, v] of made) { const y = (i.soldOn || "").slice(0, 4); if (y) perYear.set(y, (perYear.get(y) || 0) + v); }
+  const charts = () => gone ? [
+    rankBars("Profit by year", [...perYear].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 10), n => signed(roundIn(n, cur)), true),
+    columns("Sold, by year", count(i => (i.soldOn || "").slice(0, 4)).filter(([y]) => /^\d{4}$/.test(y)).sort((a, b) => a[0].localeCompare(b[0]))),
+    donut("Sold to", count(i => i.soldTo)),
+    donut(label(ui.col, groupKey), count(i => i[groupKey])),
+    histogram("What they sold for", all.map(i => amountIn(i, "soldFor", cur)).filter(v => v !== undefined), short),
+    histogram("Profit per sale", made.map(x => x[1]), n => (n > 0 ? "+" : "") + short(n), true),
+    rankBars("Best sales", best.filter(x => x[1] > 0).slice(0, 8).map(([i, v]) => [i.title, v]), n => signed(n), true),
+    rankBars("Sold at a loss", best.filter(x => x[1] < 0).slice(-8).reverse().map(([i, v]) => [i.title, v]), n => signed(n), true)].filter(Boolean) : [
     valueOverTime(all, cur),
     donut(label(ui.col, groupKey), count(i => i[groupKey])),
     has("status") && all.some(i => i.status) ? donut("Status", count(i => i.status)) : "",
@@ -1790,7 +1880,9 @@ function renderStats() {
   const high = Math.max(20 * rem, Math.min(34 * rem, free / rows)), cell = (wide - (cols - 1) * gap) / cols;
   Box.w = (cell - 2.25 * rem) / 1.15; Box.ww = (cell * Box.span + (Box.span - 1) * gap - 2.25 * rem) / 1.15; Box.h = (high - 4.25 * rem) / 1.15;
   $("stats").style.cssText = `--st-cols:${cols};--st-row:${high.toFixed(1)}px;--st-span:${Box.span}`; Box.drawn = main.clientWidth + "x" + main.clientHeight;
-  $("stats").innerHTML = `<div class="st-tiles">${tile(col.label, String(all.length), wish.length ? `${wish.length} on the wishlist${hit ? `, ${hit} at target` : ""}` : "")}${tile("Spent", m(sumIn("price")), `${all.filter(i => known(i.price)).length} with a price`)}${tile("Worth now", m(sumIn("value")), `${all.filter(i => known(i.value)).length} with a current value`)}${tile(profit >= 0 ? "Profit" : "Loss", (profit >= 0 ? "+" : "−") + m(Math.abs(profit)), `on ${withBoth.length} with both prices`, profit >= 0 ? "pos" : "neg")}</div>
+  const madeTile = tile(total >= 0 ? "Profit made" : "Loss made", (total >= 0 ? "+" : "−") + m(Math.abs(total)), `on ${made.length} with both prices`, total >= 0 ? "pos" : "neg");
+  if (gone) { $("stats").innerHTML = `<div class="st-tiles">${tile("Sold", String(all.length), sales.length ? `${owned0(ui.col)} still in the collection` : "")}${tile("Sales", m(sumIn("soldFor")), `${all.filter(i => known(i.soldFor)).length} with a price`)}${tile("Selling costs", m(sumIn("soldCosts")), `${all.filter(i => known(i.soldCosts)).length} with costs`)}${madeTile}</div><div class="st-grid">${charts().join("")}</div><div class="st-tip" id="st-tip" hidden></div>`; return; }
+  $("stats").innerHTML = `<div class="st-tiles">${tile(col.label, String(all.length), wish.length ? `${wish.length} on the wishlist${hit ? `, ${hit} at target` : ""}` : "")}${tile("Spent", m(sumIn("price")), `${all.filter(i => known(i.price)).length} with a price`)}${tile("Worth now", m(sumIn("value")), `${all.filter(i => known(i.value)).length} with a current value`)}${tile(profit >= 0 ? "Profit" : "Loss", (profit >= 0 ? "+" : "−") + m(Math.abs(profit)), `on ${withBoth.length} with both prices${made.length && ui.list === "all" ? ` · sold: ${signed(roundIn(total, cur))}` : ""}`, profit >= 0 ? "pos" : "neg")}</div>
     <div class="st-grid">${charts().join("")}</div>
     <div class="st-tip" id="st-tip" hidden></div>`;
 }
@@ -1823,12 +1915,12 @@ function renderBulk() {
   }
   const eds = new Set([...items().map(i => i.edition).filter(Boolean), ...(ui.col === "movies" ? EDITIONS : [])]);
   $("bulk-editions").replaceChildren(...[...eds].sort().map(e => h("option", { value: e })));
-  const st = ui.shelf !== "wish" && statusField(ui.col); $("bulk-status-wrap").hidden = !st;
+  const st = ui.shelf === "owned" && statusField(ui.col); $("bulk-status-wrap").hidden = !st;
   if (st && $("bulk-status").dataset.col !== ui.col) { $("bulk-status").replaceChildren(h("option", { value: "\u0000keep", textContent: "Leave as it is" }), ...st.options.map(o => h("option", { value: o, textContent: o || "None" }))); $("bulk-status").dataset.col = ui.col; }
   $("bulk-apply").textContent = `Apply to ${n}`;
   $("bulk-undo").hidden = !bulkUndo;
   $("bulk-delete").textContent = $("bulk-delete").classList.contains("armed") ? `Click again to delete ${n}` : `Delete ${n}`;
-  $("bulk-list-wrap").hidden = !lib.lists.length || ui.shelf === "wish";
+  $("bulk-list-wrap").hidden = !lib.lists.length || ui.shelf !== "owned"; $("bulk-sell").hidden = ui.shelf !== "owned"; $("bulk-unsell").hidden = ui.shelf !== "sold";
   const sig = lib.lists.map(l => l.id + l.name).join("|");
   if ($("bulk-list").dataset.sig !== sig) { $("bulk-list").replaceChildren(h("option", { value: "", textContent: "Leave as it is" }), ...lib.lists.map(l => h("option", { value: l.id, textContent: l.name })), h("option", { value: "none", textContent: "None" })); $("bulk-list").dataset.sig = sig; }
 }
@@ -1903,7 +1995,7 @@ const PC_API = "https://www.pricecharting.com/api/product";
 const pcPriceKey = i => /sealed/i.test(i.completeness || "") || i.condition === "Sealed" ? "new-price" : /complete in box/i.test(i.completeness || "") ? "cib-price" : "loose-price";
 const PriceUpdates = (() => {
   let timer = 0, running = false;
-  const tracked = () => ["games", "consoles"].flatMap(c => lib[c]).filter(i => i.pcId && i.valueAuto !== false);
+  const tracked = () => ["games", "consoles"].flatMap(c => lib[c]).filter(i => i.pcId && !i.sold && i.valueAuto !== false);
   const oldest = () => tracked().map(i => i.valueOn).filter(Boolean).sort()[0];
   const daysSince = d => d ? Math.floor((Date.parse(today()) - Date.parse(d)) / 864e5) : Infinity;
   function remind(force) {
@@ -2470,7 +2562,7 @@ async function fillFrom(item, r, colKey, picked) {
 function refreshPanel(item) {
   const col = COLLECTIONS[ui.col];
   $("fields").replaceChildren(...panelFields(item));
-  $("got-it").hidden = !item.wish || ui.isNew;
+  $("got-it").hidden = !item.wish || ui.isNew; $("sell").hidden = !isOwned(item) || ui.isNew; $("unsell").hidden = !item.sold || ui.isNew;
   $("cover-preview").replaceWith(Object.assign(coverEl(item, true), { id: "cover-preview", className: "cover big" }));
   $("photo-clear").hidden = !item.cover;
   $("panel-title").textContent = item.title || (ui.isNew ? `New ${col.one}` : "Untitled");
@@ -2587,7 +2679,7 @@ const Batch = (() => {
     const plat = h("select", { id: "batch-platform" }, h("option", { value: "", textContent: "Different ones" }), ...PLATFORMS.map(p => h("option", { value: p, textContent: p })));
     const go = btn("Look them up", "primary", () => {
       const lines = area.value.split(/\r?\n/).map(l => l.trim()).filter(Boolean); if (!lines.length) { say("Type or paste at least one title."); area.focus(); return; }
-      const here = new Set(lib[colKey].map(i => dupKey(colKey, i)));
+      const here = new Set(lib[colKey].filter(i => !i.sold).map(i => dupKey(colKey, i)));
       search(lines.map(l => { const d = readLine(l, colKey); if (colKey === "games" && !d.platform && plat.value) d.platform = plat.value;
         const item = { id: uid(), added: today(), ...d, ...(ui.shelf === "wish" ? { wish: true } : putIn({}, intoList())) }, k = dupKey(colKey, item), dup = here.has(k); here.add(k); return { colKey, item, dup }; }));
     });
@@ -2699,7 +2791,7 @@ const Batch = (() => {
     if (!item.region && r.colKey === "games" && ui.scan.region) item.region = ui.scan.region;
     return item;
   }
-  const owns = r => Object.values(COLLECTIONS) && Object.keys(COLLECTIONS).some(c => lib[c].some(i => sameCode(i.barcode || i.isbn) === sameCode(r.code)));
+  const owns = r => Object.values(COLLECTIONS) && Object.keys(COLLECTIONS).some(c => lib[c].some(i => !i.sold && sameCode(i.barcode || i.isbn) === sameCode(r.code)));
   async function details(r) {                     // the code has a name: find the cover and the rest by it
     r.item = freshItem(r); r.matches = []; r.at = NONE; r.sure = false; r.why = "";
     if (r.colKey === "books" && r.named?.image && !r.typed) { r.matches = [{ ...r.named, detail: [r.named.fields.author, r.named.service].filter(Boolean).join(" · "), thumb: r.named.thumb }]; r.at = 0; r.sure = true; }
@@ -2711,7 +2803,7 @@ const Batch = (() => {
         catch (e) { r.why = "the details couldn't be looked up: " + String(e.message || e).slice(0, 60); } }
     }
     const k = dupKey(r.colKey, { ...r.item, ...(r.at !== NONE ? { title: r.matches[r.at].title, platform: r.item.platform || r.matches[r.at].fields.platform } : {}) });
-    r.dup = !r.copy && (owns(r) || !!r.item.title && lib[r.colKey].some(i => dupKey(r.colKey, i) === k)); r.on = !!r.item.title && !r.dup;
+    r.dup = !r.copy && (owns(r) || !!r.item.title && lib[r.colKey].some(i => !i.sold && dupKey(r.colKey, i) === k)); r.on = !!r.item.title && !r.dup;
   }
   function askList() {                            // the first game without the game list on this computer
     const box = $("scan-list-ask"); if (!box || box.childElementCount) return;

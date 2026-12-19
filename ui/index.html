@@ -20,6 +20,7 @@
     <button type="button" role="radio" data-shelf="owned" aria-checked="true"><span id="list-name">Collection</span></button>
     <button type="button" class="more" id="list-menu-btn" aria-haspopup="true" aria-expanded="false" aria-label="Collections: switch, add, rename" title="Collections: switch, add, rename">▾</button>
     <button type="button" role="radio" data-shelf="wish" aria-checked="false">Wishlist <span class="n" id="n-wish"></span></button>
+    <button type="button" role="radio" data-shelf="sold" id="shelf-sold" aria-checked="false" hidden>Sold <span class="n" id="n-sold"></span></button>
   </div>
   <input id="q" class="search" type="search" placeholder="Search" aria-label="Search this collection" autocomplete="off" spellcheck="false">
   <div class="seg" role="radiogroup" aria-label="View">
@@ -83,6 +84,8 @@
     <div class="panel-foot">
       <button type="button" class="btn quiet danger" id="delete">Delete</button>
       <button type="button" class="btn small" id="got-it" hidden>I bought it</button>
+      <button type="button" class="btn small" id="sell" hidden>Mark as sold…</button>
+      <button type="button" class="btn small" id="unsell" hidden title="Not sold after all">Back in collection</button>
       <span class="saved" id="saved" aria-live="polite"></span>
       <button type="submit" class="btn primary" id="create">Add</button>
     </div>
@@ -100,6 +103,8 @@
   <button type="button" class="btn small primary" id="bulk-apply">Apply</button>
   <button type="button" class="btn small quiet" id="bulk-undo" hidden>Undo</button>
   <button type="button" class="btn small" id="bulk-lookup" title="Covers and details for the selected items">Look up…</button>
+  <button type="button" class="btn small" id="bulk-sell">Mark as sold…</button>
+  <button type="button" class="btn small" id="bulk-unsell" hidden>Back in collection</button>
   <button type="button" class="btn small danger" id="bulk-delete">Delete</button>
   <button type="button" class="btn small quiet" id="bulk-done" title="Esc">Done</button>
   <datalist id="bulk-editions"></datalist>
@@ -117,6 +122,20 @@
     <p class="hint" id="scan-note" aria-live="polite"></p>
     <div class="row"><button type="button" class="btn small" id="scan-cam">Use the camera</button><button type="button" class="btn small quiet" id="scan-more">Scan many…</button><span class="grow"></span><button type="button" class="btn small quiet" onclick="this.closest('dialog').close()">Cancel</button><button type="submit" class="btn small primary">Look up</button></div>
   </form>
+</dialog>
+<dialog class="scan sale" id="sale" aria-labelledby="sale-title">
+  <form class="scan-card" id="sale-form" autocomplete="off">
+    <h2 id="sale-title"></h2>
+    <div class="fields">
+      <label class="field"><span id="sale-for-l"></span><input id="sale-for" type="number" min="0" step="0.01"></label>
+      <label class="field"><span id="sale-costs-l"></span><input id="sale-costs" type="number" min="0" step="0.01" title="Postage, packing and fees you paid"></label>
+      <label class="field"><span>Sold on</span><input id="sale-on" type="date"></label>
+      <label class="field"><span>Sold to</span><input id="sale-to" list="sale-tos" placeholder="eBay, a friend…"></label>
+    </div>
+    <p class="hint" id="sale-note" aria-live="polite"></p>
+    <div class="row"><span class="grow"></span><button type="button" class="btn small quiet" onclick="this.closest('dialog').close()">Cancel</button><button type="submit" class="btn small primary">Move to Sold</button></div>
+  </form>
+  <datalist id="sale-tos"></datalist>
 </dialog>
 <dialog class="scan batch" id="batch" aria-labelledby="batch-title">
   <div class="batch-card">
