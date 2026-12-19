@@ -200,7 +200,7 @@ const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onl
 /* ---------- state ---------- */
 let lib = { version: 2, lists: [], games: [], consoles: [], movies: [], books: [] };
 const pref = (() => { try { return JSON.parse(localStorage.getItem("ma-ui") || "{}"); } catch (e) { return {}; } })();
-const ui = { shelf: ["wish", "sold"].includes(pref.shelf) ? pref.shelf : "owned", col: pref.col || "games", view: pref.view || "wall", theme: pref.theme || "system", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
+const ui = { shelf: ["wish", "sold"].includes(pref.shelf) ? pref.shelf : "owned", col: pref.col || "games", view: pref.view || "wall", theme: pref.theme || "system", themes: (Array.isArray(pref.themes) ? pref.themes : []).filter(Look.valid), sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
              money: { cur: "EUR", rates: {}, ratesOn: "", remind: true, remindDays: 30, remindedOn: "", ...(pref.money || {}) },
              keys: { pricecharting: "", googlebooks: "", upcdatabase: "", goupc: "", barcodelookup: "", tmdb: "", omdb: "", tvdb: "", tvdbPin: "", ...(pref.keys || {}) },
              scan: { region: "", condition: "", completeness: "", sound: true, ...(pref.scan || {}) },
@@ -208,7 +208,7 @@ const ui = { shelf: ["wish", "sold"].includes(pref.shelf) ? pref.shelf : "owned"
              vhs: { fx: "full", noise: true, hs: true, scan: true, stamp: false, ...(pref.vhs || {}) }, hiddenCols: pref.hiddenCols || [],
              wallLabel: pref.wallLabel !== false, auto: pref.auto !== false, show: {}, q: "", sel: null, isNew: false, draft: null };
 ui.picked = new Set(); ui.list = "all";
-const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan })); } catch (e) {} };
+const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, themes: ui.themes, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan })); } catch (e) {} };
 // the open collection's items: the ones owned, the wishlist (items marked wish: true) or the ones sold (sold: true)
 const isWish = i => !!i.wish, isSold = i => !!i.sold, isOwned = i => !i.wish && !i.sold;
 const items = () => lib[ui.col].filter(i => ui.shelf === "wish" ? isWish(i) : ui.shelf === "sold" ? isSold(i) : isOwned(i) && inList(i));
@@ -1030,19 +1030,86 @@ document.addEventListener("keydown", e => {
   }
 });
 
-/* ---------- appearance: Match the system, Light, Dark, VHS or Crystal (the window's title bar follows) ---------- */
+/* ---------- appearance: Match the system, Light, Dark, VHS, Crystal or a theme of your own, put on by theme.js (the window's title bar follows) ---------- */
 function applyTheme() {
-  const t = ui.theme, de = document.documentElement, fx = t === "vhs" && ui.vhs.fx !== "off";
-  if (["light", "dark", "vhs", "crystal"].includes(t)) de.dataset.theme = t; else delete de.dataset.theme;
+  const t = Look.apply(Themes.draft || ui.theme, ui.themes), de = document.documentElement, fx = t === "vhs" && ui.vhs.fx !== "off";
   de.classList.toggle("fx-light", fx && ui.vhs.fx === "light");
   de.classList.toggle("fx-full", fx && ui.vhs.fx !== "light");
   for (const k of ["noise", "hs", "scan", "stamp"]) de.classList.toggle("fx-" + k, fx && !!ui.vhs[k]);
   $("static-btn").setAttribute("aria-pressed", String(!!ui.vhs.noise)); $("static-btn").title = ui.vhs.noise ? "Turn the static off" : "Turn the static on";
-  for (const b of document.querySelectorAll(".theme-pick [data-theme]")) b.setAttribute("aria-checked", String(b.dataset.theme === t));
-  $("vhs-opts").disabled = t !== "vhs";
+  for (const b of document.querySelectorAll(".theme-pick [data-theme]")) b.setAttribute("aria-checked", String(b.dataset.theme === ui.theme && !Themes.draft));
+  Themes.show(); $("vhs-opts").hidden = t !== "vhs";
   try { T?.window.getCurrentWindow().setTheme(t === "system" ? null : t === "vhs" ? "light" : t === "crystal" ? "dark" : t); } catch (e) {}
   Footage.set(fx && !!ui.vhs.noise, fx && !!ui.vhs.stamp); Wall.draw(); if (ui.view === "wall" && lib) bakeAhead(visible(), vhsLook());
 }
+/* The list of themes under Appearance: ours, and your own. While one is being made or changed (draft), the whole app
+   wears it; Cancel or closing Settings puts the saved look back. */
+const Themes = (() => {
+  const OURS = { vhs: "VHS", crystal: "Crystal" }, btn = $("looks-btn"), menu = $("looks-menu"), form = $("look-form"), inputs = {};
+  const own = id => ui.themes.find(t => t.id === id), nameOf = id => OURS[id] || own(id)?.name;
+  const thumb = id => { const t = own(id), box = h("span", {}); box.innerHTML = `<svg class="pv" viewBox="0 0 160 100" aria-hidden="true"><use href="#pv-${t ? "app" : id}"/></svg>`;
+    if (t) for (const [k, v] of Object.entries(Look.preview(t))) box.firstChild.style.setProperty(k, v); return box.firstChild; };
+  const self = { draft: null };
+  self.pick = id => { self.draft = null; form.hidden = true; ui.theme = id; keepUi(); applyTheme(); };
+  self.show = () => {
+    const id = self.draft ? self.draft.id : ui.theme, name = self.draft ? self.draft.name || "New theme" : nameOf(id);
+    btn.classList.toggle("on", !!name); $("look-edit").hidden = !own(ui.theme) || !!self.draft;
+    $("looks-now").replaceChildren(...(name && !self.draft ? [thumb(id)] : []), h("b", { className: name ? "" : "none", textContent: name || "Choose a theme" }));
+  };
+  const row = id => { const b = h("button", { type: "button" }, thumb(id), h("b", { textContent: nameOf(id) })); b.setAttribute("role", "option"); b.setAttribute("aria-selected", String(ui.theme === id));
+    b.addEventListener("click", () => { self.pick(id); close(); }); return b; };
+  function open() {
+    const make = h("button", { type: "button", className: "new", textContent: "New theme…" }); make.setAttribute("role", "option"); make.setAttribute("aria-selected", "false");
+    make.addEventListener("click", () => { close(); edit(null); });
+    menu.replaceChildren(h("p", { textContent: "Included" }), ...Object.keys(OURS).map(row), h("p", { textContent: "Your own" }), ...ui.themes.map(t => row(t.id)), make);
+    menu.hidden = false; btn.setAttribute("aria-expanded", "true"); (menu.querySelector('[aria-selected="true"]') || menu.querySelector("button")).focus(); menu.scrollIntoView({ block: "nearest" });
+  }
+  function close(back = true) { if (menu.hidden) return; menu.hidden = true; btn.setAttribute("aria-expanded", "false"); if (back) btn.focus(); }
+  function check() {
+    const d = self.draft, weak = Math.min(Look.contrast(d.ink, d.bg), Look.contrast(d.ink, d.surface)) < 4.5;
+    $("look-hint").textContent = weak ? "This text colour is hard to read on the background or the panels." : "";
+  }
+  function edit(t) {
+    const css = getComputedStyle(document.documentElement), now = k => { const v = css.getPropertyValue("--" + k).trim(); return /^#[0-9a-f]{6}$/i.test(v) ? v : { bg: "#141416", surface: "#1d1d20", ink: "#f2f2f4", accent: "#4c9bff" }[k]; };
+    self.draft = t ? { ...t } : { id: "own-" + uid(), name: "", ...Object.fromEntries(Object.keys(Look.COLOURS).map(k => [k, now(k)])) };
+    $("look-name").value = self.draft.name; $("look-name").placeholder = "My theme"; const rm = $("look-remove"); rm.hidden = !t; rm.classList.remove("armed"); rm.textContent = "Remove";
+    for (const [k, i] of Object.entries(inputs)) { i.colour.value = i.code.value = self.draft[k]; i.code.removeAttribute("aria-invalid"); }
+    form.hidden = false; applyTheme(); check(); $("look-name").focus(); form.scrollIntoView({ block: "nearest" });
+  }
+  self.cancel = () => { if (!self.draft) return; self.draft = null; form.hidden = true; applyTheme(); };
+  function save() {
+    const t = self.draft; if (!t) return; t.name = $("look-name").value.trim() || "My theme";
+    const k = ui.themes.findIndex(x => x.id === t.id); if (k < 0) ui.themes.push(t); else ui.themes[k] = t;
+    self.pick(t.id); btn.focus();
+  }
+  $("look-colours").replaceChildren(...Object.entries(Look.COLOURS).map(([k, label]) => {
+    const colour = h("input", { type: "color", ariaLabel: label }), code = h("input", { type: "text", maxLength: 7, spellcheck: false, autocomplete: "off", ariaLabel: label + " as a code" }); inputs[k] = { colour, code };
+    const take = v => { self.draft[k] = v; applyTheme(); check(); };
+    colour.addEventListener("input", () => { code.value = colour.value; code.removeAttribute("aria-invalid"); take(colour.value); });
+    code.addEventListener("input", () => { const v = "#" + code.value.trim().replace(/^#/, "").toLowerCase(), good = /^#[0-9a-f]{6}$/.test(v); if (good) { colour.value = v; take(v); } });
+    code.addEventListener("change", () => { code.value = self.draft?.[k] || code.value; });
+    return h("div", {}, label, h("span", {}, colour, code));
+  }));
+  btn.addEventListener("click", () => menu.hidden ? open() : close());
+  btn.addEventListener("keydown", e => { if (["ArrowDown", "ArrowUp"].includes(e.key) && menu.hidden) { e.preventDefault(); open(); } });
+  menu.addEventListener("keydown", e => {
+    const all = [...menu.querySelectorAll("button")], at = all.indexOf(document.activeElement), to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[e.key];
+    if (to !== undefined) { e.preventDefault(); all[(to + all.length) % all.length].focus(); } else if (e.key === "Tab") close(false);
+  });
+  $("settings").addEventListener("keydown", e => { if (e.key === "Escape" && !menu.hidden) { e.preventDefault(); e.stopPropagation(); close(); } });
+  $("settings").addEventListener("pointerdown", e => { if (!e.target.closest("#looks")) close(false); });
+  $("settings").addEventListener("close", () => { close(false); self.cancel(); });
+  form.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); e.target.blur(); save(); } });
+  $("look-name").addEventListener("input", e => { if (self.draft) { self.draft.name = e.target.value.trim(); self.show(); } });
+  $("look-edit").addEventListener("click", () => edit(own(ui.theme)));
+  $("look-save").addEventListener("click", save);
+  $("look-cancel").addEventListener("click", () => { self.cancel(); btn.focus(); });
+  $("look-remove").addEventListener("click", e => {
+    const b = e.currentTarget; if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Remove this theme?"; return; }
+    ui.themes = ui.themes.filter(t => t.id !== self.draft.id); self.pick("system"); btn.focus();
+  });
+  return self;
+})();
 /* VHS footage: grain is a small canvas of random greys, redrawn about 20 times a second and stretched over the window,
    so it reads soft like tape noise; the date stamp is a camcorder's, bottom left. Both stop when switched off. */
 const Footage = (() => {
@@ -1102,7 +1169,7 @@ settings.addEventListener("click", e => { if (e.target === settings) settings.cl
 $("settings-btn").addEventListener("keydown", e => e.stopPropagation());
 document.querySelector(".theme-pick").addEventListener("click", e => {
   const b = e.target.closest("[data-theme]"); if (!b) return;
-  ui.theme = b.dataset.theme; keepUi(); applyTheme();
+  Themes.pick(b.dataset.theme);
 });
 $("static-btn").addEventListener("click", () => { ui.vhs.noise = !ui.vhs.noise; keepUi(); applyTheme(); syncSettings(); });
 $("vhs-opts").addEventListener("change", e => { const k = e.target.dataset.vhs; if (!k) return; ui.vhs[k] = e.target.type === "checkbox" ? e.target.checked : e.target.value; keepUi(); applyTheme(); });

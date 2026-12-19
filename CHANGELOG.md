@@ -6,6 +6,16 @@ the git tag `vX.Y.Z`. (Builds up to 0.4.0 were handed out under their dates, sho
 
 ## Unreleased
 
+## 0.8.0 pre-alpha (2026-12-19)
+
+### Added
+- Themes of your own: Settings → Appearance → Theme → "New theme…". Pick four colours and watch the app change while you do;
+  a hint says so when the text gets hard to read. They can be edited and removed later.
+
+### Changed
+- Appearance has Match the system, Light and Dark as before, and a list under them with VHS, Crystal and your own themes,
+  each with a small drawing of the app in that look. The VHS options show only while VHS is on.
+
 ## 0.7.1 pre-alpha (2026-12-19)
 
 ### Fixed

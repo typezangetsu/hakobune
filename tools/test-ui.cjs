@@ -57,6 +57,16 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   const mv = await ev(async () => { lookupItem = async () => {}; openPanel(null, true); ui.draft.title = "Moved"; await moveTo(ui.draft, "games", "movies"); const r = [ui.col, ui.isNew, ui.draft.title]; closePanel(); ui.col = "games"; render(); return r; });
   ok("a new item moves to another tab", mv.join() === "movies,true,Moved", mv);
 
+  // a theme of your own: made, kept after a restart, changed and cancelled, removed
+  await p.click("#settings-btn"); await p.click("#looks-btn"); await p.click(".looks-menu .new"); await p.fill("#look-name", "Mine");
+  for (const [k, v] of ["#2e3440", "#3b4252", "#eceff4", "88c0d0"].entries()) await p.locator('#look-colours input[type="text"]').nth(k).fill(v);
+  await p.click("#look-save"); const ground = () => ev(() => getComputedStyle(document.body).backgroundColor); await p.reload(); await wait(400);
+  ok("your own theme is kept", await ground() === "rgb(46, 52, 64)" && await ev(() => document.documentElement.dataset.theme === "dark" && ui.themes[0].name === "Mine"));
+  await p.click("#settings-btn"); await p.click("#look-edit"); await p.locator('#look-colours input[type="text"]').first().fill("#ffffff"); const tried = await ground(); await p.click("#look-cancel");
+  ok("changing a theme can be cancelled", tried === "rgb(255, 255, 255)" && await ground() === "rgb(46, 52, 64)", tried);
+  await p.click("#looks-btn"); await p.keyboard.press("Escape"); ok("Esc closes only the list of themes", await ev(() => settings.open && $("looks-menu").hidden));
+  await p.click("#look-edit"); await p.click("#look-remove"); await p.click("#look-remove"); ok("a theme can be removed", await ev(() => !ui.themes.length && ui.theme === "system")); await ev(() => settings.close());
+
   // every view in every look: no errors, nothing wider than the window
   await ev(() => { for (const c in COLLECTIONS) { const base = k => ({ id: c + k, title: "Item " + k, platform: "PlayStation 2", condition: "Good", price: 5 + k, priceCur: "EUR", value: 9, valueCur: "EUR", added: today(), boughtOn: `20${10 + k % 10}-03-01` }); lib[c] = Array.from({ length: 60 }, (_, k) => ({ ...base(k), ...(k > 50 ? { wish: true, target: 9, targetCur: "EUR" } : k > 40 ? { sold: true, soldFor: 20, soldForCur: "EUR", soldOn: today() } : {}) })); } });
   const wide = [];
