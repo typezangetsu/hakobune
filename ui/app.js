@@ -2502,6 +2502,24 @@ async function applyLookup(r, item = current(), colKey = ui.col, picked = true, 
   if (rest?.length) $("lookup-note").replaceChildren(`Filled in from ${r.from || "the lookup"}: ${[r.title, r.detail].filter(Boolean).join(" · ")}. `, h("button", { type: "button", className: "link", textContent: "Not this one?", onclick: () => { $("lookup-note").textContent = "Pick the right one:"; showMatches(rest, item, colKey); } }));
   toast(`Filled ${filled} field${filled === 1 ? "" : "s"}${{ new: " and the cover", kept: " (kept your own cover)", failed: " (the cover couldn't be downloaded)" }[cover] || (r.image ? "" : " (no cover there)")}`, cover === "failed");
 }
+// nothing found: the item may have been started in the wrong tab. Say which tab was searched, offer the others
+async function offerTabs(item, colKey, why) {
+  const others = Object.keys(COLLECTIONS).filter(c => c !== colKey && !ui.hiddenCols.includes(c)); if (!others.length || !item.title) return;
+  let game = null;
+  if (others.includes("games") && await GameList.isReady()) game = (await findGames({ title: item.title }).catch(() => null))?.list.find(r => r.score >= .95);
+  if (current() !== item) return;
+  $("lookup-note").textContent = game ? `“${game.title}” is a game, and this is in ${COLLECTIONS[colKey].label}.` : why ? `${why}.` : `Nothing called “${item.title}” in ${COLLECTIONS[colKey].label}. Try a shorter title, or is it in the wrong tab?`;
+  $("lookup-results").replaceChildren(h("div", { className: "row" }, ...(game ? ["games"] : others).map(c => h("button", { type: "button", className: "btn small", textContent: `Move to ${COLLECTIONS[c].label}`, onclick: () => moveTo(item, colKey, c) }))));
+}
+async function moveTo(item, from, to) {
+  const isNew = ui.isNew, keep = new Set(COLLECTIONS[to].fields.map(f => f.k));
+  for (const f of COLLECTIONS[from].fields) if (!keep.has(f.k) || f.options && item[f.k] && !COLLECTIONS[to].fields.find(x => x.k === f.k).options?.includes(item[f.k])) delete item[f.k];   // a film's format means nothing for a game
+  if (!isNew) { lib[from] = lib[from].filter(i => i !== item); lib[to].push(item); await persist(); }
+  closePanel(); ui.col = to; ui.picked.clear(); bulkUndo = null; $("q").value = ui.q = ""; if (ui.show[to]) ui.show[to] = ""; keepUi(); Wall.reset(); render();
+  openPanel(isNew ? null : item.id, isNew);
+  if (isNew) { ui.draft = item; refreshPanel(item); }
+  lookupItem(item, to, true);
+}
 // auto: right after adding. One clear match is used; otherwise the matches are shown to pick from
 async function lookupItem(item, colKey, auto) {
   const here = () => current() === item, note = t => { if (here()) $("lookup-note").textContent = t; };
@@ -2514,6 +2532,7 @@ async function lookupItem(item, colKey, auto) {
     if (auto && sure) { await applyLookup(list[0], item, colKey, false, list.slice(1)); return; }
     note(list.length ? (auto ? "Which one is it? Pick one to fill in the cover and details." : `${list.length} found; pick one to fill the empty fields.`) : `${why || `Nothing found for “${item.title}”`}.${why ? "" : " Try a shorter title."}`);
     if (here()) showMatches(list, item, colKey);
+    if (here() && !list.length) await offerTabs(item, colKey, why);
   } catch (e) { note("The lookup didn't work (offline?): " + (e.message || e)); }
   finally { btn.disabled = false; }
 }

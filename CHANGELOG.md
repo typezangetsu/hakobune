@@ -6,6 +6,10 @@ the git tag `vX.Y.Z`. (Builds up to 0.4.0 were handed out under their dates, sho
 
 ## Unreleased
 
+### Changed
+- A lookup that finds nothing says which tab it searched and offers to move the item to another one, for a game started under
+  Movies & TV, for example. With the game list on the computer it recognises a game by itself.
+
 ## 0.6.0 pre-alpha (2026-12-19)
 
 ### Added
