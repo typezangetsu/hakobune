@@ -849,7 +849,7 @@ function openPanel(id, isNew) {
   $("delete").hidden = isNew; $("delete").classList.remove("armed"); $("delete").textContent = "Delete";
   $("create").hidden = !isNew; $("create").textContent = item.wish ? "Add to wishlist" : `Add ${col.one}`;
   $("saved").textContent = "";
-  if (id !== openPanel.last) { $("panel-body").scrollTop = 0; $("lookup-results").replaceChildren(); $("lookup-note").textContent = ""; }   // each item starts at the top (title first)
+  if (isNew || id !== openPanel.last) { $("panel-body").scrollTop = 0; $("lookup-results").replaceChildren(); $("lookup-note").textContent = ""; }   // each item starts at the top (title first)
   openPanel.last = isNew ? null : id;
   const p = $("panel"); p.inert = false; p.classList.add("open");
   render();
@@ -2158,7 +2158,7 @@ const BOX_REGIONS = {
   "NTSC-J": ["Japan", "Asia", "World", "", "North America", "Europe"],
 };
 const GameList = (() => {
-  const loaded = new Map(); let ready = false, timer = 0; const waiting = new Set();
+  const loaded = new Map(); let ready = false, timer = 0, started = false; const waiting = new Set();
   async function status() { const s = JSON.parse(await Store.gamesStatus()); ready = s.ready; return s; }
   function load(platform) {
     if (!loaded.has(platform)) loaded.set(platform, Store.gamesPlatform(GAME_FILES[platform]).then(t => {
@@ -2173,14 +2173,14 @@ const GameList = (() => {
     const line = h("p", { className: "hint" }), bar = h("progress", { max: 1, value: 0, hidden: true }), go = h("button", { type: "button", className: "btn small" + (again ? "" : " primary"), textContent: again ? "Update the list" : "Download the game list" });
     line.textContent = again || "To find the box for the right platform, the app needs its game list: 29 platforms, downloaded once (a 110 MB download; the app keeps about 20 MB of it). After that, games are looked up on this computer.";
     const draw = s => {
-      if (!box.isConnected) { waiting.delete(draw); return; }
-      go.hidden = s.running; bar.hidden = !s.running;
+      if (!line.isConnected) { waiting.delete(draw); return; }          // closed meanwhile, or another item is open
+      go.hidden = s.running || s.ready && !s.error; bar.hidden = !s.running;
       if (s.running) { if (s.total) bar.value = s.done / s.total; else bar.removeAttribute("value"); line.textContent = s.unpacking ? "Unpacking the game list…" : `Downloading the game list… ${Math.round(s.done / 1e6)}${s.total ? ` of ${Math.round(s.total / 1e6)}` : ""} MB`; return; }
       waiting.delete(draw);
       if (s.error) { line.textContent = "The download didn't work: " + s.error; go.textContent = "Try again"; }
       else if (s.ready) then(s);
     };
-    go.addEventListener("click", async () => { waiting.add(draw); await Store.gamesFetch(today()); watch(); });
+    go.addEventListener("click", async () => { waiting.add(draw); started = true; await Store.gamesFetch(today()); watch(); });
     box.replaceChildren(h("div", { className: "list-get" }, line, bar, go));
     status().then(s => { if (s.running) { waiting.add(draw); draw(s); watch(); } }).catch(() => {});
   }
@@ -2189,6 +2189,7 @@ const GameList = (() => {
     timer = setTimeout(async () => {
       let s; try { s = await status(); } catch (e) { s = { running: false, error: String(e) }; }
       if (!s.running && !s.error) loaded.clear();
+      if (!s.running && !s.error && s.ready && started) { started = false; toast("The game list is ready"); }
       for (const d of [...waiting]) d(s);
       if (s.running) watch();
     }, 400);

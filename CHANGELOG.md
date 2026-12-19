@@ -12,6 +12,8 @@ the git tag `vX.Y.Z`. (Builds up to 0.4.0 were handed out under their dates, sho
 
 ### Fixed
 - The "Download the game list" button in the panel was cut off after "Download".
+- Closing the panel while the game list downloaded left "Unpacking the game list…" and the button there for good. A new panel
+  now starts clean, and a message says when the list is ready.
 
 ## 0.6.0 pre-alpha (2026-12-19)
 
