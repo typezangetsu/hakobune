@@ -2509,7 +2509,7 @@ async function offerTabs(item, colKey, why) {
   if (others.includes("games") && await GameList.isReady()) game = (await findGames({ title: item.title }).catch(() => null))?.list.find(r => r.score >= .95);
   if (current() !== item) return;
   $("lookup-note").textContent = game ? `“${game.title}” is a game, and this is in ${COLLECTIONS[colKey].label}.` : why ? `${why}.` : `Nothing called “${item.title}” in ${COLLECTIONS[colKey].label}. Try a shorter title, or is it in the wrong tab?`;
-  $("lookup-results").replaceChildren(h("div", { className: "row" }, ...(game ? ["games"] : others).map(c => h("button", { type: "button", className: "btn small", textContent: `Move to ${COLLECTIONS[c].label}`, onclick: () => moveTo(item, colKey, c) }))));
+  $("lookup-note").append(h("span", { className: "move-to" }, ...(game ? ["games"] : others).map(c => h("button", { type: "button", className: "btn small", textContent: `Move to ${COLLECTIONS[c].label}`, onclick: () => moveTo(item, colKey, c) }))));
 }
 async function moveTo(item, from, to) {
   const isNew = ui.isNew, keep = new Set(COLLECTIONS[to].fields.map(f => f.k));
