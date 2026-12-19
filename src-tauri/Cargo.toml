@@ -1,6 +1,6 @@
 [package]
 name = "memory-archive"
-version = "0.7.0"
+version = "0.7.1"
 description = "Memory Archive: a portable catalogue for physical game and book collections"
 edition = "2021"
 publish = false
@@ -17,9 +17,9 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["protocol-asset"] }
 ureq = "2"
 serde_json = "1"
-quick-xml = "0.37"
-zip = { version = "2", default-features = false, features = ["deflate"] }
-rusqlite = { version = "0.32", features = ["bundled"] }
+quick-xml = "0.42"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 
 [profile.release]
 codegen-units = 1

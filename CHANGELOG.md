@@ -6,6 +6,33 @@ the git tag `vX.Y.Z`. (Builds up to 0.4.0 were handed out under their dates, sho
 
 ## Unreleased
 
+## 0.7.1 pre-alpha (2026-12-19)
+
+### Fixed
+- A library file that can't be read was opened as an empty library, and the next change saved over it. Now the version before it
+  is opened and the damaged file is kept; if neither can be read, nothing is saved.
+- Two open windows, or a synced folder, overwrote each other's changes without a word. The other version is now kept in Backups,
+  and a message says so.
+- Cancel in the barcode window and in "Mark as sold" did nothing.
+- A current value from a PriceCharting barcode is in dollars but was taken as the currency in Settings, and wasn't kept up to
+  date afterwards.
+- Imports dropped amounts written like 1.234,56 or 1,234.56.
+- A service that stopped answering held up every lookup after it; it's now given up on after a while.
+- Windows: the installed app kept its library inside the program's own folder. New installs use the user's app data folder; a library
+  already in the old place stays in use.
+- macOS: the app is sealed with a local signature, so a downloaded copy can be allowed in System Settings instead of being called damaged.
+- The last thing typed could be lost when the window was closed right after it, and a photo given to a new item that was never
+  added stayed in the covers folder.
+
+### Added
+- The data folder has a Backups folder: a copy of the library from before the first change of each day, the last ten days.
+
+### Changed
+- Faster with big libraries: sorting, drawing the List and selecting many. Saving no longer holds up the window.
+- Security: updated the zip, XML and SQLite libraries; requests are https only, also after a redirect; the page may do less; texts
+  that look like formulas are made harmless in CSV files; temporary import files can't be redirected.
+- Exact versions of all libraries and build steps are recorded, and the tests run on every build.
+
 ## 0.7.0 pre-alpha (2026-12-19)
 
 ### Added

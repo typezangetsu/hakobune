@@ -120,7 +120,7 @@
     <input id="scan-code" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="e.g. 711719541028">
     <video id="scan-video" hidden muted playsinline></video>
     <p class="hint" id="scan-note" aria-live="polite"></p>
-    <div class="row"><button type="button" class="btn small" id="scan-cam">Use the camera</button><button type="button" class="btn small quiet" id="scan-more">Scan many…</button><span class="grow"></span><button type="button" class="btn small quiet" onclick="this.closest('dialog').close()">Cancel</button><button type="submit" class="btn small primary">Look up</button></div>
+    <div class="row"><button type="button" class="btn small" id="scan-cam">Use the camera</button><button type="button" class="btn small quiet" id="scan-more">Scan many…</button><span class="grow"></span><button type="button" class="btn small quiet" data-close>Cancel</button><button type="submit" class="btn small primary">Look up</button></div>
   </form>
 </dialog>
 <dialog class="scan sale" id="sale" aria-labelledby="sale-title">
@@ -133,7 +133,7 @@
       <label class="field"><span>Sold to</span><input id="sale-to" list="sale-tos" placeholder="eBay, a friend…"></label>
     </div>
     <p class="hint" id="sale-note" aria-live="polite"></p>
-    <div class="row"><span class="grow"></span><button type="button" class="btn small quiet" onclick="this.closest('dialog').close()">Cancel</button><button type="submit" class="btn small primary">Move to Sold</button></div>
+    <div class="row"><span class="grow"></span><button type="button" class="btn small quiet" data-close>Cancel</button><button type="submit" class="btn small primary">Move to Sold</button></div>
   </form>
   <datalist id="sale-tos"></datalist>
 </dialog>

@@ -3,7 +3,7 @@
 //! restore point (.ged), which is a zip holding the app's SQLite database. Everything is read-only and returned as
 //! JSON for the page to map onto its own fields.
 
-use std::io::{Cursor, Read};
+use std::io::{Cursor, Read, Write};
 
 const SQLITE_MAGIC: &[u8] = b"SQLite format 3\0";
 const MAX_FILE: u64 = 200_000_000;
@@ -17,7 +17,7 @@ pub fn open_import(bytes: &[u8]) -> Result<String, String> {
         return Err("This isn't a zip, a GAMEYE backup or a CSV file".into());
     }
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("Couldn't open the zip: {e}"))?;
-    let names: Vec<String> = zip.file_names().map(str::to_string).collect();
+    let names: Vec<String> = zip.file_names().flatten().map(|n| n.into_owned()).collect();
     let read = |zip: &mut zip::ZipArchive<Cursor<&[u8]>>, name: &str| -> Result<Vec<u8>, String> {
         let f = zip.by_name(name).map_err(|e| e.to_string())?;
         if f.size() > MAX_FILE {
@@ -44,8 +44,12 @@ fn gameye(db: Vec<u8>) -> Result<String, String> {
     if !db.starts_with(SQLITE_MAGIC) {
         return Err("The GAMEYE backup's database isn't readable".into());
     }
-    let tmp = std::env::temp_dir().join(format!("memory-archive-import-{}.db", std::process::id()));
-    std::fs::write(&tmp, &db).map_err(|e| e.to_string())?;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let tmp = std::env::temp_dir().join(format!("memory-archive-import-{}-{now}.db", std::process::id()));
+    // create_new: the temp folder can be shared, so never write through a file or link that's already there
+    std::fs::File::create_new(&tmp)
+        .and_then(|mut f| f.write_all(&db))
+        .map_err(|e| e.to_string())?;
     let rows = (|| -> rusqlite::Result<Vec<serde_json::Value>> {
         let conn = rusqlite::Connection::open_with_flags(&tmp, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         let mut st = conn.prepare(
@@ -71,4 +75,39 @@ fn gameye(db: Vec<u8>) -> Result<String, String> {
     let _ = std::fs::remove_file(&tmp);
     let rows = rows.map_err(|e| format!("Couldn't read the GAMEYE database: {e}"))?;
     Ok(serde_json::json!({ "kind": "gameye", "rows": rows }).to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn zipped(name: &str, bytes: &[u8]) -> Vec<u8> {
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(bytes).unwrap();
+        zip.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn opens_a_zipped_csv_and_a_gameye_backup() {
+        let csv = open_import(&zipped("collection.csv", b"id,title\n1,Akira\n")).unwrap();
+        assert!(csv.contains(r#""kind":"csv""#) && csv.contains("Akira"));
+
+        let file = std::env::temp_dir().join(format!("ma-gameye-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let db = rusqlite::Connection::open(&file).unwrap();
+        db.execute_batch(
+            "CREATE TABLE ownership (id INTEGER, title TEXT, platform_id INTEGER, country_id INTEGER, ownership_mask INTEGER, \
+             paid INTEGER, note TEXT, created_at INTEGER, category_id INTEGER); \
+             INSERT INTO ownership VALUES (1, 'Ico', 11, 15, 7, 1250, NULL, 1700000000, 0);",
+        )
+        .unwrap();
+        db.close().unwrap();
+        let bytes = std::fs::read(&file).unwrap();
+        let _ = std::fs::remove_file(&file);
+        let rows = open_import(&zipped("x/ownership_database.db", &bytes)).unwrap();
+        assert!(rows.contains(r#""title":"Ico""#) && rows.contains(r#""paid":1250"#));
+        assert!(open_import(b"hello").is_err());
+        assert!(open_import(&zipped("a.txt", b"x")).is_err());
+    }
 }

@@ -18,6 +18,7 @@ const PLATFORMS = ["PlayStation 5", "PlayStation 4", "PlayStation 3", "PlayStati
   "Nintendo Switch 2", "Nintendo Switch", "Wii U", "Wii", "GameCube", "Nintendo 64", "SNES", "NES", "Nintendo 3DS", "Nintendo DS",
   "Game Boy Advance", "Game Boy Color", "Game Boy", "Xbox Series X|S", "Xbox One", "Xbox 360", "Xbox", "PC",
   "Mega Drive", "Dreamcast", "Saturn", "Master System"];
+const KEEP_CUR = { k: "keepCur", label: "Currency", options: ["", "EUR", "USD", "JPY"], labels: { "": "As in Settings", EUR: "Always euro (€)", USD: "Always US dollar ($)", JPY: "Always yen (¥)" } };
 const COLLECTIONS = {
   games: {
     label: "Games", one: "game", sub: i => i.platform,
@@ -40,7 +41,7 @@ const COLLECTIONS = {
       { k: "boughtOn", label: "Bought on", type: "date", owned: true },
       { k: "price", label: "Price", type: "number", owned: true },
       { k: "target", label: "Target price", type: "number", wish: true },
-      { k: "keepCur", label: "Currency", options: ["", "EUR", "USD", "JPY"], labels: { "": "As in Settings", EUR: "Always euro (€)", USD: "Always US dollar ($)", JPY: "Always yen (¥)" } },
+      KEEP_CUR,
       { k: "value", label: "Current value", type: "number" },
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
@@ -65,7 +66,7 @@ const COLLECTIONS = {
       { k: "boughtOn", label: "Bought on", type: "date", owned: true },
       { k: "price", label: "Price", type: "number", owned: true },
       { k: "target", label: "Target price", type: "number", wish: true },
-      { k: "keepCur", label: "Currency", options: ["", "EUR", "USD", "JPY"], labels: { "": "As in Settings", EUR: "Always euro (€)", USD: "Always US dollar ($)", JPY: "Always yen (¥)" } },
+      KEEP_CUR,
       { k: "value", label: "Current value", type: "number" },
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
@@ -97,7 +98,7 @@ const COLLECTIONS = {
       { k: "boughtOn", label: "Bought on", type: "date", owned: true },
       { k: "price", label: "Price", type: "number", owned: true },
       { k: "target", label: "Target price", type: "number", wish: true },
-      { k: "keepCur", label: "Currency", options: ["", "EUR", "USD", "JPY"], labels: { "": "As in Settings", EUR: "Always euro (€)", USD: "Always US dollar ($)", JPY: "Always yen (¥)" } },
+      KEEP_CUR,
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
     columns: ["title", "status", "rating", "imdb", "rt", "kind", "year", "format", "edition", "region", "condition", "price"],
@@ -122,7 +123,7 @@ const COLLECTIONS = {
       { k: "boughtOn", label: "Bought on", type: "date", owned: true },
       { k: "price", label: "Price", type: "number", owned: true },
       { k: "target", label: "Target price", type: "number", wish: true },
-      { k: "keepCur", label: "Currency", options: ["", "EUR", "USD", "JPY"], labels: { "": "As in Settings", EUR: "Always euro (€)", USD: "Always US dollar ($)", JPY: "Always yen (¥)" } },
+      KEEP_CUR,
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
     columns: ["title", "author", "status", "rating", "series", "format", "language", "condition", "price"],
@@ -141,7 +142,6 @@ const known = v => v !== "" && v != null && !isNaN(v);
 /* Money: every amount is kept in the currency it was entered or imported in (price + priceCur, value + valueCur)
    and shown in the currency chosen in Settings, converted at the European Central Bank's rate of the day. An item
    can keep its own currency instead (keepCur, in its panel); totals are always in the Settings currency. */
-const CURRENCIES = ["EUR", "USD", "JPY"];
 const rateOf = cur => cur === "USD" ? 1 : ui.money.rates?.[cur];
 const convert = (n, from, to) => from === to ? n : rateOf(from) && rateOf(to) ? n / rateOf(from) * rateOf(to) : undefined;
 const roundIn = (n, cur) => n === undefined ? undefined : cur === "JPY" ? Math.round(n) : Math.round(n * 100) / 100;
@@ -163,8 +163,8 @@ const CHECK_TEXT = { platform: "Platform unknown: the import couldn't tell which
 const T = window.__TAURI__;
 const Store = T ? {
   where: () => T.core.invoke("info"),
-  load: async () => { const t = await T.core.invoke("load"); return t ? JSON.parse(t) : null; },
-  save: lib => T.core.invoke("save", { text: JSON.stringify(lib, null, 1) }),
+  load: async () => { const r = await T.core.invoke("load"); return r ? { lib: JSON.parse(r[0]), note: r[1] } : null; },   // note: when an earlier version had to be opened
+  save: lib => T.core.invoke("save", { text: JSON.stringify(lib, null, 1), date: today() }),   // → the name of a version something else had saved meanwhile, or ""
   putCover: (name, bytes) => T.core.invoke("put_cover", bytes, { headers: { name } }),
   getCover: name => T.core.invoke("get_cover", { name }),           // → ArrayBuffer
   delCover: name => T.core.invoke("del_cover", { name }),
@@ -179,7 +179,7 @@ const Store = T ? {
   gamesPlatform: name => T.core.invoke("games_platform", { name }),
 } : {
   where: async () => "this browser (development)",
-  load: async () => { try { return JSON.parse(localStorage.getItem("ma-library") || "null"); } catch (e) { return null; } },
+  load: async () => { const t = localStorage.getItem("ma-library"); return t ? { lib: JSON.parse(t) } : null; },
   save: async lib => localStorage.setItem("ma-library", JSON.stringify(lib)),
   putCover: async (name, bytes) => localStorage.setItem("ma-cover-" + name, await toDataURL(new Blob([bytes]))),
   getCover: async name => { const d = localStorage.getItem("ma-cover-" + name); return d ? (await fetch(d)).arrayBuffer() : null; },
@@ -243,15 +243,20 @@ const reached = i => { if (!i.wish) return false; const cur = ui.money.cur, v = 
 
 function toast(msg, err) {
   const t = $("toast"); t.textContent = msg; t.className = "toast" + (err ? " err" : ""); t.hidden = false;
-  clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), err ? 6000 : 2200);
+  clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), Math.max(err ? 6000 : 2200, msg.length * 60));
 }
 
-let saving = Promise.resolve();
+let saving = Promise.resolve(), queued = null, unread = "";      // unread: why the library couldn't be opened; nothing is saved over it then
 function persist() {
-  // one save at a time, in order; the newest state always ends up on disk
-  saving = saving.then(() => Store.save(lib)).then(() => { $("saved").textContent = "Saved"; },
-    e => toast("Couldn't save: " + e, true));
-  return saving;
+  // one save at a time; whatever changes while one runs goes out together in the next, so the newest state ends up on disk
+  return queued ||= saving = saving.then(async () => {
+    queued = null;
+    if (unread) { toast("Not saved: the library couldn't be opened, and saving would replace it. " + unread, true); return; }
+    try {
+      const other = await Store.save(lib); $("saved").textContent = "Saved";
+      if (other) toast(`The library was also changed outside this window, by a second window or a synced folder. This window's version is saved; the other one is kept as ${other} in the data folder.`, true);
+    } catch (e) { toast("Couldn't save: " + e, true); }
+  });
 }
 
 /* ---------- covers. In the app the webview reads each cover straight from the covers folder (Tauri's asset
@@ -386,16 +391,17 @@ const sortId = () => ui.col + (ui.shelf === "sold" ? "-sold" : ""), sortKey = ()
 const dirOf = k => ui.dir[sortId()] || (["added", "soldOn", "soldFor", "made", "rating", "hours", "imdb", "rt"].includes(k) ? -1 : 1);          // newest and best first
 const publicRatings = i => [known(i.imdb) && `IMDb ${Number(i.imdb).toFixed(1)}`, known(i.rt) && `RT ${i.rt}%`].filter(Boolean).join(" · ");
 const starsText = n => known(n) ? `★ ${n}` : "";
+const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true }), byName = (a, b) => collator.compare(a, b);      // one for all: localeCompare sets itself up again on every call
 function visible() {
   const q = ui.q.trim().toLowerCase(), col = COLLECTIONS[ui.col];
   let out = items().filter(i => !q || col.fields.some(f => String(i[f.k] ?? "").toLowerCase().includes(q)));
   const show = showing(); if (show) out = out.filter(i => (i.status || NO_STATUS) === show);
-  const k = sortKey(), dir = dirOf(k);
+  const k = sortKey(), dir = dirOf(k), vals = new Map(out.map(i => [i, valueOf(i, k)]));
   out.sort((a, b) => {
-    const x = valueOf(a, k), y = valueOf(b, k);
-    if (x === y || (x == null && y == null)) return (a.title || "").localeCompare(b.title || "", undefined, { sensitivity: "base", numeric: true });
+    const x = vals.get(a), y = vals.get(b);
+    if (x === y || (x == null && y == null)) return byName(a.title || "", b.title || "");
     if (x == null || x === "") return 1; if (y == null || y === "") return -1;
-    return (NUMERIC.has(k) ? x - y : String(x).localeCompare(String(y), undefined, { sensitivity: "base", numeric: true })) * dir;
+    return (NUMERIC.has(k) ? x - y : byName(String(x), String(y))) * dir;
   });
   return out;
 }
@@ -404,7 +410,7 @@ const STAGE = "pre-alpha";                    // shown with the version; see too
 
 /* ---------- render ---------- */
 function render() {
-  const col = COLLECTIONS[ui.col], list = visible();
+  const col = COLLECTIONS[ui.col], list = visible(), shown = columnsNow(col);
   document.body.className = ui.col + (ui.sel || ui.isNew ? " panel-open" : "");
   for (const b of document.querySelectorAll(".tabs button")) { b.setAttribute("aria-selected", String(b.dataset.col === ui.col)); b.hidden = ui.hiddenCols.includes(b.dataset.col); }
   for (const b of document.querySelectorAll(".seg button[data-view]")) b.setAttribute("aria-checked", String(b.dataset.view === ui.view));
@@ -418,7 +424,7 @@ function render() {
   $("stats").hidden = ui.view !== "stats";
   $("q").placeholder = "Search " + (col.many || col.label.toLowerCase());
 
-  const sortKeys = ["title", ...columnsNow(col).filter(k => k !== "title"), "added"];
+  const sortKeys = ["title", ...shown.filter(k => k !== "title"), "added"];
   $("sort").replaceChildren(...sortKeys.map(k => h("option", { value: k, textContent: label(ui.col, k), selected: sortKey() === k })));
 
   const sf = ui.shelf === "owned" && statusField(ui.col); $("show").hidden = !sf;
@@ -456,13 +462,13 @@ function render() {
   } else {
     const k = sortKey(), dir = dirOf(k);
     const allOn = list.length && list.every(i => ui.picked.has(i.id));
-    $("list-head").replaceChildren(h("th", { className: "pick" }, h("input", { type: "checkbox", className: "pick-all", checked: !!allOn, ariaLabel: "Select all shown" })), h("th", { className: "thumb" }), ...columnsNow(col).map(c => h("th", {
+    $("list-head").replaceChildren(h("th", { className: "pick" }, h("input", { type: "checkbox", className: "pick-all", checked: !!allOn, ariaLabel: "Select all shown" })), h("th", { className: "thumb" }), ...shown.map(c => h("th", {
       textContent: col.fields.find(f => f.k === c)?.short || label(ui.col, c), title: label(ui.col, c), className: NUMERIC.has(c) ? "num" : "", dataset: { k: c },
       ariaSort: c === k ? (dir > 0 ? "ascending" : "descending") : "none" })));
     near.disconnect(); $("list-body").replaceChildren(...list.map(i => h("tr", { dataset: { id: i.id }, tabIndex: 0, className: ui.picked.has(i.id) ? "picked" : "" },
       h("td", { className: "pick" }, h("input", { type: "checkbox", className: "pick-one", checked: ui.picked.has(i.id), ariaLabel: "Select " + (i.title || "item") })),
       h("td", { className: "thumb" }, coverEl(i)),
-      ...columnsNow(col).map(c => {
+      ...shown.map(c => {
         const cur = shownCur(i), v = valueOf(i, c, cur), cash = MONEY.has(c);
         let text = cash && known(v) ? (c === "profit" || c === "made" ? signed(v, cur) : plain(v, cur)) + (i.keepCur ? " " + cur : "") : c === "rating" ? starsText(v) : known(v) && c === "imdb" ? Number(v).toFixed(1) : known(v) && c === "rt" ? `${v}%` : (v ?? "");
         if (c === i.check) text = "⚠ " + text;
@@ -481,9 +487,9 @@ function render() {
     $("count").textContent = list.length ? [`${list.length} sold`, sales && `${money(sales, cur)} in sales`, both.length && `${made >= 0 ? "profit" : "loss"} ${money(Math.abs(made), cur)} on ${both.length} with both prices`].filter(Boolean).join(" · ") : "";
     return;
   }
-  const total = items().length, cur = ui.money.cur, sum = f => items().reduce((s, i) => s + (Number(f(i)) || 0), 0);
-  const spent = sum(i => amountIn(i, "price", cur)), worth = sum(i => amountIn(i, "value", cur)), both = items().filter(i => profitOf(i) !== undefined), profit = both.reduce((s, i) => s + profitOf(i), 0);
-  const unsure = items().filter(i => i.check).length;
+  const all = items(), total = all.length, cur = ui.money.cur, sum = f => all.reduce((s, i) => s + (Number(f(i)) || 0), 0);
+  const spent = sum(i => amountIn(i, "price", cur)), worth = sum(i => amountIn(i, "value", cur)), both = all.map(profitOf).filter(v => v !== undefined), profit = both.reduce((s, v) => s + v, 0);
+  const unsure = all.filter(i => i.check).length;
   $("count").textContent = total ? [`${total} ${total === 1 ? col.one : col.many || col.label.toLowerCase()}`, spent && `${money(spent, cur)} spent`, worth && `worth ${money(worth, cur)} now`,
     both.length && `${profit >= 0 ? "profit" : "loss"} ${money(Math.abs(profit), cur)} on ${both.length} with both prices`, unsure && `⚠ ${unsure} to check`].filter(Boolean).join(" · ") : "";
 }
@@ -855,7 +861,7 @@ function panelFields(item) {
   return out;
 }
 function openPanel(id, isNew) {
-  const col = COLLECTIONS[ui.col];
+  const col = COLLECTIONS[ui.col]; flushEdit(); dropDraft();
   ui.sel = isNew ? null : id; ui.isNew = !!isNew;
   ui.draft = isNew ? { id: uid(), title: "", added: today(), ...newHere() } : null;
   const item = isNew ? ui.draft : items().find(i => i.id === id);
@@ -878,8 +884,11 @@ function openPanel(id, isNew) {
   else if (ui.view === "wall") Wall.focus(id);
   else document.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
+function dropDraft() {                            // a new item that was never added: its picture goes too
+  const name = ui.isNew && ui.draft?.cover; if (name) { Store.delCover(name).catch(() => {}); dropCopies(name); }
+}
 function closePanel() {
-  const back = ui.sel;
+  const back = ui.sel; flushEdit(); dropDraft();
   ui.sel = null; ui.isNew = false; ui.draft = null;
   const p = $("panel"); p.classList.remove("open"); p.inert = true;
   render();
@@ -894,7 +903,10 @@ function readField(f, el) {
   return f.type === "number" ? Number(raw) : raw;
 }
 
-let editTimer = 0;
+let editTimer = 0, editNow = null;
+// typing is saved a moment after the last key; leaving the panel or the window saves it at once
+function flushEdit() { if (!editNow) return; clearTimeout(editTimer); const run = editNow; editNow = null; run(); }
+addEventListener("blur", flushEdit); addEventListener("pagehide", flushEdit);
 $("form").addEventListener("input", e => {
   if (e.target.name === "in-list") {
     const item = current(); if (!item) return;
@@ -909,15 +921,16 @@ $("form").addEventListener("input", e => {
   if (MONEY.has(f.k)) { if (v === undefined) delete item[f.k + "Cur"]; else item[f.k + "Cur"] = shownCur(item); }   // typed in the currency shown
   if (item.sold && MONEY.has(f.k)) { const m = $("fields").querySelector(".made"); if (m) m.textContent = madeText(item); }
   if (f.k === "value") item.valueAuto = false;                       // typed by hand: an import won't overwrite it
-  if (f.k === "keepCur") { clearTimeout(editTimer); persist(); render(); if (!ui.isNew) openPanel(item.id); return; }
+  if (f.k === "keepCur") { if (ui.isNew) { refreshPanel(item); return; } clearTimeout(editTimer); editNow = null; persist(); openPanel(item.id); return; }
   if (f.k === item.check && v && v !== "Unknown") { delete item.check; e.target.classList.remove("check"); e.target.closest(".field").querySelector(".warn")?.remove(); }
   e.target.closest(".field").classList.toggle("invalid", f.required && !v);
   if (f.k === "title") $("panel-title").textContent = v || (ui.isNew ? `New ${COLLECTIONS[ui.col].one}` : "Untitled");
   if (ui.isNew) return;                      // a new item is kept only once it's added
   if (!item.title) { $("saved").textContent = "A title is needed"; return; }
   $("saved").textContent = "Saving…";
-  clearTimeout(editTimer);
-  editTimer = setTimeout(async () => { if (f.k === "title") await redrawPoster(item); persist(); render(); }, 350);
+  clearTimeout(editTimer); const title = f.k === "title" || editNow?.title;
+  editNow = async () => { persist(); if (title && hasPoster(item)) { await redrawPoster(item); persist(); } render(); }; editNow.title = title;
+  editTimer = setTimeout(flushEdit, 350);
 });
 
 $("form").addEventListener("submit", e => {
@@ -1018,7 +1031,6 @@ document.addEventListener("keydown", e => {
 });
 
 /* ---------- appearance: Match the system, Light, Dark, VHS or Crystal (the window's title bar follows) ---------- */
-const vhsOn = () => ui.theme === "vhs";
 function applyTheme() {
   const t = ui.theme, de = document.documentElement, fx = t === "vhs" && ui.vhs.fx !== "off";
   if (["light", "dark", "vhs", "crystal"].includes(t)) de.dataset.theme = t; else delete de.dataset.theme;
@@ -1085,6 +1097,7 @@ function syncSettings() {
   $("csv-folder").hidden = !T;
 }
 $("settings-btn").addEventListener("click", () => { syncSettings(); settings.showModal(); });
+for (const b of document.querySelectorAll("dialog [data-close]")) b.addEventListener("click", () => b.closest("dialog").close());
 settings.addEventListener("click", e => { if (e.target === settings) settings.close(); });   // click outside the card
 $("settings-btn").addEventListener("keydown", e => e.stopPropagation());
 document.querySelector(".theme-pick").addEventListener("click", e => {
@@ -1119,16 +1132,20 @@ $("col-toggles").addEventListener("change", e => {
   $("makers").replaceChildren(...MAKERS.map(p => h("option", { value: p })));
   $("editions").replaceChildren(...EDITIONS.map(p => h("option", { value: p })));
   try {
-    const saved = await Store.load();
-    if (saved && typeof saved === "object") lib = { ...lib, ...saved };
-    if (saved && typeof saved === "object") { lib.version = saved.version || 1; upgradeLists(); }
+    const got = await Store.load(), saved = got?.lib;
+    if (saved) {
+      lib = { ...lib, ...saved, version: saved.version || 1 };
+      for (const c of Object.keys(COLLECTIONS)) lib[c] = Array.isArray(lib[c]) ? lib[c].filter(i => i && typeof i === "object" && i.id) : [];
+      upgradeLists();
+    }
+    if (got?.note) setTimeout(() => toast(got.note, true), 500);
     // amounts saved before they carried their currency were in the Settings currency of the time
-    for (const c of Object.keys(COLLECTIONS)) for (const i of lib[c] || []) {
+    for (const c of Object.keys(COLLECTIONS)) for (const i of lib[c]) {
       if (known(i.price) && !i.priceCur) i.priceCur = ui.money.cur;
       if (i.valueUsd) { i.value = i.valueUsd; i.valueCur = "USD"; i.valueAuto = true; delete i.valueUsd; }
       else if (known(i.value) && !i.valueCur) i.valueCur = ui.money.cur;
     }
-  } catch (e) { toast("Couldn't read the library: " + e, true); }
+  } catch (e) { unread = String(e.message || e); toast("Couldn't open the library, so nothing will be saved until it can be: " + unread, true); }
   try { $("where").textContent = "Saved in " + await Store.where(); } catch (e) {}
   const version = (T ? await T.app.getVersion().catch(() => "") : "browser preview") + " " + STAGE; $("version").textContent = version;
   try { $("about").textContent = `Memory Archive ${version}. Your library and covers live in the data folder${T ? "" : " of this browser"}: ${$("where").textContent.replace(/^Saved in /, "")}`; } catch (e) {}
@@ -1278,12 +1295,12 @@ $("examples-remove").addEventListener("click", () => { settings.close(); removeE
 /* ---------- CSV: export, import, example. Columns are the field names as shown in the app (Title, Platform, …);
    import also accepts the internal names, in any order and any case. Excel-friendly: UTF-8 with a BOM, CRLF, and
    files saved by European Excel (semicolons) read fine. ---------- */
-const csvCell = v => { const t = v == null ? "" : String(v); return /[",;\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+// A text that starts like a formula gets a ' in front, so a spreadsheet shows it instead of running it; import takes it off.
+const csvCell = v => { let t = v == null ? "" : String(v); if (typeof v === "string" && /^'*[=+\-@\t]/.test(t)) t = "'" + t; return /[",;\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
 /* CSV: one tab or all of them in one file. Every file has a Section column (Games, Consoles…), a Collection column (the
    name of the collection the item is in) and a Wishlist column (Yes for wished-for items), so everything comes back
    where it was. Columns are the fields' names; amounts are written in the currency each item is shown in. A CSV can't
    hold pictures: "Export everything with covers" makes a zip of the CSV and the covers, with a Cover column. */
-const colLabel = k => k === "added" ? "Added" : k;
 function csvColumns(colKeys) {
   const cols = [];
   for (const c of colKeys) for (const f of COLLECTIONS[c].fields) if (!cols.includes(f.label)) cols.push(f.label);
@@ -1353,6 +1370,17 @@ async function exportZip() {
     toast(`Exported ${entries.length} with ${files.length - 1} covers to ${where}${missing ? ` (${missing} covers couldn't be read)` : ""}`, missing > 0);
   } catch (e) { toast("Couldn't export: " + (e.message || e), true); }
 }
+// "1.234,56", "1,234.56", "€ 12,50", "1 234": the last of two kinds of separator is the decimal one, a separator that
+// repeats isn't, and a single one before exactly three digits groups thousands (for a comma, or in an amount of money)
+function readNumber(raw, cash) {
+  let t = String(raw).replace(/[^\d.,-]/g, ""); if (!/\d/.test(t)) return undefined;
+  const dot = t.lastIndexOf("."), comma = t.lastIndexOf(","), dec = dot > comma ? "." : ",", at = Math.max(dot, comma);
+  if (at >= 0) {
+    const one = t.split(dec).length === 2, both = dot >= 0 && comma >= 0, thousands = !both && /^-?[1-9]\d{0,2}[.,]\d{3}$/.test(t) && (cash || dec === ",");
+    t = one && !thousands ? t.slice(0, at).replace(/[.,]/g, "") + "." + t.slice(at + 1) : t.replace(/[.,]/g, "");
+  }
+  const n = Number(t); return Number.isFinite(n) ? n : undefined;
+}
 function parseCSV(text) {
   text = text.replace(/^﻿/, "");
   const first = text.split(/\r?\n/, 1)[0], sep = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ";" : ",";
@@ -1377,7 +1405,8 @@ async function exportCSV(all) {
   const name = all ? `memory-archive-all-${today()}.csv` : csvName(ui.col, "memory-archive");
   try { const where = await Store.exportFile(name, toCSV(keys, entries)); toast(`Exported ${entries.length} to ${where}`); }
   catch (e) { toast("Couldn't export: " + e, true); }
-}async function exampleCSV() {
+}
+async function exampleCSV() {
   const colKey = ui.col;
   const sample = {
     games: [{ title: "The Legend of Zelda: Ocarina of Time", platform: "Nintendo 64", region: "PAL", condition: "Good", completeness: "Complete in box", boughtFrom: "Flea market", boughtOn: "2024-05-12", price: 45, notes: "Gold cartridge" },
@@ -1426,8 +1455,8 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
     const item = { id: uid(), added: today() };
     rows[0].forEach((h0, i) => {
       const f = m.get(norm(h0)); if (!f) return; used.add(i);
-      const raw = String(r[i] ?? "").trim(); if (!raw) return;
-      if (f.type === "number" || f.type === "stars") { const n = Number(raw.replace(/[^\d.,-]/g, "").replace(",", ".")); if (!Number.isNaN(n)) item[f.k] = f.type === "stars" ? Math.max(.5, Math.min(5, Math.round(n * 2) / 2)) : n; }
+      const raw = String(r[i] ?? "").trim().replace(/^'(?='*[=+\-@\t])/, ""); if (!raw) return;
+      if (f.type === "number" || f.type === "stars") { const n = readNumber(raw, MONEY.has(f.k)); if (n !== undefined) item[f.k] = f.type === "stars" ? Math.max(.5, Math.min(5, Math.round(n * 2) / 2)) : n; }
       else if (f.options) item[f.k] = f.options.find(o => o.toLowerCase() === raw.toLowerCase()) || raw;
       else item[f.k] = raw;
     });
@@ -1635,7 +1664,7 @@ const ListMenu = (() => {
     mode = m;
     const open = ui.shelf !== "owned" ? null : ui.list, one = lib.lists.find(l => l.id === open);
     const entry = (id, name, note) => row(name, () => { close(); showShelf("owned", id); }, { ariaCurrent: String(id === open) }, ...(note ? [h("span", { className: "n", textContent: note })] : []), h("span", { className: "n", textContent: inListCount(id) || "" }));
-    const kids = [entry("all", "Collection", "Everything you own"), ...(lib.lists.length ? [h("div", { className: "menu-head", textContent: "Your collections" }), ...[...lib.lists].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true })).map(l => entry(l.id, l.name))] : []), h("hr")];
+    const kids = [entry("all", "Collection", "Everything you own"), ...(lib.lists.length ? [h("div", { className: "menu-head", textContent: "Your collections" }), ...[...lib.lists].sort((a, b) => byName(a.name, b.name)).map(l => entry(l.id, l.name))] : []), h("hr")];
     if (mode === "new") kids.push(nameForm("", "Create", async name => { const id = addList(name); close(); showShelf("owned", id); await save(); toast(`Created ${name}`); }));
     else if (mode === "rename" && one) kids.push(nameForm(one.name, "Rename", async name => { one.name = name; close(); await save(); }));
     else if (mode === "delete" && one) {
@@ -1903,7 +1932,7 @@ $("stats").addEventListener("pointerleave", () => { const tip = $("st-tip"); if 
    of them at once. Undo puts back exactly what each item had. ---------- */
 let bulkUndo = null, lastPick = -1;
 function renderBulk() {
-  const col = COLLECTIONS[ui.col], n = [...ui.picked].filter(id => items().some(i => i.id === id)).length;
+  const col = COLLECTIONS[ui.col], n = items().filter(i => ui.picked.has(i.id)).length;
   $("bulk").hidden = ui.view !== "list" || !n;
   if ($("bulk").hidden) return;
   $("bulk-n").textContent = `${n} ${n === 1 ? col.one : col.many || col.label.toLowerCase()} selected`;
@@ -2149,8 +2178,7 @@ async function lookupBarcode(code) {
   if (!a.r) { $("lookup-note").textContent = notFound(code, a) + (a.off.length ? ` More services can be added in Settings → Barcode lookup (${a.off.join(", ")}: these need a key).` : ""); return; }
   const r = a.r; if (ui.col !== "games" && r.raw) r.title = r.raw;                  // a console's name includes its platform
   $("lookup-note").textContent = `Found on ${r.service}. Pick it to fill the empty fields, or use Look up online for more details.`;
-  const b = h("button", { type: "button" }, h("span", { className: "th" }), h("span", {}, h("b", { textContent: r.title }), h("small", { textContent: [r.service, r.detail].filter(Boolean).join(" · ") })));
-  if (r.thumb) b.querySelector(".th").style.backgroundImage = `url("${r.thumb}")`;
+  const b = h("button", { type: "button" }, thumbEl(r.thumb), h("span", {}, h("b", { textContent: r.title }), h("small", { textContent: [r.service, r.detail].filter(Boolean).join(" · ") })));
   b.addEventListener("click", () => applyLookup(r));
   $("lookup-results").replaceChildren(b);
 }
@@ -2545,6 +2573,10 @@ async function fillFrom(item, r, colKey, picked) {
     if (v == null || v === "" || !COLLECTIONS[colKey].fields.some(f => f.k === k)) continue;
     if (item[k] == null || item[k] === "" || auto(k)) { if (item[k] !== v) filled++; item[k] = v; now[k] = v; }
   }
+  if (r.fields.pcId) {                           // from PriceCharting: its values are in dollars, and the number keeps them up to date
+    item.pcId ||= r.fields.pcId;
+    if ("value" in now) for (const k of ["valueCur", "valueAuto", "valueOn"]) item[k] = r.fields[k];
+  }
   if (item.check && item[item.check] && item[item.check] !== "Unknown") delete item.check;
   for (const k in before) if (!(k in now) && item[k] === before[k]) now[k] = before[k];
   item.filled = now; delete item.example;
@@ -2589,6 +2621,7 @@ async function applyLookup(r, item = current(), colKey = ui.col, picked = true, 
     if (x) { if (x.more) await x.more().catch(() => {}); else await enrichWiki([x], "movies").catch(() => {}); x.rich = true; r = { ...r, image: x.image, fields: { ...x.fields, ...Object.fromEntries(Object.entries(r.fields).filter(e => e[1] != null && e[1] !== "")) } }; }
   }
   const { filled, cover } = await fillFrom(item, r, colKey, picked);
+  if (!here() && !Object.keys(COLLECTIONS).some(c => lib[c].includes(item))) { if (item.cover) { Store.delCover(item.cover).catch(() => {}); dropCopies(item.cover); } return; }   // deleted or never added meanwhile
   if (lib[colKey].includes(item)) { await persist(); render(); }
   if (!here()) return;
   refreshPanel(item); $("lookup-note").textContent = "";
@@ -2608,7 +2641,7 @@ async function moveTo(item, from, to) {
   const isNew = ui.isNew, keep = new Set(COLLECTIONS[to].fields.map(f => f.k));
   for (const f of COLLECTIONS[from].fields) if (!keep.has(f.k) || f.options && item[f.k] && !COLLECTIONS[to].fields.find(x => x.k === f.k).options?.includes(item[f.k])) delete item[f.k];   // a film's format means nothing for a game
   if (!isNew) { lib[from] = lib[from].filter(i => i !== item); lib[to].push(item); await persist(); }
-  closePanel(); ui.col = to; ui.picked.clear(); bulkUndo = null; $("q").value = ui.q = ""; if (ui.show[to]) ui.show[to] = ""; keepUi(); Wall.reset(); render();
+  ui.draft = null; closePanel(); ui.col = to; ui.picked.clear(); bulkUndo = null; $("q").value = ui.q = ""; if (ui.show[to]) ui.show[to] = ""; keepUi(); Wall.reset(); render();
   openPanel(isNew ? null : item.id, isNew);
   if (isNew) { ui.draft = item; refreshPanel(item); }
   lookupItem(item, to, true);
@@ -2791,7 +2824,7 @@ const Batch = (() => {
     if (!item.region && r.colKey === "games" && ui.scan.region) item.region = ui.scan.region;
     return item;
   }
-  const owns = r => Object.values(COLLECTIONS) && Object.keys(COLLECTIONS).some(c => lib[c].some(i => !i.sold && sameCode(i.barcode || i.isbn) === sameCode(r.code)));
+  const owns = r => Object.keys(COLLECTIONS).some(c => lib[c].some(i => !i.sold && sameCode(i.barcode || i.isbn) === sameCode(r.code)));
   async function details(r) {                     // the code has a name: find the cover and the rest by it
     r.item = freshItem(r); r.matches = []; r.at = NONE; r.sure = false; r.why = "";
     if (r.colKey === "books" && r.named?.image && !r.typed) { r.matches = [{ ...r.named, detail: [r.named.fields.author, r.named.service].filter(Boolean).join(" · "), thumb: r.named.thumb }]; r.at = 0; r.sure = true; }

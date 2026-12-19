@@ -24,4 +24,6 @@ if not rest.split("\n## ", 1)[0].strip():
 stage = re.search(r'STAGE = "(.*?)"', app.read_text())[1]
 log.write_text(f"{head}## Unreleased\n\n## {new} {stage} ({datetime.date.today()})\n{rest}")
 cargo.write_text(re.sub(r'^version = ".+?"', f'version = "{new}"', text, count=1, flags=re.M))
+lock = root / "src-tauri/Cargo.lock"
+lock.write_text(re.sub(r'(name = "memory-archive"\nversion = )".+?"', rf'\1"{new}"', lock.read_text(), count=1))
 print(f"{now} → {new}")

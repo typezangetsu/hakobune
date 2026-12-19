@@ -4,7 +4,7 @@
 //! "Game list", and deleted. Looking a game up then needs no service, no key and no waiting; only the chosen
 //! pictures are downloaded (fetch_image).
 
-use quick_xml::{events::Event, Reader};
+use quick_xml::{escape::resolve_xml_entity, events::Event, Reader};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -142,8 +142,8 @@ impl<R: Read> Read for Counted<'_, R> {
 }
 
 fn download(to: &Path, p: &Progress) -> Result<(), String> {
-    let resp = ureq::get(SOURCE)
-        .set("User-Agent", "MemoryArchive/0.1 (personal catalogue app)")
+    let resp = crate::web(None)
+        .get(SOURCE)
         .call()
         .map_err(|e| e.to_string())?;
     let size = resp
@@ -187,7 +187,7 @@ pub fn build<R: BufRead>(input: R, out: &Path, date: &str) -> Result<(), String>
         match xml.read_event_into(&mut buf).map_err(|e| e.to_string())? {
             Event::Start(e) => {
                 depth += 1;
-                let name = String::from_utf8_lossy(e.name().as_ref()).into_owned();
+                let name = e.name().as_ref().to_string();
                 if depth == 2 {
                     record = name;
                     row.clear();
@@ -196,8 +196,13 @@ pub fn build<R: BufRead>(input: R, out: &Path, date: &str) -> Result<(), String>
                 }
                 text.clear();
             }
-            Event::Text(t) if depth == 3 => text.push_str(&t.unescape().map_err(|e| e.to_string())?),
-            Event::CData(t) if depth == 3 => text.push_str(&String::from_utf8_lossy(&t)),
+            Event::Text(t) if depth == 3 => text.push_str(&t),
+            // &amp; and the like come as events of their own
+            Event::GeneralRef(r) if depth == 3 => match r.resolve_char_ref().map_err(|e| e.to_string())? {
+                Some(c) => text.push(c),
+                None => text.push_str(resolve_xml_entity(&r).unwrap_or("")),
+            },
+            Event::CData(t) if depth == 3 => text.push_str(&t),
             Event::End(_) => {
                 if depth == 3 {
                     row.insert(std::mem::take(&mut field), std::mem::take(&mut text));
@@ -303,7 +308,7 @@ mod tests {
 <Game><Name>Other</Name><DatabaseID>2</DatabaseID><Platform>Amstrad CPC</Platform><Genres /></Game>
 <Game><Name>Bare</Name><ReleaseYear>1999</ReleaseYear><DatabaseID>3</DatabaseID><Platform>Sony Playstation</Platform><Genres /></Game>
 <Platform><Name>Sony Playstation</Name></Platform>
-<GameAlternateName><AlternateName>R&amp;C</AlternateName><DatabaseID>1</DatabaseID></GameAlternateName>
+<GameAlternateName><AlternateName>R&#38;C &lt;3</AlternateName><DatabaseID>1</DatabaseID></GameAlternateName>
 <GameImage><DatabaseID>1</DatabaseID><FileName>eu.jpg</FileName><Type>Box - Front</Type><Region>Europe</Region></GameImage>
 <GameImage><DatabaseID>1</DatabaseID><FileName>fan.jpg</FileName><Type>Fanart - Box - Front</Type></GameImage>
 <GameImage><DatabaseID>1</DatabaseID><FileName>back.jpg</FileName><Type>Box - Back</Type></GameImage>
@@ -315,7 +320,7 @@ mod tests {
         let read = |n: &str| -> Value { serde_json::from_str(&fs::read_to_string(out.join(n)).unwrap()).unwrap() };
         assert_eq!(
             read("ps4.json"),
-            json!([{ "t": "Ratchet & Clank", "y": "2016", "d": "Insomniac Games", "g": "Action, Platform", "a": ["R&C"], "b": [["Europe", "eu.jpg"]] }])
+            json!([{ "t": "Ratchet & Clank", "y": "2016", "d": "Insomniac Games", "g": "Action, Platform", "a": ["R&C <3"], "b": [["Europe", "eu.jpg"]] }])
         );
         assert_eq!(read("ps1.json"), json!([{ "t": "Bare", "y": "1999" }]));
         assert_eq!(read("about.json")["games"], 2);

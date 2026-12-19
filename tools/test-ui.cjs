@@ -1,0 +1,86 @@
+/* Checks of the interface in headless Chromium, under the same content policy as the app, with no data of its own left behind.
+     npx playwright must be installed; node tools/test-ui.cjs [path to playwright] [path to chromium]
+   It serves ui/ on 127.0.0.1 for as long as it runs. */
+const http = require("http"), fs = require("fs"), path = require("path");
+const { chromium } = require(process.argv[2] || "playwright");
+const ui = path.join(__dirname, "../ui"), csp = JSON.parse(fs.readFileSync(path.join(__dirname, "../src-tauri/tauri.conf.json"))).app.security.csp;
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2" };
+const server = http.createServer((q, a) => {
+  const f = path.join(ui, path.normalize(decodeURIComponent(q.url.split("?")[0])).replace(/^\/$/, "/index.html"));
+  if (!f.startsWith(ui) || !fs.existsSync(f)) { a.writeHead(404); return a.end(); }
+  a.writeHead(200, { "Content-Type": TYPES[path.extname(f)] || "application/octet-stream", "Content-Security-Policy": csp }); a.end(fs.readFileSync(f));
+});
+let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ? "ok  " : "FAIL", name, yes ? "" : JSON.stringify(got)); };
+(async () => {
+  await new Promise(r => server.listen(0, "127.0.0.1", r));
+  const b = await chromium.launch(process.argv[3] ? { executablePath: process.argv[3] } : {}), p = await b.newPage({ viewport: { width: 1280, height: 800 } }), errors = [];
+  p.on("pageerror", e => errors.push(e.message)); p.on("console", m => { if (m.type() === "error" && !/ERR_|Failed to load/.test(m.text())) errors.push(m.text()); });
+  await p.route(/^https:/, r => r.abort());                         // no service is asked anything
+  const url = `http://127.0.0.1:${server.address().port}/`, wait = ms => p.waitForTimeout(ms), ev = (f, x) => p.evaluate(f, x);
+  await p.goto(url); await wait(400);
+
+  // windows close with their Cancel button, under the content policy
+  await ev(() => { ui.auto = false; lib.games.push({ id: "a", title: "Alpha", platform: "PlayStation 2", price: 10, priceCur: "EUR", added: today() }); ui.view = "list"; render(); openPanel("a"); });
+  for (const [open, dlg] of [["sell", "sale"], ["scan-btn", "scan"]]) { await p.click("#" + open); await p.click(`#${dlg} [data-close]`); ok(`Cancel closes ${dlg}`, await ev(d => !$(d).open, dlg)); }
+
+  // numbers in other countries' spelling
+  const n = await ev(() => [["1.234,56", 1], ["1,234.56", 1], ["€ 12,50", 1], ["12.5", 1], ["1.234", 1], ["1,234", 0], ["8.125", 0], ["1.234.567", 1], ["0.125", 1], ["-5,5", 1], ["abc", 1]].map(([t, c]) => readNumber(t, !!c)));
+  ok("numbers", JSON.stringify(n) === JSON.stringify([1234.56, 1234.56, 12.5, 12.5, 1234, 1234, 8.125, 1234567, .125, -5.5, null]), n);
+
+  // a CSV never carries a formula, and comes back as it was
+  const titles = ["=1+1", "+Anima", "@home", "-Minus", "'=x", "It's, \"quoted\"", "Plain"];
+  const csv = await ev(async t => {
+    const entries = t.map((title, k) => ({ colKey: "games", item: { id: "f" + k, title, price: 1234.5, priceCur: "EUR", added: today() } })), text = toCSV(["games"], entries);
+    lib.games = []; offerCovers = () => {}; await importCSV(text); return { text, back: lib.games.map(i => i.title), price: lib.games[0].price };
+  }, titles);
+  ok("CSV comes back whole", JSON.stringify(csv.back) === JSON.stringify(titles) && csv.price === 1234.5, csv);
+  ok("CSV holds no formula", !/(^|,|\n)"?[=+@-]/m.test(csv.text), csv.text);
+
+  // a PriceCharting barcode brings its dollars as dollars
+  const pc = await ev(async () => { const i = { id: "pc", title: "Beta", added: today() }; lib.games.push(i);
+    await fillFrom(i, { title: "Beta", fields: { platform: "PlayStation 2", pcId: "77", value: 20, valueCur: "USD", valueAuto: true, valueOn: today() } }, "games", true); return i; });
+  ok("PriceCharting value keeps its currency", pc.value === 20 && pc.valueCur === "USD" && pc.pcId === "77" && pc.valueAuto === true, pc);
+  const typed = await ev(async () => { const i = { id: "pd", title: "Beta", value: 5, valueCur: "EUR", valueAuto: false, added: today() };
+    await fillFrom(i, { title: "Beta", fields: { pcId: "77", value: 20, valueCur: "USD", valueAuto: true } }, "games", true); return i; });
+  ok("a typed value stays", typed.value === 5 && typed.valueCur === "EUR" && typed.valueAuto === false, typed);
+
+  // what was typed is saved when the panel closes straight away
+  await ev(async () => { await saving; openPanel("pc"); }); await p.fill('#form [name="edition"]', "Platinum"); await ev(() => closePanel()); await wait(60);
+  ok("an edit is saved at once on closing", await ev(() => JSON.parse(localStorage.getItem("ma-library")).games.find(i => i.id === "pc").edition === "Platinum"));
+  // many changes in a row: the last one is on disk, with few writes
+  const w = await ev(async () => { let c = 0; const was = Store.save; Store.save = async l => { c++; await new Promise(r => setTimeout(r, 20)); return was(l); }; for (let k = 0; k < 30; k++) { lib.games[0].notes = "n" + k; persist(); } await persist(); Store.save = was; return [c, JSON.parse(localStorage.getItem("ma-library")).games[0].notes]; });
+  ok("saves are gathered", w[0] <= 3 && w[1] === "n29", w);
+  // a picture given to a new item that's never added goes again
+  const draft = await ev(async () => { openPanel(null, true); ui.draft.title = "Never"; await setCover(ui.draft, await shrink(await (await new Promise(r => { const c = document.createElement("canvas"); c.width = c.height = 9; c.getContext("2d"); c.toBlob(r); })))); const name = ui.draft.cover, had = !!localStorage.getItem("ma-cover-" + name); closePanel(); await new Promise(r => setTimeout(r, 50)); return [had, localStorage.getItem("ma-cover-" + name)]; });
+  ok("an abandoned picture is removed", draft[0] && draft[1] === null, draft);
+  // moving a new item to another tab keeps it
+  const mv = await ev(async () => { lookupItem = async () => {}; openPanel(null, true); ui.draft.title = "Moved"; await moveTo(ui.draft, "games", "movies"); const r = [ui.col, ui.isNew, ui.draft.title]; closePanel(); ui.col = "games"; render(); return r; });
+  ok("a new item moves to another tab", mv.join() === "movies,true,Moved", mv);
+
+  // every view in every look: no errors, nothing wider than the window
+  await ev(() => { for (const c in COLLECTIONS) { const base = k => ({ id: c + k, title: "Item " + k, platform: "PlayStation 2", condition: "Good", price: 5 + k, priceCur: "EUR", value: 9, valueCur: "EUR", added: today(), boughtOn: `20${10 + k % 10}-03-01` }); lib[c] = Array.from({ length: 60 }, (_, k) => ({ ...base(k), ...(k > 50 ? { wish: true, target: 9, targetCur: "EUR" } : k > 40 ? { sold: true, soldFor: 20, soldForCur: "EUR", soldOn: today() } : {}) })); } });
+  const wide = [];
+  for (const theme of ["light", "dark", "vhs", "crystal"]) for (const width of [420, 640, 840, 1100, 1600]) {
+    await p.setViewportSize({ width, height: 800 });
+    for (const col of ["games", "consoles", "movies", "books"]) for (const view of ["wall", "grid", "list", "stats"]) for (const shelf of ["owned", "wish", "sold"]) {
+      const over = await ev(([theme, col, view, shelf]) => { Object.assign(ui, { theme, col, view, shelf }); applyTheme(); render(); return document.documentElement.scrollWidth - innerWidth; }, [theme, col, view, shelf]);
+      if (over > 0) wide.push([theme, width, col, view, shelf, over].join(" "));
+    }
+  }
+  ok("fits in every look and width", !wide.length, wide.slice(0, 8));
+
+  // speed with a big library
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const t = await ev(() => { lib.movies = Array.from({ length: 2000 }, (_, k) => ({ id: "m" + k, title: "Film " + (k * 7919 % 2000), format: "DVD", price: k % 40, priceCur: "EUR", added: today() })); Object.assign(ui, { theme: "dark", col: "movies", view: "list", shelf: "owned" }); applyTheme();
+    const time = f => { const a = performance.now(); f(); return Math.round(performance.now() - a); }; render(); const list = time(render); lib.movies.forEach(i => ui.picked.add(i.id)); const picked = time(renderBulk), sort = time(visible); ui.picked.clear(); return { list, picked, sort }; });
+  console.log("2,000 films, ms:", JSON.stringify(t)); ok("quick with 2,000 films", t.list < 1500 && t.picked < 100, t);
+
+  // a library that can't be read is never written over
+  await ev(() => localStorage.setItem("ma-library", '{"games":[{"id"')); await p.reload(); await wait(400);
+  await ev(async () => { lib.games.push({ id: "z", title: "New", added: today() }); await persist(); });
+  ok("an unreadable library isn't overwritten", await ev(() => localStorage.getItem("ma-library") === '{"games":[{"id"' && /Not saved/.test($("toast").textContent)));
+  await ev(() => localStorage.setItem("ma-library", '{"version":2,"games":[null,{"id":"k","title":"Kept"}],"books":"x"}')); await p.reload(); await wait(400);
+  ok("a library with odd parts opens", await ev(() => lib.games.length === 1 && Array.isArray(lib.books) && Array.isArray(lib.movies)));
+  ok("no errors in the page", !errors.length, errors.slice(0, 5));
+  await b.close(); server.close(); console.log(bad ? `${bad} failed` : "all passed"); process.exitCode = bad ? 1 : 0;
+})().catch(e => { console.error(e); process.exit(1); });

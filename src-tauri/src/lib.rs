@@ -3,9 +3,11 @@
 
 use std::{
     fs,
-    io::ErrorKind,
+    hash::{Hash, Hasher},
+    io::{ErrorKind, Write},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::{
     ipc::{InvokeBody, Request, Response},
@@ -16,8 +18,34 @@ mod gamesdb;
 mod imports;
 
 const DATA_FOLDER: &str = "Memory Archive Data";
+const BACKUPS: &str = "Backups";
+const USER_AGENT: &str = concat!("MemoryArchive/", env!("CARGO_PKG_VERSION"), " (personal catalogue app)");
 
 struct DataDir(PathBuf);
+
+/// What library.json held when this window last read or wrote it, to notice when something else changed it.
+#[derive(Default)]
+struct Seen(Mutex<Option<u64>>);
+
+fn fingerprint(bytes: &[u8]) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    bytes.hash(&mut h);
+    h.finish()
+}
+
+/// Every request goes through one of these: https only, also after a redirect, and a service that stops answering is
+/// given up on instead of holding up every lookup after it.
+pub(crate) fn web(whole: Option<u64>) -> ureq::Agent {
+    let b = ureq::AgentBuilder::new()
+        .https_only(true)
+        .user_agent(USER_AGENT)
+        .timeout_connect(Duration::from_secs(15))
+        .timeout_read(Duration::from_secs(30));
+    match whole {
+        Some(secs) => b.timeout(Duration::from_secs(secs)).build(),
+        None => b.build(),
+    }
+}
 
 /// Portable first: a "Memory Archive Data" folder next to the app (next to the .exe, the .AppImage, or the .app on
 /// macOS), so the app and its data move, back up and get handed on together. An installed copy (Program Files, the
@@ -51,10 +79,12 @@ fn portable_dir() -> Option<PathBuf> {
             base = bundle.parent()?.to_path_buf();
         }
     }
-    if installed(&base) {
+    let dir = base.join(DATA_FOLDER);
+    // 0.7.0 and earlier didn't recognise the Windows installer's folder; a library already there stays in use
+    if installed(&base) && !dir.join("library.json").exists() {
         return None;
     }
-    Some(base.join(DATA_FOLDER))
+    Some(dir)
 }
 
 fn installed(base: &Path) -> bool {
@@ -64,7 +94,8 @@ fn installed(base: &Path) -> bool {
             std::env::var_os("ProgramFiles(x86)").map(PathBuf::from),
             std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("Programs")),
         ];
-        roots.into_iter().flatten().any(|root| base.starts_with(root))
+        // the installer's default is %LOCALAPPDATA%\Memory Archive; wherever it went, it leaves its uninstaller there
+        base.join("uninstall.exe").exists() || roots.into_iter().flatten().any(|root| base.starts_with(root))
     } else if cfg!(target_os = "macos") {
         base.starts_with("/Applications") || base.file_name().is_some_and(|n| n == "Applications")
     } else {
@@ -82,9 +113,9 @@ fn writable(dir: &Path) -> bool {
     ok
 }
 
-/// Cover files are named by the interface (item id + extension); anything else is refused, so no command can reach
-/// outside the covers folder.
-fn cover_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
+/// Covers and exports are named by the interface: a plain file name, nothing else, so no command can reach outside its
+/// own folder.
+fn plain_name(name: &str) -> Result<&str, String> {
     let ok = !name.is_empty()
         && name.len() <= 80
         && !name.starts_with('.')
@@ -92,9 +123,32 @@ fn cover_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
     if ok {
-        Ok(dir.join("covers").join(name))
+        Ok(name)
     } else {
-        Err(format!("not a cover name: {name}"))
+        Err(format!("not a file name: {name}"))
+    }
+}
+
+fn cover_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
+    Ok(dir.join("covers").join(plain_name(name)?))
+}
+
+fn export_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
+    let path = dir.join("Exports").join(plain_name(name)?);
+    fs::create_dir_all(dir.join("Exports")).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
+/// Files arrive as raw bytes (no JSON round trip), with the file name in the "name" header.
+fn named_bytes<'a>(request: &'a Request) -> Result<(&'a str, &'a [u8]), String> {
+    let name = request
+        .headers()
+        .get("name")
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(|| "missing file name".to_string())?;
+    match request.body() {
+        InvokeBody::Raw(bytes) => Ok((name, bytes)),
+        _ => Err("expected the file as raw bytes".into()),
     }
 }
 
@@ -109,46 +163,117 @@ fn info(dir: State<'_, DataDir>) -> String {
     dir.0.display().to_string()
 }
 
-#[tauri::command]
-fn load(dir: State<'_, DataDir>) -> Result<Option<String>, String> {
-    match fs::read_to_string(dir.0.join("library.json")) {
-        Ok(text) => Ok(Some(text)),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+/// The library's text, and a note when it isn't simply library.json. An unreadable library.json is set aside in Backups
+/// and the version before it is used; when that can't be read either it's an error, and the page then saves nothing.
+#[tauri::command(async)]
+fn load(dir: State<'_, DataDir>, seen: State<'_, Seen>) -> Result<Option<(String, String)>, String> {
+    read_library(&dir.0, &seen)
+}
+
+fn read_library(dir: &Path, seen: &Seen) -> Result<Option<(String, String)>, String> {
+    let bytes = match fs::read(dir.join("library.json")) {
+        Ok(b) => b,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.to_string()),
+    };
+    *seen.0.lock().unwrap() = Some(fingerprint(&bytes));
+    let why = match library_text(bytes.clone()) {
+        Ok(text) => return Ok(Some((text, String::new()))),
+        Err(why) => why,
+    };
+    let before = fs::read(dir.join("library.json.bak"))
+        .map_err(|e| e.to_string())
+        .and_then(library_text)
+        .map_err(|_| format!("library.json is damaged ({why}), and so is the version before it"))?;
+    let aside = set_aside(dir, "library-damaged", &bytes)?;
+    Ok(Some((before, format!("library.json was damaged, so the version saved before it was opened. The damaged file is kept as {aside}"))))
+}
+
+fn library_text(bytes: Vec<u8>) -> Result<String, String> {
+    let text = String::from_utf8(bytes).map_err(|e| e.to_string())?;
+    match serde_json::from_str::<serde_json::Value>(&text) {
+        Ok(v) if v.is_object() => Ok(text),
+        Ok(_) => Err("it isn't a library".into()),
         Err(e) => Err(e.to_string()),
     }
 }
 
-/// Write a temporary file first and swap it in, keeping the previous version as library.json.bak, so a crash or a
-/// full disk mid-write never leaves a half-written library.
-#[tauri::command]
-fn save(dir: State<'_, DataDir>, text: String) -> Result<(), String> {
-    let lib = dir.0.join("library.json");
-    let tmp = dir.0.join("library.json.tmp");
-    fs::write(&tmp, text.as_bytes()).map_err(|e| e.to_string())?;
-    if lib.exists() {
-        fs::copy(&lib, dir.0.join("library.json.bak")).map_err(|e| e.to_string())?;
-    }
-    fs::rename(&tmp, &lib).map_err(|e| e.to_string())
+/// Keeps a copy in Backups under a name of its own; returns that name. Only the newest ten of a kind stay.
+fn set_aside(dir: &Path, kind: &str, bytes: &[u8]) -> Result<String, String> {
+    let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    back_up(dir, kind, &at.to_string(), bytes)
 }
 
-/// The image arrives as raw bytes (no JSON round trip); its file name comes in the "name" header.
-#[tauri::command]
+fn back_up(dir: &Path, kind: &str, when: &str, bytes: &[u8]) -> Result<String, String> {
+    let folder = dir.join(BACKUPS);
+    let name = format!("{kind}-{when}.json");
+    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    fs::write(folder.join(&name), bytes).map_err(|e| e.to_string())?;
+    let mut all: Vec<PathBuf> = fs::read_dir(&folder)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .map(|f| f.path())
+        .filter(|p| {
+            let n = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            n.strip_prefix(kind)
+                .and_then(|r| r.strip_prefix('-')?.strip_suffix(".json"))
+                .is_some_and(|w| !w.is_empty() && w.chars().all(|c| c.is_ascii_digit() || c == '-'))
+        })
+        .collect();
+    all.sort();
+    for old in all.iter().take(all.len().saturating_sub(10)) {
+        let _ = fs::remove_file(old);
+    }
+    Ok(format!("{BACKUPS}/{name}"))
+}
+
+/// Write a temporary file first and swap it in, keeping the previous version as library.json.bak, so a crash or a
+/// full disk mid-write never leaves a half-written library. The first save of a day also keeps a copy in Backups. When
+/// something else changed the file meanwhile (a second window, a synced folder), that version is kept there too, and its
+/// name is returned so the page can say so.
+#[tauri::command(async)]
+fn save(dir: State<'_, DataDir>, seen: State<'_, Seen>, text: String, date: String) -> Result<String, String> {
+    write_library(&dir.0, &seen, &text, &date)
+}
+
+fn write_library(dir: &Path, seen: &Seen, text: &str, date: &str) -> Result<String, String> {
+    let mut seen = seen.0.lock().unwrap();
+    let (lib, tmp) = (dir.join("library.json"), dir.join("library.json.tmp"));
+    let mut file = fs::File::create(&tmp).map_err(|e| e.to_string())?;
+    file.write_all(text.as_bytes())
+        .and_then(|_| file.sync_all())
+        .map_err(|e| e.to_string())?;
+    drop(file);
+    let mut other = String::new();
+    match fs::read(&lib) {
+        Ok(now) => {
+            if *seen != Some(fingerprint(&now)) {
+                other = set_aside(dir, "library-other", &now)?;
+            }
+            let day = date.len() == 10 && date.chars().all(|c| c.is_ascii_digit() || c == '-');
+            if day && !dir.join(BACKUPS).join(format!("library-{date}.json")).exists() {
+                back_up(dir, "library", date, &now)?;
+            }
+            fs::write(dir.join("library.json.bak"), &now).map_err(|e| e.to_string())?;
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => {}
+        Err(e) => return Err(e.to_string()),
+    }
+    fs::rename(&tmp, &lib).map_err(|e| e.to_string())?;
+    *seen = Some(fingerprint(text.as_bytes()));
+    Ok(other)
+}
+
+#[tauri::command(async)]
 fn put_cover(dir: State<'_, DataDir>, request: Request) -> Result<(), String> {
-    let name = request
-        .headers()
-        .get("name")
-        .and_then(|v| v.to_str().ok())
-        .ok_or_else(|| "missing cover name".to_string())?;
-    let InvokeBody::Raw(bytes) = request.body() else {
-        return Err("expected the image as raw bytes".into());
-    };
+    let (name, bytes) = named_bytes(&request)?;
     fs::write(cover_path(&dir.0, name)?, bytes).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn get_cover(dir: State<'_, DataDir>, name: String) -> Result<Response, String> {
     fs::read(cover_path(&dir.0, &name)?)
-        .map(|bytes| Response::new(bytes))
+        .map(Response::new)
         .map_err(|e| e.to_string())
 }
 
@@ -161,44 +286,23 @@ fn del_cover(dir: State<'_, DataDir>, name: String) -> Result<(), String> {
     }
 }
 
-/// File names chosen by the interface for exports; anything else is refused, so nothing can be written outside the
-/// Exports folder.
-fn export_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
-    let ok = !name.is_empty()
-        && name.len() <= 80
-        && !name.starts_with('.')
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
-    if !ok {
-        return Err(format!("not an export name: {name}"));
-    }
-    let folder = dir.join("Exports");
-    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    Ok(folder.join(name))
-}
-
-/// The export with covers (a zip the page puts together) arrives as raw bytes, its name in a header.
-#[tauri::command]
+/// The export with covers: a zip the page puts together.
+#[tauri::command(async)]
 fn export_bytes(dir: State<'_, DataDir>, request: Request) -> Result<String, String> {
-    let name = request
-        .headers()
-        .get("name")
-        .and_then(|v| v.to_str().ok())
-        .ok_or_else(|| "missing export name".to_string())?;
-    let InvokeBody::Raw(bytes) = request.body() else {
-        return Err("expected the file as raw bytes".into());
-    };
-    let path = export_path(&dir.0, name)?;
-    fs::write(&path, bytes).map_err(|e| e.to_string())?;
-    Ok(path.display().to_string())
+    let (name, bytes) = named_bytes(&request)?;
+    write_export(&dir.0, name, bytes)
 }
 
-/// CSV exports (and the example CSV) go to an "Exports" folder inside the data folder; returns the full path.
-#[tauri::command]
+/// CSV exports (and the example CSV).
+#[tauri::command(async)]
 fn export_file(dir: State<'_, DataDir>, name: String, text: String) -> Result<String, String> {
-    let path = export_path(&dir.0, &name)?;
-    fs::write(&path, text.as_bytes()).map_err(|e| e.to_string())?;
+    write_export(&dir.0, &name, text.as_bytes())
+}
+
+/// Exports go to an "Exports" folder inside the data folder; returns the full path.
+fn write_export(dir: &Path, name: &str, bytes: &[u8]) -> Result<String, String> {
+    let path = export_path(dir, name)?;
+    fs::write(&path, bytes).map_err(|e| e.to_string())?;
     Ok(path.display().to_string())
 }
 
@@ -207,18 +311,18 @@ fn export_file(dir: State<'_, DataDir>, name: String, text: String) -> Result<St
 fn show_exports(dir: State<'_, DataDir>) -> Result<(), String> {
     let folder = dir.0.join("Exports");
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    let opener = if cfg!(windows) {
-        "explorer"
-    } else if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
-    std::process::Command::new(opener)
-        .arg(&folder)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    run_helper(std::process::Command::new(if cfg!(windows) { "explorer" } else { OPENER }).arg(&folder))
+}
+
+const OPENER: &str = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+
+fn run_helper(cmd: &mut std::process::Command) -> Result<(), String> {
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    // collect the helper when it ends, or it stays behind as a dead process until the app closes
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
 }
 
 /// "Search on…" buttons: open a store's search for an item in the default browser. The page names the site and the
@@ -255,21 +359,11 @@ fn open_search(site: String, query: String) -> Result<(), String> {
         "key-tvdb" => "https://thetvdb.com/api-information".into(),
         _ => return Err(format!("unknown site: {site}")),
     };
-    let mut cmd = if cfg!(windows) {
-        let mut c = std::process::Command::new("rundll32");
-        c.arg("url.dll,FileProtocolHandler");
-        c
-    } else if cfg!(target_os = "macos") {
-        std::process::Command::new("open")
+    if cfg!(windows) {
+        run_helper(std::process::Command::new("rundll32").arg("url.dll,FileProtocolHandler").arg(&url))
     } else {
-        std::process::Command::new("xdg-open")
-    };
-    let mut child = cmd.arg(&url).spawn().map_err(|e| e.to_string())?;
-    // collect the helper when it ends, or it stays behind as a dead process until the app closes
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
+        run_helper(std::process::Command::new(OPENER).arg(&url))
+    }
 }
 
 /// Cover pictures found by the online lookup are downloaded here rather than in the page, because those sites don't
@@ -300,8 +394,8 @@ async fn fetch_image(url: String) -> Result<Response, String> {
     }
     tauri::async_runtime::spawn_blocking(move || {
         use std::io::Read;
-        let resp = ureq::get(&url)
-            .set("User-Agent", concat!("MemoryArchive/", env!("CARGO_PKG_VERSION"), " (personal catalogue app)"))
+        let resp = web(Some(90))
+            .get(&url)
             .call()
             .map_err(|e| e.to_string())?;
         let mut bytes = Vec::new();
@@ -345,8 +439,8 @@ async fn fetch_text(url: String, auth: Option<String>, body: Option<String>) -> 
     }
     tauri::async_runtime::spawn_blocking(move || {
         use std::io::Read;
-        let mut req = if body.is_some() { ureq::post(&url) } else { ureq::get(&url) }
-            .set("User-Agent", concat!("MemoryArchive/", env!("CARGO_PKG_VERSION"), " (personal catalogue app)"))
+        let web = web(Some(45));
+        let mut req = if body.is_some() { web.post(&url) } else { web.get(&url) }
             .set("Accept", "application/json");
         if let Some(token) = auth {
             req = req.set("Authorization", &format!("Bearer {token}"));
@@ -400,7 +494,7 @@ async fn games_platform(dir: State<'_, DataDir>, name: String) -> Result<String,
 }
 
 /// Another app's export (a zipped CSV or a GAMEYE backup) arrives as raw bytes; see imports.rs.
-#[tauri::command]
+#[tauri::command(async)]
 fn open_import(request: Request) -> Result<String, String> {
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err("expected the file as raw bytes".into());
@@ -418,6 +512,7 @@ pub fn run() {
             let _ = fs::create_dir_all(&covers);
             app.asset_protocol_scope().allow_directory(&covers, true)?;
             app.manage(DataDir(dir));
+            app.manage(Seen::default());
             app.manage(Arc::new(gamesdb::Progress::default()));
             Ok(())
         })
@@ -428,4 +523,62 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("Memory Archive failed to start");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("ma-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+    fn backups(dir: &Path, kind: &str) -> usize {
+        fs::read_dir(dir.join(BACKUPS)).map_or(0, |d| d.flatten().filter(|f| f.file_name().to_string_lossy().starts_with(kind)).count())
+    }
+
+    #[test]
+    fn a_damaged_library_falls_back_and_is_kept() {
+        let (dir, seen) = (folder("damaged"), Seen::default());
+        assert_eq!(read_library(&dir, &seen).unwrap(), None);
+        write_library(&dir, &seen, r#"{"games":[1]}"#, "2026-12-19").unwrap();
+        write_library(&dir, &seen, r#"{"games":[1,2]}"#, "2026-12-19").unwrap();
+        fs::write(dir.join("library.json"), r#"{"games":[1,"#).unwrap();
+        let (text, note) = read_library(&dir, &seen).unwrap().unwrap();
+        assert_eq!(text, r#"{"games":[1]}"#);
+        assert!(note.contains("Backups/library-damaged-"));
+        assert_eq!(backups(&dir, "library-damaged-"), 1);
+        fs::write(dir.join("library.json.bak"), "").unwrap();
+        assert!(read_library(&dir, &seen).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn another_windows_changes_are_kept_and_days_are_backed_up() {
+        let (dir, a, b) = (folder("two"), Seen::default(), Seen::default());
+        write_library(&dir, &a, r#"{"v":1}"#, "2026-12-01").unwrap();
+        read_library(&dir, &b).unwrap();
+        assert_eq!(write_library(&dir, &a, r#"{"v":2}"#, "2026-12-01").unwrap(), "");
+        let kept = write_library(&dir, &b, r#"{"v":3}"#, "2026-12-01").unwrap();
+        assert_eq!(fs::read_to_string(dir.join(&kept)).unwrap(), r#"{"v":2}"#);
+        for day in 2..20 {
+            write_library(&dir, &b, r#"{"v":4}"#, &format!("2026-12-{day:02}")).unwrap();
+        }
+        assert_eq!(backups(&dir, "library-2026"), 10);
+        assert_eq!(backups(&dir, "library-other-"), 1);
+        assert!(dir.join("Backups/library-2026-12-19.json").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn names_cannot_leave_their_folder() {
+        let dir = folder("names");
+        for bad in ["", "..", "../x", "a/b", "a\\b", ".hidden", "C:x"] {
+            assert!(cover_path(&dir, bad).is_err() && export_path(&dir, bad).is_err(), "{bad}");
+        }
+        assert!(cover_path(&dir, "abc-1.webp").is_ok());
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

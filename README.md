@@ -1,8 +1,8 @@
 # Memory Archive
 
-A portable desktop app for cataloguing physical collections: **Games** and **Books**. Everything stays in one folder
-next to the app, so it can be moved, backed up or given to someone as a whole. Works offline; looking up titles and
-covers online is optional.
+A portable desktop app for cataloguing physical collections: games, consoles, movies and TV, and books. The library is one
+folder, so it can be moved, backed up or given to someone as a whole. Works offline; looking up titles and covers online
+is optional.
 
 Windows, macOS and Linux. Built with [Tauri 2](https://tauri.app) (Rust) and a plain HTML/CSS/JS interface.
 
@@ -15,19 +15,30 @@ Design decisions: [DESIGN.md](DESIGN.md) · what changed: [CHANGELOG.md](CHANGEL
 | `ui/` | The interface (HTML, CSS, JS); no build step |
 | `src-tauri/` | The desktop shell (Rust): window, file access, packaging |
 | `src-tauri/icons/` | App icons, drawn by `packaging/icon/make.html`, then `npx tauri icon` |
+| `tools/` | `version.py` sets the version; `test-ui.cjs` checks the interface in headless Chromium |
 | `.github/workflows/build.yml` | Builds for all three systems on every push to `main` |
 
 ## Getting a build
 
-Every push to `main` builds on GitHub Actions: open the run under **Actions** and download the file for your system
-from **Artifacts**. A tag like `v0.2.0` also creates a draft release with the installers.
+Every push to `main` builds on GitHub Actions; the files are under the run's **Artifacts**. Each version is released on Forgejo
+from those files.
 
-- Windows: `memory-archive.exe` runs as is (portable); the `.msi` / setup `.exe` install it.
-- macOS: the `.dmg` (one app for Intel and Apple silicon). Unsigned for now: right-click → Open the first time.
-- Linux: the `.AppImage` runs as is; `.deb` and `.rpm` install it.
+- Windows: the setup `.exe` installs it; the portable `.exe` runs as is. Not signed, so SmartScreen asks: More info → Run anyway.
+- macOS: the `.dmg` (one app for Intel and Apple silicon). Not notarized, so the first start needs System Settings → Privacy &
+  Security → Open Anyway.
+- Linux: the `.AppImage` runs as is; `.deb` and `.rpm` install it; `packaging/arch/PKGBUILD` makes a pacman package.
+
+## Where the library is
+
+A portable copy keeps it in `Memory Archive Data` next to the app. An installed one uses the system's app data folder
+(`space.zangetsu.memoryarchive`); the status bar shows which. In it: `library.json`, `library.json.bak` (the save before), `covers/`,
+`Exports/`, `Game list/`, and `Backups/`: one copy a day, and any version that was damaged or changed outside the app. To go back to a
+backup, close the app and put the copy in place of `library.json`.
 
 ## Working on it locally
 
 The interface can be opened straight in a browser (`ui/index.html`) for layout work; data then lives in the browser.
 Running the real app locally needs Rust and the Tauri prerequisites (https://tauri.app/start/prerequisites/), then
 `npm ci` and `npm run tauri dev`.
+
+Tests: `cargo test` in `src-tauri/` (files, imports, game list) and `node tools/test-ui.cjs` (interface).
