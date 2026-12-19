@@ -6,6 +6,29 @@ the git tag `vX.Y.Z`. (Builds up to 0.4.0 were handed out under their dates, sho
 
 ## Unreleased
 
+## 0.9.0 pre-alpha (2026-12-20)
+
+### Added
+- A theme button in the toolbar: System, Light or Dark, and under it the themes, with a picture of each.
+- Themes of your own are now written as CSS in a sheet at the side, with the whole app wearing the theme as you type. It's
+  the format qui and shadcn/ui use, so themes made for those can be pasted in. "Copy AI prompt" copies instructions an AI
+  chat can write one from. A theme can hold a light and a dark side, fonts, corners and chart colours. Themes made in 0.8.0
+  are carried over.
+
+### Changed
+- Settings has tabs: Themes, Library, Prices, Covers and details, Barcodes, Import and export, About. It opens on the one
+  used last. The pictures for System, Light and Dark fill the width.
+- The standard look is plainer: one flat toolbar, text tabs, drawn icons for the views, thin lines in place of shadows and
+  see-through bars, small corners, tighter rows, shorter texts. The four totals in Stats are one strip.
+- Covers are loaded once. Going to another view or tab and back shows the same pictures at once, without fading in again.
+  Small copies are kept on disk (about 15 KB each) for the grid, the list and the Wall.
+- VHS: the date stamp is in the toolbar's empty corner, off the titles.
+
+### Fixed
+- VHS was slow: the static, scanlines, tint and dark corners are drawn in far fewer layers, and hold still while you scroll
+  or turn the Wall.
+- Changing view or tab froze the window for up to half a second with large collections.
+
 ## 0.8.0 pre-alpha (2026-12-19)
 
 ### Added

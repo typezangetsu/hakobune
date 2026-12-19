@@ -277,8 +277,29 @@ fn get_cover(dir: State<'_, DataDir>, name: String) -> Result<Response, String> 
         .map_err(|e| e.to_string())
 }
 
+/// Small copies of the covers, for the views that show many at once. The page makes them; losing them costs nothing.
+fn small_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
+    Ok(dir.join("covers").join("small").join(plain_name(name)?))
+}
+
+#[tauri::command(async)]
+fn put_small(dir: State<'_, DataDir>, request: Request) -> Result<(), String> {
+    let (name, bytes) = named_bytes(&request)?;
+    fs::create_dir_all(dir.0.join("covers").join("small")).map_err(|e| e.to_string())?;
+    fs::write(small_path(&dir.0, name)?, bytes).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn small_covers(dir: State<'_, DataDir>) -> Vec<String> {
+    let Ok(files) = fs::read_dir(dir.0.join("covers").join("small")) else {
+        return Vec::new();
+    };
+    files.flatten().filter_map(|f| f.file_name().into_string().ok()).collect()
+}
+
 #[tauri::command]
 fn del_cover(dir: State<'_, DataDir>, name: String) -> Result<(), String> {
+    let _ = fs::remove_file(small_path(&dir.0, &name)?);
     match fs::remove_file(cover_path(&dir.0, &name)?) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
@@ -517,7 +538,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            info, covers_dir, load, save, put_cover, get_cover, del_cover, export_file, show_exports, fetch_image,
+            info, covers_dir, load, save, put_cover, get_cover, del_cover, put_small, small_covers, export_file, show_exports, fetch_image,
             open_import, fetch_text, open_search, export_bytes, games_status, games_fetch,
             games_platform
         ])
@@ -576,7 +597,7 @@ mod tests {
     fn names_cannot_leave_their_folder() {
         let dir = folder("names");
         for bad in ["", "..", "../x", "a/b", "a\\b", ".hidden", "C:x"] {
-            assert!(cover_path(&dir, bad).is_err() && export_path(&dir, bad).is_err(), "{bad}");
+            assert!(cover_path(&dir, bad).is_err() && small_path(&dir, bad).is_err() && export_path(&dir, bad).is_err(), "{bad}");
         }
         assert!(cover_path(&dir, "abc-1.webp").is_ok());
         let _ = fs::remove_dir_all(&dir);

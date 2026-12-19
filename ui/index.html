@@ -9,6 +9,8 @@
 <script src="theme.js"></script>
 </head>
 <body>
+<!-- the toolbar's icons, and the app drawn small for the themes; pv-app takes its colours from the theme -->
+<svg class="pv-defs" width="0" height="0" aria-hidden="true"><symbol id="pv-app" viewBox="0 0 160 100"><rect class="pv-bg" width="160" height="100"/><rect class="pv-bar" width="160" height="17"/><rect class="pv-line" y="17" width="160" height=".75"/><rect class="pv-fill" x="8" y="4.5" width="50" height="8.5" rx="3"/><rect class="pv-sel" x="9.25" y="5.75" width="16" height="6" rx="2"/><rect class="pv-ink" x="12.25" y="7.75" width="10" height="2" rx="1"/><rect class="pv-i2" x="29" y="7.75" width="9" height="2" rx="1"/><rect class="pv-i2" x="43" y="7.75" width="11" height="2" rx="1"/><rect class="pv-fill" x="64" y="4.5" width="52" height="8.5" rx="3"/><rect class="pv-acc" x="132" y="4.5" width="20" height="8.5" rx="3"/><rect x="8" y="26" width="24" height="32" rx="2.5" fill="#b8433f"/><rect class="pv-i2" x="8" y="61.5" width="19" height="2.5" rx="1.25"/><rect x="38" y="26" width="24" height="32" rx="2.5" fill="#3f6fb0"/><rect class="pv-i2" x="38" y="61.5" width="14" height="2.5" rx="1.25"/><rect x="68" y="26" width="24" height="32" rx="2.5" fill="#d39a3a"/><rect class="pv-i2" x="68" y="61.5" width="21" height="2.5" rx="1.25"/><rect x="98" y="26" width="24" height="32" rx="2.5" fill="#4b8f5c"/><rect class="pv-i2" x="98" y="61.5" width="16" height="2.5" rx="1.25"/><rect x="128" y="26" width="24" height="32" rx="2.5" fill="#7a56a6"/><rect class="pv-i2" x="128" y="61.5" width="18" height="2.5" rx="1.25"/><rect x="8" y="72" width="24" height="32" rx="2.5" fill="#d39a3a"/><rect x="38" y="72" width="24" height="32" rx="2.5" fill="#4b8f5c"/><rect x="68" y="72" width="24" height="32" rx="2.5" fill="#7a56a6"/><rect x="98" y="72" width="24" height="32" rx="2.5" fill="#b8433f"/><rect x="128" y="72" width="24" height="32" rx="2.5" fill="#3f6fb0"/></symbol><symbol id="pv-vhs" viewBox="0 0 160 100"><rect width="160" height="100" fill="#c0c0c0"/><rect x="5" y="4" width="18" height="14" fill="#c0c0c0"/><path d="M5.5 17.5V4.5H22.5" fill="none" stroke="#6f6f6f"/><path d="M22.5 4.5V17.5H5.5" fill="none" stroke="#fff"/><rect x="25" y="4" width="18" height="14" fill="#c0c0c0"/><path d="M25.5 17.5V4.5H42.5" fill="none" stroke="#fff"/><path d="M42.5 4.5V17.5H25.5" fill="none" stroke="#6f6f6f"/><rect x="45" y="4" width="18" height="14" fill="#c0c0c0"/><path d="M45.5 17.5V4.5H62.5" fill="none" stroke="#fff"/><path d="M62.5 4.5V17.5H45.5" fill="none" stroke="#6f6f6f"/><path d="M9 7h4v7H9zM14.5 7h4v7h-4z" fill="#2c5fb5"/><path d="M29 7h10v7H29z" fill="#c4202c"/><path d="M49 7h10M49 10.5h10M49 14h10" stroke="#303030" stroke-width="2"/><rect x="70" y="6" width="85" height="10" fill="#fff"/><path d="M70.5 15.5V6.5H154.5" fill="none" stroke="#6f6f6f"/><path d="M154.5 6.5V15.5H70.5" fill="none" stroke="#fff"/><rect x="5" y="23" width="30" height="9" fill="#c0c0c0"/><path d="M5.5 31.5V23.5H34.5" fill="none" stroke="#fff"/><path d="M34.5 23.5V31.5H5.5" fill="none" stroke="#6f6f6f"/><path d="M10 27.5h18" stroke="#000" stroke-width="2"/><path d="M42 28h14M64 28h18" stroke="#555" stroke-width="2"/><rect x="5" y="32" width="150" height="58" fill="#fff"/><path d="M5.5 89.5V32.5H154.5" fill="none" stroke="#6f6f6f"/><path d="M154.5 32.5V89.5H5.5" fill="none" stroke="#fff"/><rect x="11.0" y="38" width="23" height="30" rx="0" fill="#8f6a72"/><rect class="pv-k" x="11.0" y="71.5" width="19" height="2.5" rx="0"/><rect x="39.75" y="38" width="23" height="30" rx="0" fill="#6b86a8"/><rect class="pv-k" x="39.75" y="71.5" width="14" height="2.5" rx="0"/><rect x="68.5" y="38" width="23" height="30" rx="0" fill="#a89a7c"/><rect class="pv-k" x="68.5" y="71.5" width="21" height="2.5" rx="0"/><rect x="97.25" y="38" width="23" height="30" rx="0" fill="#6f8f86"/><rect class="pv-k" x="97.25" y="71.5" width="16" height="2.5" rx="0"/><rect x="126.0" y="38" width="23" height="30" rx="0" fill="#85789f"/><rect class="pv-k" x="126.0" y="71.5" width="18" height="2.5" rx="0"/><rect x="11.0" y="80" width="23" height="9" rx="0" fill="#a89a7c"/><rect x="39.75" y="80" width="23" height="9" rx="0" fill="#6f8f86"/><rect x="68.5" y="80" width="23" height="9" rx="0" fill="#85789f"/><rect x="97.25" y="80" width="23" height="9" rx="0" fill="#8f6a72"/><rect x="126.0" y="80" width="23" height="9" rx="0" fill="#6b86a8"/><path d="M5 95h150" stroke="#8a8a8a" stroke-width="2" stroke-dasharray="26 8"/><rect width="160" height="100" fill="#5878a8" opacity=".16"/></symbol><symbol id="pv-crystal" viewBox="0 0 160 100"><defs><linearGradient id="pv-iris"><stop stop-color="#2ef2d0"/><stop offset=".3" stop-color="#7fb8ff"/><stop offset=".55" stop-color="#a99bff"/><stop offset=".8" stop-color="#ff8ad8"/><stop offset="1" stop-color="#ffd98a"/></linearGradient></defs><rect width="160" height="100" fill="#07060d"/><rect x="8" y="6.5" width="40" height="4" fill="url(#pv-iris)"/><rect x="56.5" y="4.5" width="68" height="8" fill="#0e0c17" stroke="#454a78"/><rect x="132" y="4" width="20" height="9" fill="#a5b4ff"/><rect x="8" y="18" width="32" height="9" fill="url(#pv-iris)"/><rect x="12" y="21.5" width="22" height="2" fill="#07060d"/><path d="M46 22.5h18M72 22.5h14" stroke="#737ba4" stroke-width="2"/><path d="M0 27.5h160" stroke="#353960"/><rect x="8" y="35" width="24" height="32" rx="0" fill="#1d3550" stroke="#5a62a0"/><rect class="pv-c" x="8" y="70.5" width="19" height="2.5" rx="0"/><rect x="38" y="35" width="24" height="32" rx="0" fill="#3a2350" stroke="#5a62a0"/><rect class="pv-c" x="38" y="70.5" width="14" height="2.5" rx="0"/><rect x="68" y="35" width="24" height="32" rx="0" fill="#164a4a" stroke="#5a62a0"/><rect class="pv-c" x="68" y="70.5" width="21" height="2.5" rx="0"/><rect x="98" y="35" width="24" height="32" rx="0" fill="#4a2340" stroke="#5a62a0"/><rect class="pv-c" x="98" y="70.5" width="16" height="2.5" rx="0"/><rect x="128" y="35" width="24" height="32" rx="0" fill="#2a2c66" stroke="#5a62a0"/><rect class="pv-c" x="128" y="70.5" width="18" height="2.5" rx="0"/><rect x="8" y="81" width="24" height="32" rx="0" fill="#164a4a" stroke="#5a62a0"/><rect x="38" y="81" width="24" height="32" rx="0" fill="#4a2340" stroke="#5a62a0"/><rect x="68" y="81" width="24" height="32" rx="0" fill="#2a2c66" stroke="#5a62a0"/><rect x="98" y="81" width="24" height="32" rx="0" fill="#1d3550" stroke="#5a62a0"/><rect x="128" y="81" width="24" height="32" rx="0" fill="#3a2350" stroke="#5a62a0"/><path d="M7 43v-9h9M33 59v9h-9" fill="none" stroke="#a5b4ff" stroke-width="2"/></symbol><symbol id="i-wall" viewBox="0 0 16 16"><rect x="5.5" y="4.5" width="5" height="7"/><path d="M3.5 5.5h-2v5h2M12.500 5.500h2v5h-2"/></symbol><symbol id="i-grid" viewBox="0 0 16 16"><rect x="2.500" y="2.500" width="4" height="4.500"/><rect x="9.500" y="2.500" width="4" height="4.500"/><rect x="2.500" y="9.500" width="4" height="4"/><rect x="9.500" y="9.500" width="4" height="4"/></symbol><symbol id="i-list" viewBox="0 0 16 16"><path d="M2.500 4h1M6 4h7.500M2.500 8h1M6 8h7.500M2.500 12h1M6 12h7.500"/></symbol><symbol id="i-stats" viewBox="0 0 16 16"><path d="M2.500 13.500h11M4.500 11V7.500M8 11V3M11.500 11V5.500"/></symbol><symbol id="i-theme" viewBox="0 0 16 16"><path d="M8 2a6 6 0 1 0 0 12c1.200 0 1.500-.8 1.200-1.700-.4-1.200.3-2.100 1.500-2.100h1.500c1.100 0 1.800-.8 1.800-2C14 4.600 11.300 2 8 2Z"/><path d="M5 8.500h.01M6.500 5.300h.01M10 5.300h.01" stroke-width="1.800"/></symbol><symbol id="i-gear" viewBox="0 0 16 16"><path d="M2.500 4.500h6M12 4.500h1.500M2.500 11.500H4M7.500 11.500h6"/><circle cx="10.200" cy="4.500" r="1.700"/><circle cx="5.800" cy="11.500" r="1.700"/></symbol><symbol id="i-close" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></symbol><symbol id="i-down" viewBox="0 0 16 16"><path d="m4.500 6.500 3.500 3.500 3.500-3.500"/></symbol><symbol id="i-check" viewBox="0 0 16 16"><path d="m3.500 8.500 3 3 6-7"/></symbol><symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.500v9M3.500 8h9"/></symbol><symbol id="i-edit" viewBox="0 0 16 16"><path d="m3 13 .6-2.800L10.800 3 13 5.200l-7.200 7.200L3 13Z"/></symbol><symbol id="i-bin" viewBox="0 0 16 16"><path d="M3 4.500h10M6.500 4.500v-2h3v2M4.500 4.500l.5 9h6l.5-9"/></symbol><symbol id="i-system" viewBox="0 0 16 16"><path d="M2.500 3.500h11v7h-11zM6 13.500h4M8 10.500v3"/></symbol><symbol id="i-light" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.700"/><path d="M8 1.500v1.200M8 13.300v1.200M1.500 8h1.200M13.300 8h1.200M3.400 3.400l.8.8M11.800 11.800l.8.8M3.400 12.600l.8-.8M11.800 4.200l.8-.8"/></symbol><symbol id="i-dark" viewBox="0 0 16 16"><path d="M13 9.700A5.500 5.500 0 0 1 6.300 3a5.500 5.500 0 1 0 6.700 6.700Z"/></symbol></svg>
 <header class="bar">
   <div class="tabs" role="tablist" aria-label="Collection">
     <button role="tab" type="button" data-col="games" aria-selected="true">Games <span class="n" id="n-games"></span></button>
@@ -18,22 +20,23 @@
   </div>
   <div class="shelf" role="group" aria-label="Show">
     <button type="button" role="radio" data-shelf="owned" aria-checked="true"><span id="list-name">Collection</span></button>
-    <button type="button" class="more" id="list-menu-btn" aria-haspopup="true" aria-expanded="false" aria-label="Collections: switch, add, rename" title="Collections: switch, add, rename">▾</button>
+    <button type="button" class="more" id="list-menu-btn" aria-haspopup="true" aria-expanded="false" aria-label="Collections: switch, add, rename" title="Collections: switch, add, rename"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></button>
     <button type="button" role="radio" data-shelf="wish" aria-checked="false">Wishlist <span class="n" id="n-wish"></span></button>
     <button type="button" role="radio" data-shelf="sold" id="shelf-sold" aria-checked="false" hidden>Sold <span class="n" id="n-sold"></span></button>
   </div>
   <input id="q" class="search" type="search" placeholder="Search" aria-label="Search this collection" autocomplete="off" spellcheck="false">
   <div class="seg" role="radiogroup" aria-label="View">
-    <button type="button" role="radio" data-view="wall" aria-checked="true" title="Wall: covers only, drag in any direction">Wall</button>
-    <button type="button" role="radio" data-view="grid" aria-checked="false" title="Grid">Grid</button>
-    <button type="button" role="radio" data-view="list" aria-checked="false" title="List">List</button>
-    <button type="button" role="radio" data-view="stats" aria-checked="false" title="Stats">Stats</button>
+    <button type="button" role="radio" data-view="wall" aria-checked="true" title="Wall"><svg class="i" aria-hidden="true"><use href="#i-wall"/></svg><span>Wall</span></button>
+    <button type="button" role="radio" data-view="grid" aria-checked="false" title="Grid"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg><span>Grid</span></button>
+    <button type="button" role="radio" data-view="list" aria-checked="false" title="List"><svg class="i" aria-hidden="true"><use href="#i-list"/></svg><span>List</span></button>
+    <button type="button" role="radio" data-view="stats" aria-checked="false" title="Stats"><svg class="i" aria-hidden="true"><use href="#i-stats"/></svg><span>Stats</span></button>
   </div>
   <select id="show" class="show" aria-label="Show only one status" title="Show only one status" hidden></select>
   <label class="sort">Sort
     <select id="sort" aria-label="Sort by"></select>
   </label>
-  <button type="button" class="icon gear" id="settings-btn" aria-label="Settings" title="Settings" aria-haspopup="dialog">⚙</button>
+  <button type="button" class="tool" id="theme-btn" aria-label="Theme" title="Theme" aria-haspopup="dialog" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-theme"/></svg></button>
+  <button type="button" class="tool gear" id="settings-btn" aria-label="Settings" title="Settings" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg></button>
   <button type="button" class="btn primary" id="add">Add</button>
   <button type="button" class="static-btn" id="static-btn" aria-pressed="true">Static</button>
 </header>
@@ -56,7 +59,7 @@
   <form id="form" autocomplete="off" novalidate>
     <div class="panel-head">
       <h2 id="panel-title"></h2>
-      <button type="button" class="icon" id="close" aria-label="Close (Esc)">✕</button>
+      <button type="button" class="icon" id="close" aria-label="Close (Esc)"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <div class="panel-body" id="panel-body">
     <div class="cover-edit">
@@ -93,6 +96,31 @@
 </aside>
 
 <div class="menu" id="list-menu" hidden role="dialog" aria-label="Collections"></div>
+<div class="menu theme-menu" id="theme-menu" hidden role="dialog" aria-label="Theme">
+  <p class="menu-head">Mode</p>
+  <div class="modes" role="radiogroup" aria-label="Mode">
+    <button type="button" role="radio" data-mode="system"><svg class="i" aria-hidden="true"><use href="#i-system"/></svg>System</button>
+    <button type="button" role="radio" data-mode="light"><svg class="i" aria-hidden="true"><use href="#i-light"/></svg>Light</button>
+    <button type="button" role="radio" data-mode="dark"><svg class="i" aria-hidden="true"><use href="#i-dark"/></svg>Dark</button>
+  </div>
+  <hr>
+  <p class="menu-head">Theme</p>
+  <div class="theme-rows" id="theme-rows" role="radiogroup" aria-label="Theme"></div>
+  <hr>
+  <button type="button" class="menu-row" id="theme-new"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span class="menu-t">New theme</span></button>
+  <button type="button" class="menu-row" id="theme-all"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg><span class="menu-t">All themes</span></button>
+</div>
+<aside class="sheet" id="theme-sheet" aria-labelledby="sheet-title" inert>
+  <form id="theme-form" autocomplete="off" novalidate>
+    <div class="panel-head"><h2 id="sheet-title">New theme</h2><button type="button" class="icon" id="sheet-close" aria-label="Close without saving (Esc)"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="sheet-body">
+      <label class="field"><span>Name</span><input id="sheet-name" maxlength="40" placeholder="My theme" spellcheck="false"></label>
+      <label class="field sheet-css"><span>CSS</span><textarea id="sheet-css" wrap="off" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="/* @name: My theme */&#10;:root { … }&#10;.dark { … }"></textarea></label>
+      <p class="sheet-note" id="sheet-note" role="status"></p>
+    </div>
+    <div class="panel-foot"><button type="button" class="btn quiet" id="sheet-prompt" title="Instructions an AI chat can write a theme from">Copy AI prompt</button><span class="grow"></span><button type="button" class="btn" id="sheet-cancel">Cancel</button><button type="submit" class="btn primary" id="sheet-save">Save</button></div>
+  </form>
+</aside>
 <div class="bulk" id="bulk" hidden role="region" aria-label="Edit the selected items">
   <span class="bulk-n" id="bulk-n"></span>
   <label id="bulk-region-wrap">Region <select id="bulk-region"></select></label>
@@ -151,64 +179,62 @@
   <form method="dialog" class="settings-card">
     <div class="settings-head">
       <h2 id="settings-title">Settings</h2>
-      <button class="icon" value="close" aria-label="Close (Esc)">✕</button>
+      <button class="icon" value="close" aria-label="Close (Esc)"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
-    <div class="settings-body">
-      <section>
-        <h3>Appearance</h3>
-        <div class="theme-pick" role="radiogroup" aria-label="Appearance">
-          <button type="button" role="radio" data-theme="system" aria-checked="true"><span class="sw sw-system"></span>Match the system</button>
-          <button type="button" role="radio" data-theme="light" aria-checked="false"><span class="sw sw-light"></span>Light</button>
-          <button type="button" role="radio" data-theme="dark" aria-checked="false"><span class="sw sw-dark"></span>Dark</button>
-        </div>
-        <div class="looks" id="looks">
-          <span class="looks-label" id="looks-label">Theme</span>
-          <button type="button" class="looks-btn" id="looks-btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="looks-label looks-now"><span id="looks-now"></span></button>
-          <div class="looks-menu" id="looks-menu" role="listbox" aria-labelledby="looks-label" hidden></div>
-          <button type="button" class="btn small" id="look-edit" hidden>Edit…</button>
-        </div>
-        <div class="look-form" id="look-form" role="group" aria-label="Your own theme" hidden>
-          <label class="look-name">Name <input type="text" id="look-name" maxlength="40" autocomplete="off" spellcheck="false"></label>
-          <div class="look-colours" id="look-colours"></div>
-          <p class="hint" id="look-hint" aria-live="polite"></p>
-          <div class="row"><button type="button" class="btn small primary" id="look-save">Save theme</button><button type="button" class="btn small" id="look-cancel">Cancel</button><button type="button" class="btn small quiet danger" id="look-remove">Remove</button></div>
-        </div>
-        <!-- the app drawn small, for the list of themes; pv-app takes its colours from the theme -->
-        <svg class="pv-defs" width="0" height="0" aria-hidden="true"><symbol id="pv-app" viewBox="0 0 160 100"><rect class="pv-bg" width="160" height="100"/><rect class="pv-bar" width="160" height="17"/><rect class="pv-line" y="17" width="160" height=".75"/><rect class="pv-fill" x="8" y="4.5" width="50" height="8.5" rx="3"/><rect class="pv-sel" x="9.25" y="5.75" width="16" height="6" rx="2"/><rect class="pv-ink" x="12.25" y="7.75" width="10" height="2" rx="1"/><rect class="pv-i2" x="29" y="7.75" width="9" height="2" rx="1"/><rect class="pv-i2" x="43" y="7.75" width="11" height="2" rx="1"/><rect class="pv-fill" x="64" y="4.5" width="52" height="8.5" rx="3"/><rect class="pv-acc" x="132" y="4.5" width="20" height="8.5" rx="3"/><rect x="8" y="26" width="24" height="32" rx="2.5" fill="#b8433f"/><rect class="pv-i2" x="8" y="61.5" width="19" height="2.5" rx="1.25"/><rect x="38" y="26" width="24" height="32" rx="2.5" fill="#3f6fb0"/><rect class="pv-i2" x="38" y="61.5" width="14" height="2.5" rx="1.25"/><rect x="68" y="26" width="24" height="32" rx="2.5" fill="#d39a3a"/><rect class="pv-i2" x="68" y="61.5" width="21" height="2.5" rx="1.25"/><rect x="98" y="26" width="24" height="32" rx="2.5" fill="#4b8f5c"/><rect class="pv-i2" x="98" y="61.5" width="16" height="2.5" rx="1.25"/><rect x="128" y="26" width="24" height="32" rx="2.5" fill="#7a56a6"/><rect class="pv-i2" x="128" y="61.5" width="18" height="2.5" rx="1.25"/><rect x="8" y="72" width="24" height="32" rx="2.5" fill="#d39a3a"/><rect x="38" y="72" width="24" height="32" rx="2.5" fill="#4b8f5c"/><rect x="68" y="72" width="24" height="32" rx="2.5" fill="#7a56a6"/><rect x="98" y="72" width="24" height="32" rx="2.5" fill="#b8433f"/><rect x="128" y="72" width="24" height="32" rx="2.5" fill="#3f6fb0"/></symbol><symbol id="pv-vhs" viewBox="0 0 160 100"><rect width="160" height="100" fill="#c0c0c0"/><rect x="5" y="4" width="18" height="14" fill="#c0c0c0"/><path d="M5.5 17.5V4.5H22.5" fill="none" stroke="#6f6f6f"/><path d="M22.5 4.5V17.5H5.5" fill="none" stroke="#fff"/><rect x="25" y="4" width="18" height="14" fill="#c0c0c0"/><path d="M25.5 17.5V4.5H42.5" fill="none" stroke="#fff"/><path d="M42.5 4.5V17.5H25.5" fill="none" stroke="#6f6f6f"/><rect x="45" y="4" width="18" height="14" fill="#c0c0c0"/><path d="M45.5 17.5V4.5H62.5" fill="none" stroke="#fff"/><path d="M62.5 4.5V17.5H45.5" fill="none" stroke="#6f6f6f"/><path d="M9 7h4v7H9zM14.5 7h4v7h-4z" fill="#2c5fb5"/><path d="M29 7h10v7H29z" fill="#c4202c"/><path d="M49 7h10M49 10.5h10M49 14h10" stroke="#303030" stroke-width="2"/><rect x="70" y="6" width="85" height="10" fill="#fff"/><path d="M70.5 15.5V6.5H154.5" fill="none" stroke="#6f6f6f"/><path d="M154.5 6.5V15.5H70.5" fill="none" stroke="#fff"/><rect x="5" y="23" width="30" height="9" fill="#c0c0c0"/><path d="M5.5 31.5V23.5H34.5" fill="none" stroke="#fff"/><path d="M34.5 23.5V31.5H5.5" fill="none" stroke="#6f6f6f"/><path d="M10 27.5h18" stroke="#000" stroke-width="2"/><path d="M42 28h14M64 28h18" stroke="#555" stroke-width="2"/><rect x="5" y="32" width="150" height="58" fill="#fff"/><path d="M5.5 89.5V32.5H154.5" fill="none" stroke="#6f6f6f"/><path d="M154.5 32.5V89.5H5.5" fill="none" stroke="#fff"/><rect x="11.0" y="38" width="23" height="30" rx="0" fill="#8f6a72"/><rect class="pv-k" x="11.0" y="71.5" width="19" height="2.5" rx="0"/><rect x="39.75" y="38" width="23" height="30" rx="0" fill="#6b86a8"/><rect class="pv-k" x="39.75" y="71.5" width="14" height="2.5" rx="0"/><rect x="68.5" y="38" width="23" height="30" rx="0" fill="#a89a7c"/><rect class="pv-k" x="68.5" y="71.5" width="21" height="2.5" rx="0"/><rect x="97.25" y="38" width="23" height="30" rx="0" fill="#6f8f86"/><rect class="pv-k" x="97.25" y="71.5" width="16" height="2.5" rx="0"/><rect x="126.0" y="38" width="23" height="30" rx="0" fill="#85789f"/><rect class="pv-k" x="126.0" y="71.5" width="18" height="2.5" rx="0"/><rect x="11.0" y="80" width="23" height="9" rx="0" fill="#a89a7c"/><rect x="39.75" y="80" width="23" height="9" rx="0" fill="#6f8f86"/><rect x="68.5" y="80" width="23" height="9" rx="0" fill="#85789f"/><rect x="97.25" y="80" width="23" height="9" rx="0" fill="#8f6a72"/><rect x="126.0" y="80" width="23" height="9" rx="0" fill="#6b86a8"/><path d="M5 95h150" stroke="#8a8a8a" stroke-width="2" stroke-dasharray="26 8"/><rect width="160" height="100" fill="#5878a8" opacity=".16"/></symbol><symbol id="pv-crystal" viewBox="0 0 160 100"><defs><linearGradient id="pv-iris"><stop stop-color="#2ef2d0"/><stop offset=".3" stop-color="#7fb8ff"/><stop offset=".55" stop-color="#a99bff"/><stop offset=".8" stop-color="#ff8ad8"/><stop offset="1" stop-color="#ffd98a"/></linearGradient></defs><rect width="160" height="100" fill="#07060d"/><rect x="8" y="6.5" width="40" height="4" fill="url(#pv-iris)"/><rect x="56.5" y="4.5" width="68" height="8" fill="#0e0c17" stroke="#454a78"/><rect x="132" y="4" width="20" height="9" fill="#a5b4ff"/><rect x="8" y="18" width="32" height="9" fill="url(#pv-iris)"/><rect x="12" y="21.5" width="22" height="2" fill="#07060d"/><path d="M46 22.5h18M72 22.5h14" stroke="#737ba4" stroke-width="2"/><path d="M0 27.5h160" stroke="#353960"/><rect x="8" y="35" width="24" height="32" rx="0" fill="#1d3550" stroke="#5a62a0"/><rect class="pv-c" x="8" y="70.5" width="19" height="2.5" rx="0"/><rect x="38" y="35" width="24" height="32" rx="0" fill="#3a2350" stroke="#5a62a0"/><rect class="pv-c" x="38" y="70.5" width="14" height="2.5" rx="0"/><rect x="68" y="35" width="24" height="32" rx="0" fill="#164a4a" stroke="#5a62a0"/><rect class="pv-c" x="68" y="70.5" width="21" height="2.5" rx="0"/><rect x="98" y="35" width="24" height="32" rx="0" fill="#4a2340" stroke="#5a62a0"/><rect class="pv-c" x="98" y="70.5" width="16" height="2.5" rx="0"/><rect x="128" y="35" width="24" height="32" rx="0" fill="#2a2c66" stroke="#5a62a0"/><rect class="pv-c" x="128" y="70.5" width="18" height="2.5" rx="0"/><rect x="8" y="81" width="24" height="32" rx="0" fill="#164a4a" stroke="#5a62a0"/><rect x="38" y="81" width="24" height="32" rx="0" fill="#4a2340" stroke="#5a62a0"/><rect x="68" y="81" width="24" height="32" rx="0" fill="#2a2c66" stroke="#5a62a0"/><rect x="98" y="81" width="24" height="32" rx="0" fill="#1d3550" stroke="#5a62a0"/><rect x="128" y="81" width="24" height="32" rx="0" fill="#3a2350" stroke="#5a62a0"/><path d="M7 43v-9h9M33 59v9h-9" fill="none" stroke="#a5b4ff" stroke-width="2"/></symbol></svg>
+    <div class="settings-main">
+      <div class="settings-nav" id="settings-nav" role="tablist" aria-label="Settings" aria-orientation="vertical">
+        <button type="button" role="tab" id="st-themes" data-tab="themes" aria-controls="sp-themes">Themes</button>
+        <button type="button" role="tab" id="st-library" data-tab="library" aria-controls="sp-library">Library</button>
+        <button type="button" role="tab" id="st-prices" data-tab="prices" aria-controls="sp-prices">Prices</button>
+        <button type="button" role="tab" id="st-covers" data-tab="covers" aria-controls="sp-covers">Covers and details</button>
+        <button type="button" role="tab" id="st-barcodes" data-tab="barcodes" aria-controls="sp-barcodes">Barcodes</button>
+        <button type="button" role="tab" id="st-data" data-tab="data" aria-controls="sp-data">Import and export</button>
+        <button type="button" role="tab" id="st-about" data-tab="about" aria-controls="sp-about">About</button>
+      </div>
+      <div class="settings-body" id="settings-body">
+      <section role="tabpanel" id="sp-themes" aria-labelledby="st-themes" hidden>
+        <h3>Mode</h3>
+        <div class="theme-pick" role="radiogroup" aria-label="Mode"><button type="button" role="radio" data-mode="system"><span class="sw sw-system"></span>Match the system</button><button type="button" role="radio" data-mode="light"><span class="sw sw-light"></span>Light</button><button type="button" role="radio" data-mode="dark"><span class="sw sw-dark"></span>Dark</button></div>
+        <h3>Theme</h3>
+        <div class="theme-tiles" id="theme-tiles" role="radiogroup" aria-label="Theme"></div>
+        <div class="row"><button type="button" class="btn small" id="tiles-new"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>New theme</button><button type="button" class="btn small quiet" id="tiles-prompt">Copy AI prompt</button></div>
+        <p class="hint">A theme is a CSS text. Themes made for qui or shadcn/ui can be pasted in.</p>
         <fieldset class="opts" id="vhs-opts">
-          <legend>VHS footage, laid over the whole window like a camcorder recording</legend>
-          <label class="check">Strength <select id="vhs-fx" data-vhs="fx"><option value="full">Full</option><option value="light">Light: easier to read</option><option value="off">Off: only the layout</option></select></label>
-          <label class="check"><input type="checkbox" id="vhs-noise" data-vhs="noise"> Static (also on the toolbar)</label>
+          <legend>VHS footage</legend>
+          <label class="check">Strength <select id="vhs-fx" data-vhs="fx"><option value="full">Full</option><option value="light">Light</option><option value="off">Off</option></select></label>
+          <label class="check"><input type="checkbox" id="vhs-noise" data-vhs="noise"> Static</label>
           <label class="check"><input type="checkbox" id="vhs-hs" data-vhs="hs"> Head-switching lines along the bottom</label>
           <label class="check"><input type="checkbox" id="vhs-scan" data-vhs="scan"> Scanlines</label>
           <label class="check"><input type="checkbox" id="vhs-stamp" data-vhs="stamp"> Camcorder date stamp</label>
         </fieldset>
       </section>
-      <section>
+      <section role="tabpanel" id="sp-library" aria-labelledby="st-library" hidden>
         <h3>Tabs</h3>
-        <p class="hint">Hidden tabs keep everything in them; show them again any time. To add or rename a collection, use the ▾ next to its name at the top.</p>
+        <p class="hint">Hiding a tab keeps what is in it.</p>
         <div class="opts" id="col-toggles"></div>
+        <h3>Wall</h3>
+        <div class="opts"><label class="check"><input type="checkbox" id="wall-label-on"> Show the title under the middle cover</label></div>
       </section>
-      <section>
-        <h3>Prices</h3>
+      <section role="tabpanel" id="sp-prices" aria-labelledby="st-prices" hidden>
+        <h3>Currency</h3>
         <div class="opts"><label class="check">Show prices in <select id="money-cur"><option value="EUR">Euro (€)</option><option value="USD">US dollar ($)</option><option value="JPY">Japanese yen (¥)</option></select></label></div>
-        <p class="hint">Every price, current value and profit is converted to this currency at the European Central Bank's rate of the day. An item bought in another currency can keep it: choose it under Currency in that item's panel. <span id="money-rate"></span></p>
+        <p class="hint">Other currencies are converted at the European Central Bank's daily rate. <span id="money-rate"></span></p>
         <h4>Current values</h4>
-        <p class="hint">Without a subscription, current values come from your PriceCharting collection export: export it again and import it whenever you want fresh values. Automatic updates need a PriceCharting API subscription (paid); paste its token here and values update once a day.</p>
+        <p class="hint">With a PriceCharting subscription, values update once a day. Without one, import a PriceCharting export whenever you want fresh values.</p>
         <div class="opts">
           <label class="check key">PriceCharting API token <input type="password" data-key="pricecharting" id="key-pricecharting" autocomplete="off" spellcheck="false" placeholder="Paid subscription"></label>
           <span class="hint" id="pc-status"></span>
           <label class="check"><input type="checkbox" id="money-remind"> Remind me to update current values when they're older than <input type="number" id="money-remind-days" class="days" min="1" max="365" step="1"> days (only without a token)</label>
         </div>
       </section>
-      <section>
-        <h3>Covers and details</h3>
+      <section role="tabpanel" id="sp-covers" aria-labelledby="st-covers" hidden>
+        <h3>Lookups</h3>
         <div class="opts"><label class="check"><input type="checkbox" id="auto-lookup"> Look up the cover and details when I add a title</label></div>
         <div id="game-list"></div>
         <div class="row"><button type="button" class="btn small" id="fill-covers"></button></div>
-        <p class="hint">Game boxes and details come from the LaunchBox Games Database; movies, series and consoles from Wikipedia, Wikidata and TVmaze; books from Open Library. Games are matched on this computer; for the rest, only the title is sent.</p>
-        <h4>Movies and series, with your own keys</h4>
-        <p class="hint">Sharp posters and better matches come from TMDB, TheTVDB is asked first for series, and OMDb has the IMDb and Rotten Tomatoes ratings. Each one works without the others; a key stays on this computer.</p>
+        <p class="hint">Games: LaunchBox. Movies, series and consoles: Wikipedia, Wikidata, TVmaze. Books: Open Library. Only titles are sent; games are matched on this computer.</p>
+        <h4>Movies and series</h4>
+        <p class="hint">TMDB has sharper posters, TheTVDB better series matches, OMDb the IMDb and Rotten Tomatoes ratings. Each needs your own key.</p>
         <div class="opts sources keys">
           <label class="check">TMDB <span class="tag key">Free key</span> <input type="password" data-key="tmdb" id="key-tmdb" placeholder="API key or read access token" autocomplete="off" spellcheck="false"></label>
           <div class="row"><button type="button" class="btn small quiet" data-get-key="tmdb">Get a key</button><span class="hint" data-key-note="tmdb" aria-live="polite"></span></div>
@@ -220,9 +246,9 @@
         <div class="row"><button type="button" class="btn small" id="ratings-get"></button><span class="hint" id="ratings-note" aria-live="polite"></span></div>
         <p class="hint">This product uses the TMDB API but is not endorsed or certified by TMDB. Metadata provided by TheTVDB (thetvdb.com). Ratings from OMDb (omdbapi.com).</p>
       </section>
-      <section>
-        <h3>Barcode lookup</h3>
-        <p class="hint">Scanned barcodes are looked up on these services, in this order, until one knows the code. Only the barcode is sent.</p>
+      <section role="tabpanel" id="sp-barcodes" aria-labelledby="st-barcodes" hidden>
+        <h3>Services</h3>
+        <p class="hint">Asked in this order until one knows the code.</p>
         <div class="opts sources">
           <label class="check"><input type="checkbox" data-source="openlibrary"> Open Library <span class="tag free">Free</span> <span class="n">books, by ISBN</span></label>
           <label class="check"><input type="checkbox" data-source="googlebooks"> Google Books <span class="tag key">Free key</span> <input type="password" data-key="googlebooks" id="key-googlebooks" placeholder="Google API key (without one it's often over its daily limit)" autocomplete="off" spellcheck="false"></label>
@@ -233,13 +259,9 @@
           <label class="check"><input type="checkbox" data-source="barcodelookup"> Barcode Lookup <span class="tag paid">Paid</span> <input type="password" data-key="barcodelookup" id="key-barcodelookup" placeholder="Key from barcodelookup.com" autocomplete="off" spellcheck="false"></label>
         </div>
       </section>
-      <section>
-        <h3>Wall</h3>
-        <div class="opts"><label class="check"><input type="checkbox" id="wall-label-on"> Show the title under the cover in the spotlight</label></div>
-      </section>
-      <section>
+      <section role="tabpanel" id="sp-data" aria-labelledby="st-data" hidden>
         <h3>Import and export</h3>
-        <p class="hint" id="csv-hint">To move or back up everything, export with covers: one zip with the list and every picture. CSV files open in Excel, Numbers, LibreOffice and Google Sheets, but hold no pictures. Import… takes either and puts every row back in its tab, collection or wishlist; rows already here are skipped (a missing cover is filled in). In your own CSV, Title is the only column needed. Exports from other collection apps can be imported too: items already here are filled in rather than added twice, and a newer export updates current values.</p>
+        <p class="hint" id="csv-hint">The zip holds everything, covers included: use it to back up or move the collection. Import takes that zip, a CSV with at least a Title column, or an export from another collection app. Items already here are not added twice.</p>
         <div class="row">
           <button type="button" class="btn small" id="zip-export">Export everything with covers</button>
           <button type="button" class="btn small" id="csv-export">Export as CSV</button>
@@ -248,22 +270,20 @@
           <button type="button" class="btn small quiet" id="csv-example">Save an example CSV</button>
           <button type="button" class="btn small quiet" id="csv-folder" hidden>Open the Exports folder</button>
         </div>
-      </section>
-      <section>
         <h3>Examples</h3>
-        <p class="hint">Made-up items with generated posters and every field filled in (prices, current values, dates, regions, a wishlist), to try the Wall, the globe and Stats with a full library. Removing deletes only these, in every tab; one you renamed or gave a cover counts as yours and stays.</p>
+        <p class="hint">100 made-up items per tab with every field filled in. Removing them leaves your own items alone.</p>
         <div class="row"><button type="button" class="btn small" id="examples-add">Add 100 examples</button><button type="button" class="btn small quiet" id="examples-remove">Remove examples</button></div>
       </section>
-      <section>
-        <h3>About</h3>
+      <section role="tabpanel" id="sp-about" aria-labelledby="st-about" hidden>
+        <h3>Memory Archive</h3>
         <p class="hint" id="about">Memory Archive</p>
       </section>
+      </div>
     </div>
   </form>
 </dialog>
 <div class="footage" aria-hidden="true">
-  <div class="ft-tint"></div><canvas class="ft-noise" id="ft-noise" width="320" height="200"></canvas><div class="ft-scan"></div>
-  <div class="ft-vig"></div><div class="ft-hs"><b></b><i></i><i></i><i></i></div><div class="ft-stamp" id="ft-stamp"></div>
+  <div class="ft-tint"></div><canvas class="ft-noise" id="ft-noise" width="320" height="200"></canvas><div class="ft-hs"><b></b><i></i><i></i><i></i></div><div class="ft-stamp" id="ft-stamp"></div>
 </div>
 <script src="app.js"></script>
 

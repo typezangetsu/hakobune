@@ -57,15 +57,26 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   const mv = await ev(async () => { lookupItem = async () => {}; openPanel(null, true); ui.draft.title = "Moved"; await moveTo(ui.draft, "games", "movies"); const r = [ui.col, ui.isNew, ui.draft.title]; closePanel(); ui.col = "games"; render(); return r; });
   ok("a new item moves to another tab", mv.join() === "movies,true,Moved", mv);
 
-  // a theme of your own: made, kept after a restart, changed and cancelled, removed
-  await p.click("#settings-btn"); await p.click("#looks-btn"); await p.click(".looks-menu .new"); await p.fill("#look-name", "Mine");
-  for (const [k, v] of ["#2e3440", "#3b4252", "#eceff4", "88c0d0"].entries()) await p.locator('#look-colours input[type="text"]').nth(k).fill(v);
-  await p.click("#look-save"); const ground = () => ev(() => getComputedStyle(document.body).backgroundColor); await p.reload(); await wait(400);
-  ok("your own theme is kept", await ground() === "rgb(46, 52, 64)" && await ev(() => document.documentElement.dataset.theme === "dark" && ui.themes[0].name === "Mine"));
-  await p.click("#settings-btn"); await p.click("#look-edit"); await p.locator('#look-colours input[type="text"]').first().fill("#ffffff"); const tried = await ground(); await p.click("#look-cancel");
-  ok("changing a theme can be cancelled", tried === "rgb(255, 255, 255)" && await ground() === "rgb(46, 52, 64)", tried);
-  await p.click("#looks-btn"); await p.keyboard.press("Escape"); ok("Esc closes only the list of themes", await ev(() => settings.open && $("looks-menu").hidden));
-  await p.click("#look-edit"); await p.click("#look-remove"); await p.click("#look-remove"); ok("a theme can be removed", await ev(() => !ui.themes.length && ui.theme === "system")); await ev(() => settings.close());
+  // themes: the toolbar's menu, then one of your own: written as CSS, previewed, kept after a restart, changed and cancelled, removed
+  const ground = () => ev(() => getComputedStyle(document.body).backgroundColor), look = () => ev(() => [ui.theme, ui.mode, document.documentElement.dataset.theme || ""].join(" "));
+  await p.click("#theme-btn"); await p.click('#theme-rows [data-theme="vhs"]'); ok("the toolbar's menu changes the theme", (await look()).startsWith("vhs ") && (await look()).endsWith(" vhs"), await look());
+  await p.click('#theme-menu [data-mode="dark"]'); ok("a mode leaves VHS for the standard theme", await look() === "standard dark dark", await look());
+  await p.keyboard.press("Escape"); ok("Esc closes the theme menu", await ev(() => $("theme-menu").hidden));
+  const css = '/* @name: Mine */\n:root { --background: #eceff4; --foreground: #2e3440; --primary: oklch(0.6 0.1 240); }\n.dark { --background: #2e3440; --foreground: #eceff4; --card: 220 16% 22%; }\n.btn { font-style: italic; }';
+  await p.click("#theme-btn"); await p.click("#theme-new"); await p.fill("#sheet-css", css); await wait(350);
+  ok("a theme is previewed while it's written, and brings its name", await ground() === "rgb(46, 52, 64)" && await p.inputValue("#sheet-name") === "Mine", await ground());
+  for (const [bad, why] of [["@import 'x.css'; :root{--a:b}", "@import"], [":root{--background:red} body{background:url(https://x.y/z.png)}", "url()"], ["body{color:red}", "no tokens"], [":root{--background:u\\72l(https://x.y/z)}", "an escaped url()"]]) {
+    await p.fill("#sheet-css", bad); await wait(260); ok(`a theme with ${why} is refused`, await ev(() => $("sheet-save").disabled && $("sheet-note").textContent.length > 10)); }
+  await p.fill("#sheet-css", css); await wait(260); await p.click("#sheet-save"); await p.reload(); await wait(400);
+  ok("your own theme is kept", await ground() === "rgb(46, 52, 64)" && await ev(() => document.documentElement.dataset.theme === "dark" && Look.nameOf(ui.themes[0].css) === "Mine" && getComputedStyle(document.querySelector(".btn")).fontStyle === "italic"));
+  await p.click("#theme-btn"); await p.click('#theme-menu [data-mode="light"]'); ok("your own theme follows the mode", await ground() === "rgb(236, 239, 244)", await ground()); await p.keyboard.press("Escape");
+  await p.click("#settings-btn"); await p.click('[data-tab="themes"]'); await p.click("[data-edit]"); await p.fill("#sheet-css", ":root { --background: #ff0000; }"); await wait(260); const tried = await ground(); await p.keyboard.press("Escape");
+  ok("changing a theme can be cancelled", tried === "rgb(255, 0, 0)" && await ground() === "rgb(236, 239, 244)", tried);
+  await p.click("#settings-btn"); await p.click("[data-remove]"); await p.click("[data-remove]"); ok("a theme can be removed", await ev(() => !ui.themes.length && ui.theme === "standard" && !$("own-rules")));
+  for (const k of await ev(() => navTabs.map(b => b.dataset.tab))) { await p.click(`[data-tab="${k}"]`); ok(`Settings shows ${k}, alone and without a sideways scroll`, await ev(k => !$("sp-" + k).hidden && document.querySelectorAll(".settings section:not([hidden])").length === 1 && $("settings-body").scrollWidth <= $("settings-body").clientWidth, k)); }
+  await ev(() => settings.close()); await p.click("#settings-btn"); ok("Settings opens where it was left", await ev(() => !$("sp-about").hidden)); await ev(() => settings.close());
+  ok("looks from 0.8.0 carry over", await ev(() => { const a = Look.prefs({ theme: "dark" }), b = Look.prefs({ theme: "own-1", themes: [{ id: "own-1", name: "Nord", bg: "#2e3440", surface: "#3b4252", ink: "#eceff4", accent: "#88c0d0" }] }), c = Look.prefs({ theme: "vhs" });
+    return a.theme === "standard" && a.mode === "dark" && Look.nameOf(b.themes[0].css) === "Nord" && !Look.read(b.themes[0].css).problem && b.theme === "own-1" && c.theme === "vhs" && c.mode === "system"; }));
 
   // every view in every look: no errors, nothing wider than the window
   await ev(() => { for (const c in COLLECTIONS) { const base = k => ({ id: c + k, title: "Item " + k, platform: "PlayStation 2", condition: "Good", price: 5 + k, priceCur: "EUR", value: 9, valueCur: "EUR", added: today(), boughtOn: `20${10 + k % 10}-03-01` }); lib[c] = Array.from({ length: 60 }, (_, k) => ({ ...base(k), ...(k > 50 ? { wish: true, target: 9, targetCur: "EUR" } : k > 40 ? { sold: true, soldFor: 20, soldForCur: "EUR", soldOn: today() } : {}) })); } });
@@ -73,7 +84,7 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   for (const theme of ["light", "dark", "vhs", "crystal"]) for (const width of [420, 640, 840, 1100, 1600]) {
     await p.setViewportSize({ width, height: 800 });
     for (const col of ["games", "consoles", "movies", "books"]) for (const view of ["wall", "grid", "list", "stats"]) for (const shelf of ["owned", "wish", "sold"]) {
-      const over = await ev(([theme, col, view, shelf]) => { Object.assign(ui, { theme, col, view, shelf }); applyTheme(); render(); return document.documentElement.scrollWidth - innerWidth; }, [theme, col, view, shelf]);
+      const over = await ev(([theme, col, view, shelf]) => { Object.assign(ui, { theme: ["light", "dark"].includes(theme) ? "standard" : theme, mode: theme === "light" ? "light" : "dark", col, view, shelf }); applyTheme(); render(); return document.documentElement.scrollWidth - innerWidth; }, [theme, col, view, shelf]);
       if (over > 0) wide.push([theme, width, col, view, shelf, over].join(" "));
     }
   }
@@ -81,7 +92,7 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
 
   // speed with a big library
   await p.setViewportSize({ width: 1400, height: 900 });
-  const t = await ev(() => { lib.movies = Array.from({ length: 2000 }, (_, k) => ({ id: "m" + k, title: "Film " + (k * 7919 % 2000), format: "DVD", price: k % 40, priceCur: "EUR", added: today() })); Object.assign(ui, { theme: "dark", col: "movies", view: "list", shelf: "owned" }); applyTheme();
+  const t = await ev(() => { lib.movies = Array.from({ length: 2000 }, (_, k) => ({ id: "m" + k, title: "Film " + (k * 7919 % 2000), format: "DVD", price: k % 40, priceCur: "EUR", added: today() })); Object.assign(ui, { theme: "standard", mode: "dark", col: "movies", view: "list", shelf: "owned" }); applyTheme();
     const time = f => { const a = performance.now(); f(); return Math.round(performance.now() - a); }; render(); const list = time(render); lib.movies.forEach(i => ui.picked.add(i.id)); const picked = time(renderBulk), sort = time(visible); ui.picked.clear(); return { list, picked, sort }; });
   console.log("2,000 films, ms:", JSON.stringify(t)); ok("quick with 2,000 films", t.list < 1500 && t.picked < 100, t);
 

@@ -168,6 +168,8 @@ const Store = T ? {
   putCover: (name, bytes) => T.core.invoke("put_cover", bytes, { headers: { name } }),
   getCover: name => T.core.invoke("get_cover", { name }),           // → ArrayBuffer
   delCover: name => T.core.invoke("del_cover", { name }),
+  smallCovers: () => T.core.invoke("small_covers"),                   // names that have a small copy on disk
+  putSmall: (name, bytes) => T.core.invoke("put_small", bytes, { headers: { name } }),
   exportFile: (name, text) => T.core.invoke("export_file", { name, text }),   // → full path
   exportBytes: (name, bytes) => T.core.invoke("export_bytes", bytes, { headers: { name } }),   // → full path
   showExports: () => T.core.invoke("show_exports"),
@@ -184,6 +186,7 @@ const Store = T ? {
   putCover: async (name, bytes) => localStorage.setItem("ma-cover-" + name, await toDataURL(new Blob([bytes]))),
   getCover: async name => { const d = localStorage.getItem("ma-cover-" + name); return d ? (await fetch(d)).arrayBuffer() : null; },
   delCover: async name => localStorage.removeItem("ma-cover-" + name),
+  smallCovers: async () => [], putSmall: async () => {},
   // browser preview: a download instead of the Exports folder
   exportFile: async (name, text) => { const a = h("a", { href: URL.createObjectURL(new Blob([text], { type: "text/csv" })), download: name }); a.click(); return name; },
   exportBytes: async (name, bytes) => { const a = h("a", { href: URL.createObjectURL(new Blob([bytes])), download: name }); a.click(); return name; },
@@ -200,7 +203,7 @@ const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onl
 /* ---------- state ---------- */
 let lib = { version: 2, lists: [], games: [], consoles: [], movies: [], books: [] };
 const pref = (() => { try { return JSON.parse(localStorage.getItem("ma-ui") || "{}"); } catch (e) { return {}; } })();
-const ui = { shelf: ["wish", "sold"].includes(pref.shelf) ? pref.shelf : "owned", col: pref.col || "games", view: pref.view || "wall", theme: pref.theme || "system", themes: (Array.isArray(pref.themes) ? pref.themes : []).filter(Look.valid), sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
+const ui = { shelf: ["wish", "sold"].includes(pref.shelf) ? pref.shelf : "owned", col: pref.col || "games", view: pref.view || "wall", ...Look.prefs(pref), tab: pref.tab || "themes", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
              money: { cur: "EUR", rates: {}, ratesOn: "", remind: true, remindDays: 30, remindedOn: "", ...(pref.money || {}) },
              keys: { pricecharting: "", googlebooks: "", upcdatabase: "", goupc: "", barcodelookup: "", tmdb: "", omdb: "", tvdb: "", tvdbPin: "", ...(pref.keys || {}) },
              scan: { region: "", condition: "", completeness: "", sound: true, ...(pref.scan || {}) },
@@ -208,7 +211,7 @@ const ui = { shelf: ["wish", "sold"].includes(pref.shelf) ? pref.shelf : "owned"
              vhs: { fx: "full", noise: true, hs: true, scan: true, stamp: false, ...(pref.vhs || {}) }, hiddenCols: pref.hiddenCols || [],
              wallLabel: pref.wallLabel !== false, auto: pref.auto !== false, show: {}, q: "", sel: null, isNew: false, draft: null };
 ui.picked = new Set(); ui.list = "all";
-const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, themes: ui.themes, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan })); } catch (e) {} };
+const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, mode: ui.mode, themes: ui.themes, tab: ui.tab, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan })); } catch (e) {} };
 // the open collection's items: the ones owned, the wishlist (items marked wish: true) or the ones sold (sold: true)
 const isWish = i => !!i.wish, isSold = i => !!i.sold, isOwned = i => !i.wish && !i.sold;
 const items = () => lib[ui.col].filter(i => ui.shelf === "wish" ? isWish(i) : ui.shelf === "sold" ? isSold(i) : isOwned(i) && inList(i));
@@ -282,13 +285,14 @@ async function coverURL(name) {
     urls.set(name, url); return url;
   } catch (e) { return null; }
 }
-// Copies made once per cover and kept for the session (about 15 KB each): small ones (300 px tall) for the Wall when it's
-// zoomed out or a globe, where hundreds are on screen, and in the VHS appearance copies with the washed-out colours and
-// the blue and red edges already in the picture. As a CSS filter that look was worked out again for every cover on
-// every frame, and the globe ran at 5 frames a second.
+// Grid, List and the Wall away from its middle show a small copy of each cover (360 px tall), made once and kept on disk
+// in covers/small: the full pictures hold six times the pixels, and a screen full of them froze the window while they
+// were unpacked. The VHS appearance uses copies with the washed-out colours and the blue and red edges already in the
+// picture, made for the session from the small ones: as a CSS filter that look was worked out again on every frame.
 // The picture's bytes come through the Store, not from the cover's address: the app serves covers from another origin,
 // and a canvas that has drawn one of those can't be read back.
-const copies = new Map();
+const SMALL_H = 360, copies = new Map(), onDisk = new Set();
+const smallReady = T ? Store.smallCovers().then(l => l.forEach(n => onDisk.add(n)), () => {}) : Promise.resolve();
 // Two lanes for the covers on screen; the rest of the tab is made ready one by one while nothing else is asked for, so
 // zooming out finds its covers waiting.
 const bakeNow = []; let bakers = 0;
@@ -297,13 +301,29 @@ function bake(job) {
   async function turn() { if (bakers >= 2) return; bakers++; for (let j; (j = bakeNow.shift());) await j(); bakers--; }
 }
 const vhsLook = () => { const c = document.documentElement.classList; return c.contains("fx-full") ? "full" : c.contains("fx-light") ? "light" : ""; };
+// WebKit forgets an unpacked picture soon after it leaves the page, and unpacked about a hundred again, in one go, each
+// time a tab was opened. The small covers used last stay in the page here, unseen, so it keeps them (about 100 MB).
+const held = new Map(), holder = h("div", { className: "held" }); holder.setAttribute("aria-hidden", "true"); document.body.append(holder);
+function hold(url) {
+  const had = held.get(url); held.delete(url); held.set(url, had || holder.appendChild(h("img", { alt: "", src: url, onerror: () => letGo(url) })));
+  if (held.size > 420) letGo(held.keys().next().value);
+}
+function letGo(url) { held.get(url)?.remove(); held.delete(url); }
+const firstOf = c => { const was = ui.col; ui.col = c; try { return visible().filter(i => i.cover).slice(0, 110); } finally { ui.col = was; } };
 let ahead = 0;
-async function bakeAhead(list, look) {
-  const me = ++ahead; await new Promise(r => setTimeout(r, 400));
-  for (const i of list) {
+async function bakeAhead(list, look) {           // the open tab first, then the small copies of every other tab
+  const me = ++ahead; await smallReady; await new Promise(r => setTimeout(r, 600));
+  const all = new Set([...list, ...Object.keys(COLLECTIONS).flatMap(c => lib[c])]); let k = 0;
+  for (const i of all) {
+    const l = k++ < list.length && ui.view === "wall" ? look : ""; if (!i.cover || copies.has(`${i.cover}|s|${l}`) || (!l && onDisk.has(i.cover))) continue;
     while (me === ahead && (bakers || document.hidden)) await new Promise(r => setTimeout(r, 60));
     if (me !== ahead) return;
-    if (i.cover && !copies.has(`${i.cover}|s|${look}`)) { await copyURL(i.cover, true, look); await new Promise(r => setTimeout(r, 8)); }
+    await copyURL(i.cover, true, l); await new Promise(r => setTimeout(r, 12));
+  }
+  // then the covers each tab opens with, the open tab's last so they're the last to go
+  for (const c of [...Object.keys(COLLECTIONS).filter(c => c !== ui.col), ui.col]) for (const i of firstOf(c)) {
+    if (me !== ahead) return;
+    const u = await copyURL(i.cover, true, c === ui.col && ui.view === "wall" ? look : ""); if (u && !held.has(u)) { hold(u); await new Promise(r => setTimeout(r, 12)); } else if (u) hold(u);
   }
 }
 function wash(g, w, h, full) {                   // the same sums as CSS saturate(), contrast() and brightness()
@@ -320,21 +340,26 @@ function copyURL(name, small, look) {
   if (copies.has(key)) return copies.get(key);
   const p = (async () => {
     try {
+      await smallReady;
+      const dir = await coversDir, kept = small && onDisk.has(name) && dir ? T.core.convertFileSrc(dir + "small" + dir.slice(-1) + name) : "";
+      if (kept && !look) return kept;
       const buf = await Store.getCover(name); if (!buf) return null;
       return await bake(async () => {
         const bmp = await createImageBitmap(new Blob([buf]));
-        const s = Math.min(1, (small ? 300 : 720) / bmp.height), w = Math.max(1, Math.round(bmp.width * s)), hh = Math.max(1, Math.round(bmp.height * s));
+        const s = Math.min(1, (small ? SMALL_H : 720) / bmp.height), w = Math.max(1, Math.round(bmp.width * s)), hh = Math.max(1, Math.round(bmp.height * s));
         const c = h("canvas", { width: w, height: hh }), g = c.getContext("2d", { willReadFrequently: !!look });
-        g.drawImage(bmp, 0, 0, w, hh); bmp.close(); if (look) wash(g, w, hh, look === "full");
-        const blob = await new Promise(r => c.toBlob(r, "image/jpeg", .82));
-        return blob && URL.createObjectURL(blob);
+        g.imageSmoothingQuality = "high"; g.drawImage(bmp, 0, 0, w, hh); bmp.close(); if (look) wash(g, w, hh, look === "full");
+        const blob = await new Promise(r => c.toBlob(r, "image/jpeg", .86)); if (!blob) return null;
+        if (small && !look) blob.arrayBuffer().then(b => Store.putSmall(name, new Uint8Array(b))).then(() => onDisk.add(name), () => {});
+        return URL.createObjectURL(blob);
       }) || coverURL(name);
     } catch (e) { return coverURL(name); }
   })();
   copies.set(key, p); return p;
 }
 async function dropCopies(name) {                // a replaced or removed cover gives its copies' memory back
-  for (const [k, p] of [...copies]) if (k.startsWith(name + "|")) { copies.delete(k); const u = await p; if (u && u.startsWith("blob:") && u !== urls.get(name)) URL.revokeObjectURL(u); }
+  onDisk.delete(name);
+  for (const [k, p] of [...copies]) if (k.startsWith(name + "|")) { copies.delete(k); const u = await p; if (u) letGo(u); if (u && u.startsWith("blob:") && u !== urls.get(name)) URL.revokeObjectURL(u); }
 }
 // Every cover is shown whole, in its own shape: item.shape is its width divided by its height. It's worked out when a
 // cover is stored; for covers from before that, once, by learnShapes().
@@ -361,12 +386,35 @@ function coverEl(item, now) {                    // now: load the cover at once 
   const box = h("div", { className: "cover" }, h("span", { className: "ph" }, initials(item.title))), name = item.cover;
   if (name && item.shape) box.style.setProperty("--shape", item.shape);
   if (!name) return box;
-  box.load = () => coverURL(name).then(u => {
+  box.name = name;
+  box.load = () => (now ? coverURL(name) : copyURL(name, true, "")).then(u => {
     if (!u) return;
-    const img = h("img", { alt: "", decoding: "async" });
+    if (!now) hold(u);
+    const img = h("img", { alt: "", decoding: "async", draggable: false });
     img.onload = () => { if (noteShape(item, name, img)) box.style.setProperty("--shape", item.shape); img.classList.add("ready"); }; img.src = u; box.append(img);
   });
   now ? box.load() : near.observe(box); return box;
+}
+// A card or a list row is made once per item and kept, its loaded picture with it, so changing view, tab or order only
+// puts the same elements back in place. It's made again when something it shows has changed (sig).
+const kept = { card: new Map(), row: new Map() };
+function keep(kind, item, sig, make) {
+  const had = kept[kind].get(item.id); if (had?.sig === sig) return had.el;
+  if (had) { const c = had.el.querySelector(".cover"); if (c) near.unobserve(c); }
+  const el = make(had?.el); kept[kind].set(item.id, { el, sig }); return el;
+}
+// the picture moves along into the new element while it's still the same one
+function coverAgain(item, old) {
+  const was = old?.querySelector(".cover"); if (!was || !item.cover || was.name !== item.cover || !was.querySelector("img")) return coverEl(item);
+  if (item.shape) was.style.setProperty("--shape", item.shape); return was;
+}
+function dropKept() {                            // items that are gone give their elements back
+  const ids = new Set(Object.keys(COLLECTIONS).flatMap(c => lib[c].map(i => i.id)));
+  for (const m of Object.values(kept)) for (const id of m.keys()) if (!ids.has(id)) m.delete(id);
+}
+function place(parent, els) {
+  const now = parent.children; if (now.length === els.length && els.every((e, k) => e === now[k])) return;
+  parent.replaceChildren(...els);
 }
 const initials = t => (t || "").trim() ? t.trim().split(/\s+/).slice(0, 3).map(w => w[0]).join("").toUpperCase() : "?";
 
@@ -453,30 +501,37 @@ function render() {
   // the Wall fills the page edge to edge, but only when it's showing: an empty collection keeps the normal page, so
   // the "No games yet" message sits in the same place in every view
   document.body.classList.toggle("view-wall", !$("wall").hidden);
-  if (!wall) ahead++;                            // stop making small covers
-  if (wall) { Wall.set(list); bakeAhead(list, vhsLook()); }
+  bakeAhead(list, vhsLook());
+  if (wall) Wall.set(list);
   else if (grid) {
-    near.disconnect(); $("grid").replaceChildren(...list.map(i => h("button", { type: "button", className: "card", dataset: { id: i.id } },
-      h("span", { className: "stand" }, coverEl(i)), h("span", { className: "t", textContent: i.title || "Untitled" }), h("span", { className: "s", textContent: (i.check ? "⚠ " : "") + (reached(i) ? "✓ Target reached · " : "") + (col.sub(i) || ""), title: i.check ? CHECK_TEXT[i.check] : "" }),
-      i.sold && known(i.soldFor) && h("span", { className: "s r", textContent: "Sold for " + money(amountIn(i, "soldFor", shownCur(i)) ?? i.soldFor, shownCur(i)) }), !i.sold && (i.status || known(i.rating)) && h("span", { className: "s r" }, known(i.rating) && h("i", { textContent: starsText(i.rating) }), i.status && ` ${i.status}`), publicRatings(i) && h("span", { className: "s r", textContent: publicRatings(i) }))));
-  } else {
+    place($("grid"), list.map(i => {
+      const t = i.title || "Untitled", sub = (i.check ? "⚠ " : "") + (reached(i) ? "✓ Target reached · " : "") + (col.sub(i) || ""), pub = publicRatings(i), stars = known(i.rating) ? starsText(i.rating) : "";
+      const sold = i.sold && known(i.soldFor) ? "Sold for " + money(amountIn(i, "soldFor", shownCur(i)) ?? i.soldFor, shownCur(i)) : "";
+      return keep("card", i, [t, sub, sold, stars, i.status, pub, i.cover, i.check, !!i.sold].join("\n"), old => h("button", { type: "button", className: "card", dataset: { id: i.id } },
+        h("span", { className: "stand" }, coverAgain(i, old)), h("span", { className: "t", textContent: t }), h("span", { className: "s", textContent: sub, title: i.check ? CHECK_TEXT[i.check] : "" }),
+        sold && h("span", { className: "s r", textContent: sold }), !i.sold && (i.status || stars) && h("span", { className: "s r" }, stars && h("i", { textContent: stars }), i.status && ` ${i.status}`), pub && h("span", { className: "s r", textContent: pub })));
+    }));
+  } else if (ui.view === "list") {
     const k = sortKey(), dir = dirOf(k);
     const allOn = list.length && list.every(i => ui.picked.has(i.id));
     $("list-head").replaceChildren(h("th", { className: "pick" }, h("input", { type: "checkbox", className: "pick-all", checked: !!allOn, ariaLabel: "Select all shown" })), h("th", { className: "thumb" }), ...shown.map(c => h("th", {
       textContent: col.fields.find(f => f.k === c)?.short || label(ui.col, c), title: label(ui.col, c), className: NUMERIC.has(c) ? "num" : "", dataset: { k: c },
       ariaSort: c === k ? (dir > 0 ? "ascending" : "descending") : "none" })));
-    near.disconnect(); $("list-body").replaceChildren(...list.map(i => h("tr", { dataset: { id: i.id }, tabIndex: 0, className: ui.picked.has(i.id) ? "picked" : "" },
-      h("td", { className: "pick" }, h("input", { type: "checkbox", className: "pick-one", checked: ui.picked.has(i.id), ariaLabel: "Select " + (i.title || "item") })),
-      h("td", { className: "thumb" }, coverEl(i)),
-      ...shown.map(c => {
+    place($("list-body"), list.map(i => {
+      const cells = shown.map(c => {
         const cur = shownCur(i), v = valueOf(i, c, cur), cash = MONEY.has(c);
         let text = cash && known(v) ? (c === "profit" || c === "made" ? signed(v, cur) : plain(v, cur)) + (i.keepCur ? " " + cur : "") : c === "rating" ? starsText(v) : known(v) && c === "imdb" ? Number(v).toFixed(1) : known(v) && c === "rt" ? `${v}%` : (v ?? "");
         if (c === i.check) text = "⚠ " + text;
-        return h("td", { className: [NUMERIC.has(c) ? "num" : "", (c === "profit" || c === "made") && v ? (v > 0 ? "gain" : "loss") : "", c === "reached" && v ? "gain" : "", c === i.check ? "check" : ""].join(" ").trim(),
-          textContent: text, title: c === i.check ? CHECK_TEXT[i.check] : String(text) });
-      }))));
+        return { textContent: String(text), title: c === i.check ? CHECK_TEXT[i.check] : String(text),
+          className: [NUMERIC.has(c) ? "num" : "", (c === "profit" || c === "made") && v ? (v > 0 ? "gain" : "loss") : "", c === "reached" && v ? "gain" : "", c === i.check ? "check" : ""].join(" ").trim() };
+      });
+      const on = ui.picked.has(i.id), el = keep("row", i, [i.title, i.cover, ...cells.map(c => c.className + "|" + c.textContent)].join("\n"), old => h("tr", { dataset: { id: i.id }, tabIndex: 0 },
+        h("td", { className: "pick" }, h("input", { type: "checkbox", className: "pick-one", ariaLabel: "Select " + (i.title || "item") })),
+        h("td", { className: "thumb" }, coverAgain(i, old)), ...cells.map(c => h("td", c))));
+      el.classList.toggle("picked", on); el.querySelector(".pick-one").checked = on; return el;
+    }));
   }
-  markCurrent(); renderBulk(); learnShapes();
+  dropKept(); markCurrent(); renderBulk(); learnShapes();
   if (ui.shelf === "wish") {
     const n = items().length, hit = items().filter(reached).length, cur = ui.money.cur, want = items().reduce((s, i) => s + (amountIn(i, "target", cur) || 0), 0);
     $("count").textContent = n ? [`${n} on the wishlist`, want && `${money(want, cur)} in target prices`, hit && `✓ ${hit} at or below target`].filter(Boolean).join(" · ") : "";
@@ -630,8 +685,9 @@ const Wall = (() => {
     const arc = half => Rg * Math.asin(Math.min(1, (half + TW * z) / Rg)) / z;            // world px to the visible edge
     let rx = reach(vw / 2 / (px * z)) + 1, ry = reach(vh / 2 / (py * z)) + 1;
     if (g > 0) { rx = Math.min(80, Math.max(rx * (1 - g), arc(vw / 2) / px / (g > .5 ? .5 : 1)) + 2); ry = Math.min(60, Math.max(ry * (1 - g), arc(vh / 2) / py) + 2); }
-    const fx = document.documentElement.classList;   // zoomed out or a globe: small copies; VHS: washed-out ones (see copyURL)
-    const small = (zt < .95 || g > 0 ? "s" : "-") + (fx.contains("fx-full") ? "full" : fx.contains("fx-light") ? "light" : "");
+    // the full picture only for the covers around the middle while the Wall rests; the rest small copies, in VHS washed out (see copyURL)
+    const look = vhsLook(), rest = !drag && !target && z === zt && z > .95;
+    const sizeOf = (t, c) => (rest && c.d < 1.6 ? "-" : t.itemId === c.item.id && t.small?.slice(1) === look ? t.small[0] : "s") + look;
     const wc = { x: cam.x + cx, y: cam.y + cy };
     const j0 = Math.floor((wc.y - th / 2) / py - ry), j1 = Math.ceil((wc.y - th / 2) / py + ry);
     const i0 = Math.floor((wc.x - TW / 2) / px - rx - 1), i1 = Math.ceil((wc.x - TW / 2) / px + rx);
@@ -672,7 +728,7 @@ const Wall = (() => {
     for (const t of live.values()) spare.push(t);
     let best = null, bestD = Infinity;
     for (const c of shown) {
-      const t = c.t || spare.pop() || newTile(); next.set(c.key, t); fill(t, c.item, small);
+      const t = c.t || spare.pop() || newTile(); next.set(c.key, t); fill(t, c.item, sizeOf(t, c));
       const press = t === pressEl ? .95 : 1;                            // pressed: shrinks the moment it's touched
       if (t.style.display) t.style.display = "";
       const a = c.item.cover && c.item.shape || ratio, tw = a > ratio ? TW : Math.round(th * a), hh = a > ratio ? Math.round(TW / a) : th;
@@ -708,7 +764,7 @@ const Wall = (() => {
   }
 
   function frame(now) {
-    raf = 0;
+    raf = 0; Footage.hold();
     const dt = Math.min(48, now - (last || now)); last = now;
     if (target) {
       // critically damped spring toward the target, starting with whatever speed the flick had
@@ -743,7 +799,7 @@ const Wall = (() => {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < (drag.touch ? 10 : 6)) return;   // hysteresis before it counts as a drag
     if (!drag.moved) { drag.moved = true; root.classList.add("dragging"); label.hidden = true; pressEl = null; }
-    cam.x = drag.cam.x - dx / z; cam.y = drag.cam.y - dy / z;
+    cam.x = drag.cam.x - dx / z; cam.y = drag.cam.y - dy / z; Footage.hold();
     drag.hist.push({ x: e.clientX, y: e.clientY, t: e.timeStamp }); if (drag.hist.length > 6) drag.hist.shift();
     draw();
   });
@@ -861,6 +917,7 @@ function panelFields(item) {
   return out;
 }
 function openPanel(id, isNew) {
+  if (Themes.draft !== undefined) return;      // the theme sheet has that side of the window
   const col = COLLECTIONS[ui.col]; flushEdit(); dropDraft();
   ui.sel = isNew ? null : id; ui.isNew = !!isNew;
   ui.draft = isNew ? { id: uid(), title: "", added: today(), ...newHere() } : null;
@@ -987,15 +1044,10 @@ for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("c
   // switching collection is instant: the new covers replace the old ones in place, no fade
   ui.col = b.dataset.col; ui.picked.clear(); bulkUndo = null; $("q").value = ui.q = ""; keepUi(); Wall.reset(); render(); $("main").scrollTop = 0;
 });
-// switching view (Wall, Grid, List, Stats): a short plain cross-fade of the content; the header stays put. VHS and Crystal
-// switch at once, like the old programs and terminals they follow
-function swap(change) {
-  if (!document.startViewTransition || ["vhs", "crystal"].includes(ui.theme)) { change(); return; }
-  document.startViewTransition(change);
-}
+// switching view (Wall, Grid, List, Stats) is instant too, and each view keeps its place
 for (const b of document.querySelectorAll(".seg button[data-view]")) b.addEventListener("click", () => {
   if (ui.view === b.dataset.view) return;
-  swap(() => { ui.view = b.dataset.view; keepUi(); render(); });
+  ui.view = b.dataset.view; keepUi(); render();
 });
 $("q").addEventListener("input", e => { ui.q = e.target.value; render(); });
 $("show").addEventListener("change", e => { ui.show[ui.col] = e.target.value; Wall.reset(); render(); });
@@ -1012,7 +1064,7 @@ document.addEventListener("keydown", e => {
   const mod = e.ctrlKey || e.metaKey;
   if (document.querySelector("dialog[open]")) return;   // an open window handles its own keys (Esc closes it, not the panel behind)
   if (e.key === "Escape") {
-    if (ListMenu.close()) e.preventDefault();
+    if (ListMenu.close() || Themes.close(true) || Themes.cancel()) e.preventDefault();
     else if (ui.sel || ui.isNew) { e.preventDefault(); closePanel(); }
     else if (!$("bulk").hidden) { e.preventDefault(); endBulk(); }
     else if (document.activeElement === $("q") && ui.q) { $("q").value = ui.q = ""; render(); }
@@ -1030,84 +1082,140 @@ document.addEventListener("keydown", e => {
   }
 });
 
-/* ---------- appearance: Match the system, Light, Dark, VHS, Crystal or a theme of your own, put on by theme.js (the window's title bar follows) ---------- */
+/* ---------- appearance: a mode (system, light, dark) and a theme, put on by theme.js (the window's title bar follows) ---------- */
 function applyTheme() {
-  const t = Look.apply(Themes.draft || ui.theme, ui.themes), de = document.documentElement, fx = t === "vhs" && ui.vhs.fx !== "off";
+  const t = Look.apply(ui, Themes.draft), de = document.documentElement, fx = t === "vhs" && ui.vhs.fx !== "off";
   de.classList.toggle("fx-light", fx && ui.vhs.fx === "light");
   de.classList.toggle("fx-full", fx && ui.vhs.fx !== "light");
   for (const k of ["noise", "hs", "scan", "stamp"]) de.classList.toggle("fx-" + k, fx && !!ui.vhs[k]);
   $("static-btn").setAttribute("aria-pressed", String(!!ui.vhs.noise)); $("static-btn").title = ui.vhs.noise ? "Turn the static off" : "Turn the static on";
-  for (const b of document.querySelectorAll(".theme-pick [data-theme]")) b.setAttribute("aria-checked", String(b.dataset.theme === ui.theme && !Themes.draft));
-  Themes.show(); $("vhs-opts").hidden = t !== "vhs";
+  Themes.show(); $("vhs-opts").hidden = ui.theme !== "vhs";
   try { T?.window.getCurrentWindow().setTheme(t === "system" ? null : t === "vhs" ? "light" : t === "crystal" ? "dark" : t); } catch (e) {}
-  Footage.set(fx && !!ui.vhs.noise, fx && !!ui.vhs.stamp); Wall.draw(); if (ui.view === "wall" && lib) bakeAhead(visible(), vhsLook());
+  Footage.set(fx && !!ui.vhs.noise, fx && !!ui.vhs.hs, fx && !!ui.vhs.stamp); Wall.draw(); if (lib) bakeAhead(visible(), vhsLook());
 }
-/* The list of themes under Appearance: ours, and your own. While one is being made or changed (draft), the whole app
-   wears it; Cancel or closing Settings puts the saved look back. */
+const icon = name => { const b = h("span", {}); b.innerHTML = `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`; return b.firstChild; };
+/* Themes: the button in the toolbar opens a short menu, Settings → Themes shows them all as tiles, and one of your own is
+   written as CSS in a sheet at the side. While it's being written the whole app wears it; closing the sheet puts the
+   saved look back. */
 const Themes = (() => {
-  const OURS = { vhs: "VHS", crystal: "Crystal" }, btn = $("looks-btn"), menu = $("looks-menu"), form = $("look-form"), inputs = {};
-  const own = id => ui.themes.find(t => t.id === id), nameOf = id => OURS[id] || own(id)?.name;
-  const thumb = id => { const t = own(id), box = h("span", {}); box.innerHTML = `<svg class="pv" viewBox="0 0 160 100" aria-hidden="true"><use href="#pv-${t ? "app" : id}"/></svg>`;
-    if (t) for (const [k, v] of Object.entries(Look.preview(t))) box.firstChild.style.setProperty(k, v); return box.firstChild; };
-  const self = { draft: null };
-  self.pick = id => { self.draft = null; form.hidden = true; ui.theme = id; keepUi(); applyTheme(); };
-  self.show = () => {
-    const id = self.draft ? self.draft.id : ui.theme, name = self.draft ? self.draft.name || "New theme" : nameOf(id);
-    btn.classList.toggle("on", !!name); $("look-edit").hidden = !own(ui.theme) || !!self.draft;
-    $("looks-now").replaceChildren(...(name && !self.draft ? [thumb(id)] : []), h("b", { className: name ? "" : "none", textContent: name || "Choose a theme" }));
+  const OURS = { standard: "Standard", vhs: "VHS", crystal: "Crystal" }, btn = $("theme-btn"), menu = $("theme-menu"), sheet = $("theme-sheet"), css = $("sheet-css"), nameIn = $("sheet-name"), note = $("sheet-note");
+  const own = id => ui.themes.find(t => t.id === id), titleOf = id => OURS[id] || Look.nameOf(own(id).css) || "My theme", all = () => [...Object.keys(OURS), ...ui.themes.map(t => t.id)];
+  const self = { draft: undefined }; let editing = null, typing = 0;
+  const thumb = id => {
+    const b = h("span", {}); b.innerHTML = `<svg class="pv" viewBox="0 0 160 100" aria-hidden="true"><use href="#pv-${["vhs", "crystal"].includes(id) ? id : "app"}"/></svg>`;
+    for (const [k, v] of Object.entries(Look.preview(own(id)?.css || "", ui.mode))) b.firstChild.style.setProperty(k, v); return b.firstChild;
   };
-  const row = id => { const b = h("button", { type: "button" }, thumb(id), h("b", { textContent: nameOf(id) })); b.setAttribute("role", "option"); b.setAttribute("aria-selected", String(ui.theme === id));
-    b.addEventListener("click", () => { self.pick(id); close(); }); return b; };
+  self.pick = id => { if (self.draft !== undefined) shut(); ui.theme = id; keepUi(); applyTheme(); };
+  // VHS and Crystal have one look only, so choosing a mode there goes to the standard theme in that mode
+  const pickMode = m => { if (["vhs", "crystal"].includes(ui.theme) && self.draft === undefined) ui.theme = "standard"; ui.mode = m; keepUi(); applyTheme(); };
+  let drawn = "";
+  self.show = () => {
+    const fixed = ["vhs", "crystal"].includes(ui.theme) && self.draft === undefined;
+    for (const b of document.querySelectorAll("[data-mode]")) b.setAttribute("aria-checked", String(!fixed && b.dataset.mode === ui.mode));
+    const sig = JSON.stringify([ui.mode, Look.night.matches, ui.themes]);
+    if (sig !== drawn) {
+      drawn = sig;
+      $("theme-rows").replaceChildren(...all().map(id => { const b = h("button", { type: "button", className: "menu-row", dataset: { theme: id } }, thumb(id), h("span", { className: "menu-t", textContent: titleOf(id) }), icon("check")); b.setAttribute("role", "radio"); return b; }));
+      $("theme-tiles").replaceChildren(...all().map(id => {
+        const b = h("button", { type: "button", className: "tile-btn", dataset: { theme: id } }, thumb(id), h("span", { className: "menu-t", textContent: titleOf(id) })); b.setAttribute("role", "radio");
+        const edit = own(id) && h("button", { type: "button", className: "mini", title: "Edit", ariaLabel: `Edit ${titleOf(id)}`, dataset: { edit: id } }, icon("edit")), bin = own(id) && h("button", { type: "button", className: "mini", title: "Remove", ariaLabel: `Remove ${titleOf(id)}`, dataset: { remove: id } }, icon("bin"));
+        return h("div", { className: "theme-tile" }, b, edit, bin);
+      }));
+    }
+    for (const b of document.querySelectorAll("[data-theme]")) if (b !== document.documentElement) b.setAttribute("aria-checked", String(b.dataset.theme === ui.theme));
+  };
+  // the menu under the toolbar button
   function open() {
-    const make = h("button", { type: "button", className: "new", textContent: "New theme…" }); make.setAttribute("role", "option"); make.setAttribute("aria-selected", "false");
-    make.addEventListener("click", () => { close(); edit(null); });
-    menu.replaceChildren(h("p", { textContent: "Included" }), ...Object.keys(OURS).map(row), h("p", { textContent: "Your own" }), ...ui.themes.map(t => row(t.id)), make);
-    menu.hidden = false; btn.setAttribute("aria-expanded", "true"); (menu.querySelector('[aria-selected="true"]') || menu.querySelector("button")).focus(); menu.scrollIntoView({ block: "nearest" });
+    self.show(); menu.hidden = false; btn.setAttribute("aria-expanded", "true");
+    const r = btn.getBoundingClientRect(); menu.style.top = r.bottom + 6 + "px"; menu.style.left = Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, r.right - menu.offsetWidth)) + "px"; menu.style.maxHeight = innerHeight - r.bottom - 16 + "px";
+    (menu.querySelector('.theme-rows [aria-checked="true"]') || menu.querySelector("button")).focus();
   }
-  function close(back = true) { if (menu.hidden) return; menu.hidden = true; btn.setAttribute("aria-expanded", "false"); if (back) btn.focus(); }
-  function check() {
-    const d = self.draft, weak = Math.min(Look.contrast(d.ink, d.bg), Look.contrast(d.ink, d.surface)) < 4.5;
-    $("look-hint").textContent = weak ? "This text colour is hard to read on the background or the panels." : "";
-  }
-  function edit(t) {
-    const css = getComputedStyle(document.documentElement), now = k => { const v = css.getPropertyValue("--" + k).trim(); return /^#[0-9a-f]{6}$/i.test(v) ? v : { bg: "#141416", surface: "#1d1d20", ink: "#f2f2f4", accent: "#4c9bff" }[k]; };
-    self.draft = t ? { ...t } : { id: "own-" + uid(), name: "", ...Object.fromEntries(Object.keys(Look.COLOURS).map(k => [k, now(k)])) };
-    $("look-name").value = self.draft.name; $("look-name").placeholder = "My theme"; const rm = $("look-remove"); rm.hidden = !t; rm.classList.remove("armed"); rm.textContent = "Remove";
-    for (const [k, i] of Object.entries(inputs)) { i.colour.value = i.code.value = self.draft[k]; i.code.removeAttribute("aria-invalid"); }
-    form.hidden = false; applyTheme(); check(); $("look-name").focus(); form.scrollIntoView({ block: "nearest" });
-  }
-  self.cancel = () => { if (!self.draft) return; self.draft = null; form.hidden = true; applyTheme(); };
-  function save() {
-    const t = self.draft; if (!t) return; t.name = $("look-name").value.trim() || "My theme";
-    const k = ui.themes.findIndex(x => x.id === t.id); if (k < 0) ui.themes.push(t); else ui.themes[k] = t;
-    self.pick(t.id); btn.focus();
-  }
-  $("look-colours").replaceChildren(...Object.entries(Look.COLOURS).map(([k, label]) => {
-    const colour = h("input", { type: "color", ariaLabel: label }), code = h("input", { type: "text", maxLength: 7, spellcheck: false, autocomplete: "off", ariaLabel: label + " as a code" }); inputs[k] = { colour, code };
-    const take = v => { self.draft[k] = v; applyTheme(); check(); };
-    colour.addEventListener("input", () => { code.value = colour.value; code.removeAttribute("aria-invalid"); take(colour.value); });
-    code.addEventListener("input", () => { const v = "#" + code.value.trim().replace(/^#/, "").toLowerCase(), good = /^#[0-9a-f]{6}$/.test(v); if (good) { colour.value = v; take(v); } });
-    code.addEventListener("change", () => { code.value = self.draft?.[k] || code.value; });
-    return h("div", {}, label, h("span", {}, colour, code));
-  }));
-  btn.addEventListener("click", () => menu.hidden ? open() : close());
-  btn.addEventListener("keydown", e => { if (["ArrowDown", "ArrowUp"].includes(e.key) && menu.hidden) { e.preventDefault(); open(); } });
+  self.close = back => { if (menu.hidden) return false; menu.hidden = true; btn.setAttribute("aria-expanded", "false"); if (back) btn.focus(); return true; };
+  btn.addEventListener("click", () => menu.hidden ? open() : self.close());
+  document.addEventListener("pointerdown", e => { if (!e.target.closest("#theme-menu, #theme-btn")) self.close(); });
+  addEventListener("resize", () => self.close());
   menu.addEventListener("keydown", e => {
-    const all = [...menu.querySelectorAll("button")], at = all.indexOf(document.activeElement), to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[e.key];
-    if (to !== undefined) { e.preventDefault(); all[(to + all.length) % all.length].focus(); } else if (e.key === "Tab") close(false);
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); self.close(true); return; }
+    const list = [...menu.querySelectorAll("button")], at = list.indexOf(document.activeElement), to = { ArrowDown: at + 1, ArrowUp: at - 1, ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: list.length - 1 }[e.key];
+    if (to !== undefined) { e.preventDefault(); e.stopPropagation(); list[(to + list.length) % list.length].focus(); }
   });
-  $("settings").addEventListener("keydown", e => { if (e.key === "Escape" && !menu.hidden) { e.preventDefault(); e.stopPropagation(); close(); } });
-  $("settings").addEventListener("pointerdown", e => { if (!e.target.closest("#looks")) close(false); });
-  $("settings").addEventListener("close", () => { close(false); self.cancel(); });
-  form.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); e.target.blur(); save(); } });
-  $("look-name").addEventListener("input", e => { if (self.draft) { self.draft.name = e.target.value.trim(); self.show(); } });
-  $("look-edit").addEventListener("click", () => edit(own(ui.theme)));
-  $("look-save").addEventListener("click", save);
-  $("look-cancel").addEventListener("click", () => { self.cancel(); btn.focus(); });
-  $("look-remove").addEventListener("click", e => {
-    const b = e.currentTarget; if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Remove this theme?"; return; }
-    ui.themes = ui.themes.filter(t => t.id !== self.draft.id); self.pick("system"); btn.focus();
+  for (const box of [menu, $("sp-themes")]) box.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.mode) pickMode(b.dataset.mode); else if (b.dataset.theme) self.pick(b.dataset.theme); else if (b.dataset.edit) edit(b.dataset.edit);
+    else if (b.dataset.remove) {
+      if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Remove?"; b.addEventListener("blur", () => setTimeout(() => { if (b.isConnected) { drawn = ""; self.show(); } }), { once: true }); return; }
+      const id = b.dataset.remove; ui.themes = ui.themes.filter(t => t.id !== id); drawn = ""; self.pick(ui.theme === id ? "standard" : ui.theme);
+    }
   });
+  $("theme-new").addEventListener("click", () => edit(null)); $("tiles-new").addEventListener("click", () => edit(null));
+  $("theme-all").addEventListener("click", () => { self.close(); openSettings("themes"); });
+  // the sheet
+  const START = `/* @name: My theme */
+:root {
+  --background: #f4f4f5;
+  --foreground: #1c1c1e;
+  --card: #ffffff;
+  --muted: #ebebed;
+  --muted-foreground: #66666b;
+  --border: #dcdcdf;
+  --accent: #e2e2e5;
+  --primary: #0a66d6;
+  --primary-foreground: #ffffff;
+  --destructive: #c8102e;
+  --radius: 4px;
+}
+.dark {
+  --background: #161617;
+  --foreground: #e8e8ea;
+  --card: #1f1f21;
+  --muted: #28282b;
+  --muted-foreground: #a0a0a6;
+  --border: #333336;
+  --accent: #303034;
+  --primary: #4c9bff;
+  --primary-foreground: #0b0b0d;
+  --destructive: #ff6961;
+}
+`;
+  function check() {
+    const p = Look.read(css.value).problem; $("sheet-save").disabled = !!p; note.classList.toggle("warn", !!p);
+    note.textContent = p || (Look.weak(css.value, ui.mode) ? "The text is hard to read on the background or the panels." : "Previewing in the app.");
+    if (!p) note.classList.toggle("warn", Look.weak(css.value, ui.mode));
+  }
+  function edit(id) {
+    self.close(); if (settings.open) settings.close(); if (ui.sel || ui.isNew) closePanel();
+    editing = id; css.value = id ? own(id).css : START; nameIn.value = id ? titleOf(id) : ""; $("sheet-title").textContent = id ? "Edit theme" : "New theme";
+    self.draft = css.value; sheet.inert = false; sheet.classList.add("open"); document.body.classList.add("sheet-open"); applyTheme(); check(); (id ? css : nameIn).focus(); css.setSelectionRange(0, 0); css.scrollTop = 0;
+  }
+  function shut() { clearTimeout(typing); self.draft = undefined; sheet.classList.remove("open"); sheet.inert = true; document.body.classList.remove("sheet-open"); }
+  self.cancel = () => { if (self.draft === undefined) return false; shut(); applyTheme(); btn.focus(); return true; };
+  css.addEventListener("input", () => {
+    clearTimeout(typing); typing = setTimeout(() => {
+      const n = Look.nameOf(css.value); if (n && n !== Look.nameOf(self.draft)) nameIn.value = n;      // a pasted theme brings its name
+      self.draft = css.value; check(); if (!Look.read(css.value).problem) applyTheme();
+    }, 200);
+  });
+  $("theme-form").addEventListener("submit", e => {
+    e.preventDefault(); if (Look.read(css.value).problem) { check(); return; }
+    const t = { id: editing || "own-" + uid(), css: Look.withName(css.value, nameIn.value.trim() || Look.nameOf(css.value) || "My theme") }, k = ui.themes.findIndex(x => x.id === t.id);
+    if (k < 0) ui.themes.push(t); else ui.themes[k] = t; self.pick(t.id); toast("Theme saved"); btn.focus();
+  });
+  $("sheet-cancel").addEventListener("click", self.cancel); $("sheet-close").addEventListener("click", self.cancel);
+  const PROMPT = `Write a custom theme for Memory Archive, a desktop app that catalogues a collection of games, consoles, movies and books. Ask me how it should look if I haven't said. Then return the theme as one CSS text in one code block, with nothing else in the block.
+
+1. Start with a comment: /* @name: <Theme name> */
+2. Then a :root block for light mode and a .dark block for dark mode, setting these tokens. Any CSS colour works; a token left out keeps its default.
+- Surfaces: --background, --foreground, --card (panels and windows), --sidebar (the toolbar)
+- Quiet text and fills: --muted, --muted-foreground, --accent (hover and selected), --border
+- Buttons and selection: --primary, --primary-foreground, --destructive, --success
+- Charts: --chart-1 to --chart-5
+- Shape and type: --radius, --font-sans
+3. Optional rules after that, using only these selectors: .bar (toolbar), .tabs, .shelf, .seg (view buttons), .search, .btn, .btn.primary, .card, .cover, .list, .wall, .panel (details), .menu, .settings, .st-card (charts), .status (bottom line).
+
+Rules: no @import, no image-set(), no backslash escapes, and url() only with a data: address. Don't change the size or position of .wall or anything in it. Text must be easy to read in both modes.`;
+  const copy = async () => { try { await navigator.clipboard.writeText(PROMPT); toast("Prompt copied. Paste it into an AI chat, then paste the theme it writes into New theme."); } catch (e) { toast("Couldn't copy: " + (e.message || e), true); } };
+  $("sheet-prompt").addEventListener("click", copy); $("tiles-prompt").addEventListener("click", copy);
+  Look.night.addEventListener("change", () => applyTheme());
   return self;
 })();
 /* VHS footage: grain is a small canvas of random greys, redrawn about 20 times a second and stretched over the window,
@@ -1115,8 +1223,11 @@ const Themes = (() => {
 const Footage = (() => {
   const c = $("ft-noise"), g = c.getContext("2d"), img = g.createImageData(c.width, c.height);
   const still = matchMedia("(prefers-reduced-motion: reduce)");
-  let grain = false, last = 0, clock = 0, moved = -1e3;
-  $("main").addEventListener("scroll", () => { moved = performance.now(); }, { passive: true });   // it holds still while the page scrolls, so scrolling gets every frame
+  let grain = false, lines = false, raf = 0, clock = 0, moved = -1e3;
+  const heads = [...document.querySelectorAll(".ft-hs i")];
+  // it all holds still while the page scrolls or the Wall moves, so those get every frame
+  const hold = () => { moved = performance.now(); };
+  $("main").addEventListener("scroll", hold, { passive: true });
   // it fades out toward the middle, so the static sits at the edges. The fade is in the grain's own alpha: as a CSS mask
   // it was worked out over the whole window on every frame
   const fade = new Uint8Array(c.width * c.height).map((_, k) => {
@@ -1124,13 +1235,22 @@ const Footage = (() => {
     return 255 * Math.max(0, Math.min(1, (Math.hypot(x, y) - .35) / .65));
   });
   function paint() { const p = img.data; for (let i = 0; i < p.length; i += 4) { p[i] = p[i + 1] = p[i + 2] = 72 + Math.random() * 112 | 0; p[i + 3] = fade[i >> 2]; } g.putImageData(img, 0, 0); }
-  function loop(t) { if (!grain) return; if (t - last > 50 && t - moved > 160) { paint(); last = t; } requestAnimationFrame(loop); }
+  // a timer, not every frame: the window has nothing to draw in between
+  function loop() {
+    if (!grain && !lines) { raf = 0; return; }
+    if (performance.now() - moved > 200 && !document.hidden) {
+      if (grain) paint();
+      if (lines) for (const l of heads) l.style.transform = `translateX(${Math.random() * 16 - 8 | 0}px)`;
+    }
+    raf = setTimeout(loop, 70);
+  }
   function tick() {
     const d = new Date(), mon = ["JAN.", "FEB.", "MAR.", "APR.", "MAY", "JUN.", "JUL.", "AUG.", "SEP.", "OCT.", "NOV.", "DEC."][d.getMonth()];
     $("ft-stamp").textContent = `${mon} ${d.getDate()} ${d.getFullYear()}  ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   }
-  return { set(noise, stamp) {
-    if (noise && !grain) { grain = true; paint(); if (!still.matches) requestAnimationFrame(loop); } else if (!noise) grain = false;
+  return { hold, set(noise, hs, stamp) {
+    if (noise && !grain) paint(); grain = noise; lines = hs;
+    if ((grain || lines) && !raf && !still.matches) raf = setTimeout(loop, 70);
     clearInterval(clock); if (stamp) { tick(); clock = setInterval(tick, 15000); }
   } };
 })();
@@ -1163,14 +1283,22 @@ function syncSettings() {
   $("csv-example").textContent = "Save an example CSV";
   $("csv-folder").hidden = !T;
 }
-$("settings-btn").addEventListener("click", () => { syncSettings(); settings.showModal(); });
+const navTabs = [...document.querySelectorAll("#settings-nav [data-tab]")];
+function showTab(k, focus) {
+  if (!navTabs.some(b => b.dataset.tab === k)) k = "themes"; if (ui.tab !== k) { ui.tab = k; keepUi(); }
+  for (const b of navTabs) { const on = b.dataset.tab === k; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; $("sp-" + b.dataset.tab).hidden = !on; if (on && focus) b.focus(); }
+  $("settings-body").scrollTop = 0;
+}
+function openSettings(tab) { syncSettings(); settings.showModal(); showTab(tab || ui.tab, true); }
+$("settings-nav").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) showTab(b.dataset.tab); });
+$("settings-nav").addEventListener("keydown", e => {
+  const at = navTabs.indexOf(e.target), to = { ArrowDown: at + 1, ArrowRight: at + 1, ArrowUp: at - 1, ArrowLeft: at - 1, Home: 0, End: navTabs.length - 1 }[e.key];
+  if (at >= 0 && to !== undefined) { e.preventDefault(); showTab(navTabs[(to + navTabs.length) % navTabs.length].dataset.tab, true); }
+});
+$("settings-btn").addEventListener("click", () => { Themes.cancel(); openSettings(); });
 for (const b of document.querySelectorAll("dialog [data-close]")) b.addEventListener("click", () => b.closest("dialog").close());
 settings.addEventListener("click", e => { if (e.target === settings) settings.close(); });   // click outside the card
 $("settings-btn").addEventListener("keydown", e => e.stopPropagation());
-document.querySelector(".theme-pick").addEventListener("click", e => {
-  const b = e.target.closest("[data-theme]"); if (!b) return;
-  Themes.pick(b.dataset.theme);
-});
 $("static-btn").addEventListener("click", () => { ui.vhs.noise = !ui.vhs.noise; keepUi(); applyTheme(); syncSettings(); });
 $("vhs-opts").addEventListener("change", e => { const k = e.target.dataset.vhs; if (!k) return; ui.vhs[k] = e.target.type === "checkbox" ? e.target.checked : e.target.value; keepUi(); applyTheme(); });
 $("money-remind").addEventListener("change", e => { ui.money.remind = e.target.checked; keepUi(); syncSettings(); });
