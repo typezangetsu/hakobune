@@ -320,21 +320,25 @@ async function learnShapes() {
   learning = true;
   const worker = async () => { for (let i; (i = todo.shift());) {
     const name = i.cover, img = new Image();
-    try { img.src = await coverURL(name); await img.decode(); noteShape(i, name, img); } catch (e) { noShape.add(name); }
+    try { img.src = await coverURL(name); await new Promise((ok, no) => { img.onload = ok; img.onerror = no; }); noteShape(i, name, img); } catch (e) { noShape.add(name); }
     if (!i.shape) noShape.add(name);
   } };
-  await Promise.all([worker(), worker(), worker(), worker()]);
+  await worker();   // one at a time, in the background: four at once held up a big library the first time it opened
   learning = false; persist(); render();
 }
-function coverEl(item) {
+// The Grid and List load a cover only when it comes near the window. With every cover asked for at once, each switch of view
+// or tab decoded all of them in one go and froze the window for up to a second.
+const near = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { near.unobserve(e.target); e.target.load(); } }, { root: null, rootMargin: "500px 0px" });
+function coverEl(item, now) {                    // now: load the cover at once (the panel shows one, always in view)
   const box = h("div", { className: "cover" }, h("span", { className: "ph" }, initials(item.title))), name = item.cover;
   if (name && item.shape) box.style.setProperty("--shape", item.shape);
-  if (item.cover) coverURL(item.cover).then(u => {
+  if (!name) return box;
+  box.load = () => coverURL(name).then(u => {
     if (!u) return;
     const img = h("img", { alt: "", decoding: "async" });
     img.onload = () => { if (noteShape(item, name, img)) box.style.setProperty("--shape", item.shape); img.classList.add("ready"); }; img.src = u; box.append(img);
   });
-  return box;
+  now ? box.load() : near.observe(box); return box;
 }
 const initials = t => (t || "").trim() ? t.trim().split(/\s+/).slice(0, 3).map(w => w[0]).join("").toUpperCase() : "?";
 
@@ -371,6 +375,8 @@ function visible() {
   });
   return out;
 }
+
+const STAGE = "pre-alpha";                    // shown with the version; see tools/version.py
 
 /* ---------- render ---------- */
 function render() {
@@ -414,7 +420,7 @@ function render() {
   document.body.classList.toggle("view-wall", !$("wall").hidden);
   if (wall) Wall.set(list);
   else if (grid) {
-    $("grid").replaceChildren(...list.map(i => h("button", { type: "button", className: "card", dataset: { id: i.id } },
+    near.disconnect(); $("grid").replaceChildren(...list.map(i => h("button", { type: "button", className: "card", dataset: { id: i.id } },
       h("span", { className: "stand" }, coverEl(i)), h("span", { className: "t", textContent: i.title || "Untitled" }), h("span", { className: "s", textContent: (i.check ? "⚠ " : "") + (reached(i) ? "✓ Target reached · " : "") + (col.sub(i) || ""), title: i.check ? CHECK_TEXT[i.check] : "" }),
       (i.status || known(i.rating)) && h("span", { className: "s r" }, known(i.rating) && h("i", { textContent: starsText(i.rating) }), i.status && ` ${i.status}`), publicRatings(i) && h("span", { className: "s r", textContent: publicRatings(i) }))));
   } else {
@@ -423,7 +429,7 @@ function render() {
     $("list-head").replaceChildren(h("th", { className: "pick" }, h("input", { type: "checkbox", className: "pick-all", checked: !!allOn, ariaLabel: "Select all shown" })), h("th", { className: "thumb" }), ...columnsNow(col).map(c => h("th", {
       textContent: col.fields.find(f => f.k === c)?.short || label(ui.col, c), title: label(ui.col, c), className: NUMERIC.has(c) ? "num" : "", dataset: { k: c },
       ariaSort: c === k ? (dir > 0 ? "ascending" : "descending") : "none" })));
-    $("list-body").replaceChildren(...list.map(i => h("tr", { dataset: { id: i.id }, tabIndex: 0, className: ui.picked.has(i.id) ? "picked" : "" },
+    near.disconnect(); $("list-body").replaceChildren(...list.map(i => h("tr", { dataset: { id: i.id }, tabIndex: 0, className: ui.picked.has(i.id) ? "picked" : "" },
       h("td", { className: "pick" }, h("input", { type: "checkbox", className: "pick-one", checked: ui.picked.has(i.id), ariaLabel: "Select " + (i.title || "item") })),
       h("td", { className: "thumb" }, coverEl(i)),
       ...columnsNow(col).map(c => {
@@ -471,7 +477,6 @@ const Wall = (() => {
   const K = .34;                 // how fast covers shrink with distance (in covers from the middle)
   const DECEL = .998;            // scroll-view deceleration per ms, used to project a flick
   const RESPONSE = 640;          // spring response (ms), critically damped: no overshoot; slow enough to glide into place
-  const GEM = .385;              // Crystal appearance: one unit of the crystal, as a part of the view (its outer radius is 1.05)
   const ZMIN = .16;              // zoomed all the way out: the Wall curves into a globe
   let list = [], ratio = .75, TW = 300, th = 400, px = 340, py = 440, C = 1, R = 1, vw = 0, vh = 0;
   let z = 1, zt = 1, ZMAX = 1.7; // zoom (1 = the normal Wall); all the way in, one cover fills the view
@@ -570,22 +575,8 @@ const Wall = (() => {
     p: d => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -1 / d, 0, 0, 0, 1],
   };
 
-  // Crystal appearance: zoomed out, the globe is held in the hollow of the broken crescent crystal (crystal.js), drawn
-  // on one canvas behind the covers. It only runs while the globe shows; without WebGL the globe stands alone.
-  let gem, gemBox, gemFit = "";
-  function crystal(g) {
-    const want = g > .02 && document.documentElement.dataset.theme === "crystal";
-    if (!want) { if (gem) { gem.pause(true); gemBox.style.opacity = 0; } return; }
-    if (gem === undefined) {
-      gemBox = h("canvas", { className: "wall-gem", ariaHidden: "true" }); root.prepend(gemBox);
-      try { gem = window.makeCrystal(gemBox, { core: false, sway: true, interactive: false, clear: false, pix: 3, fps: 30 }); } catch (e) { gem = null; gemBox.remove(); }
-    }
-    if (!gem) return;
-    const fit = vw + "x" + vh; if (fit !== gemFit) { gemFit = fit; gem.size(); gem.cam(vh / (GEM * Math.min(vw, vh)) / .6406); }   // .6406: view height per distance, see persp() there
-    gem.pause(false); gemBox.style.opacity = Math.min(1, g * g * 1.1);
-  }
   function draw() {
-    if (root.hidden || !list.length) { crystal(0); for (const t of live.values()) { t.style.display = "none"; spare.push(t); } live.clear(); label.hidden = true; return; }
+    if (root.hidden || !list.length) { for (const t of live.values()) { t.style.display = "none"; spare.push(t); } live.clear(); label.hidden = true; return; }
     const n = list.length, cx = vw / 2, cy = vh / 2, flat = still.matches;
     // zooming in flattens the Wall (one cover, no shrinking); zooming out wraps it round a real sphere: every cover
     // sits on the surface and turns away from you toward the edge, the far side is hidden, and dragging spins it
@@ -593,8 +584,7 @@ const Wall = (() => {
     const Kz = flat ? 0 : K * (1 - zin);
     const g0 = z < 1 && !flat ? (1 - z) / (1 - ZMIN) : 0, g = g0 * g0 * (3 - 2 * g0);   // how much globe (eased)
     // globe radius on screen: huge (so, flat) as the zoom-out starts, a ball filling most of the height at the end
-    const Rg = g > 0 ? Math.min(4e4, Math.min(vw, vh) * (document.documentElement.dataset.theme === "crystal" ? .368 : .44) / Math.pow(g, 1.5)) : Infinity, P = Rg * 2.6;  // P: camera distance
-    crystal(g);
+    const Rg = g > 0 ? Math.min(4e4, Math.min(vw, vh) * .44 / Math.pow(g, 1.5)) : Infinity, P = Rg * 2.6;  // P: camera distance
     const reach = u => Kz < 1e-3 ? u + 1 : (Math.exp(Kz * (u + 1)) - 1) / Kz + 1;
     const arc = half => Rg * Math.asin(Math.min(1, (half + TW * z) / Rg)) / z;            // world px to the visible edge
     let rx = reach(vw / 2 / (px * z)) + 1, ry = reach(vh / 2 / (py * z)) + 1;
@@ -836,7 +826,7 @@ function openPanel(id, isNew) {
   $("panel-title").textContent = isNew ? `New ${col.one}` : item.title || "Untitled";
   $("fields").replaceChildren(...panelFields(item));
   $("got-it").hidden = !item.wish || ui.isNew;
-  $("cover-preview").replaceWith(Object.assign(coverEl(item), { id: "cover-preview", className: "cover big" }));
+  $("cover-preview").replaceWith(Object.assign(coverEl(item, true), { id: "cover-preview", className: "cover big" }));
   $("photo-clear").hidden = !item.cover;
   $("add-many").hidden = !isNew;
   $("search-on").querySelector('[data-site="bluray"]').hidden = ui.col !== "movies"; $("search-on").querySelector('[data-site="pricecharting"]').hidden = ui.col === "movies" || ui.col === "books";
@@ -909,14 +899,14 @@ $("photo").addEventListener("change", async e => {
   if (!file || !item) return;
   try {
     await setCover(item, await shrink(file)); delete item.example; delete item.foundCover; $("photo-clear").hidden = false;
-    $("cover-preview").replaceWith(Object.assign(coverEl(item), { id: "cover-preview", className: "cover big" }));
+    $("cover-preview").replaceWith(Object.assign(coverEl(item, true), { id: "cover-preview", className: "cover big" }));
     if (!ui.isNew) { await persist(); render(); }
   } catch (err) { toast("Couldn't use that picture: " + err, true); }
 });
 $("photo-clear").addEventListener("click", async () => {
   const item = current(); if (!item || !item.cover) return;
   const name = item.cover; delete item.cover; delete item.shape; delete item.foundCover; $("photo-clear").hidden = true;
-  $("cover-preview").replaceWith(Object.assign(coverEl(item), { id: "cover-preview", className: "cover big" }));
+  $("cover-preview").replaceWith(Object.assign(coverEl(item, true), { id: "cover-preview", className: "cover big" }));
   if (!ui.isNew) { await persist(); render(); await Store.delCover(name).catch(() => {}); dropCopies(name); }
 });
 
@@ -946,9 +936,10 @@ for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("c
   // switching collection is instant: the new covers replace the old ones in place, no fade
   ui.col = b.dataset.col; ui.picked.clear(); bulkUndo = null; $("q").value = ui.q = ""; keepUi(); Wall.reset(); render(); $("main").scrollTop = 0;
 });
-// switching view (Wall, Grid, List, Stats): a short plain cross-fade of the content; the header stays put
+// switching view (Wall, Grid, List, Stats): a short plain cross-fade of the content; the header stays put. VHS and Crystal
+// switch at once, like the old programs and terminals they follow
 function swap(change) {
-  if (!document.startViewTransition) { change(); return; }
+  if (!document.startViewTransition || ["vhs", "crystal"].includes(ui.theme)) { change(); return; }
   document.startViewTransition(change);
 }
 for (const b of document.querySelectorAll(".seg button[data-view]")) b.addEventListener("click", () => {
@@ -1007,7 +998,8 @@ function applyTheme() {
 const Footage = (() => {
   const c = $("ft-noise"), g = c.getContext("2d"), img = g.createImageData(c.width, c.height);
   const still = matchMedia("(prefers-reduced-motion: reduce)");
-  let grain = false, last = 0, clock = 0;
+  let grain = false, last = 0, clock = 0, moved = -1e3;
+  $("main").addEventListener("scroll", () => { moved = performance.now(); }, { passive: true });   // it holds still while the page scrolls, so scrolling gets every frame
   // it fades out toward the middle, so the static sits at the edges. The fade is in the grain's own alpha: as a CSS mask
   // it was worked out over the whole window on every frame
   const fade = new Uint8Array(c.width * c.height).map((_, k) => {
@@ -1015,7 +1007,7 @@ const Footage = (() => {
     return 255 * Math.max(0, Math.min(1, (Math.hypot(x, y) - .35) / .65));
   });
   function paint() { const p = img.data; for (let i = 0; i < p.length; i += 4) { p[i] = p[i + 1] = p[i + 2] = 72 + Math.random() * 112 | 0; p[i + 3] = fade[i >> 2]; } g.putImageData(img, 0, 0); }
-  function loop(t) { if (!grain) return; if (t - last > 50) { paint(); last = t; } requestAnimationFrame(loop); }
+  function loop(t) { if (!grain) return; if (t - last > 50 && t - moved > 160) { paint(); last = t; } requestAnimationFrame(loop); }
   function tick() {
     const d = new Date(), mon = ["JAN.", "FEB.", "MAR.", "APR.", "MAY", "JUN.", "JUL.", "AUG.", "SEP.", "OCT.", "NOV.", "DEC."][d.getMonth()];
     $("ft-stamp").textContent = `${mon} ${d.getDate()} ${d.getFullYear()}  ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -1100,7 +1092,8 @@ $("col-toggles").addEventListener("change", e => {
     }
   } catch (e) { toast("Couldn't read the library: " + e, true); }
   try { $("where").textContent = "Saved in " + await Store.where(); } catch (e) {}
-  try { $("about").textContent = `Memory Archive ${T ? "v" + await T.app.getVersion() : "(browser preview)"}. Your library and covers live in the data folder${T ? "" : " of this browser"}: ${$("where").textContent.replace(/^Saved in /, "")}`; } catch (e) {}
+  const version = (T ? await T.app.getVersion().catch(() => "") : "browser preview") + " " + STAGE; $("version").textContent = version;
+  try { $("about").textContent = `Memory Archive ${version}. Your library and covers live in the data folder${T ? "" : " of this browser"}: ${$("where").textContent.replace(/^Saved in /, "")}`; } catch (e) {}
   if (ui.money.ratesOn !== today()) refreshRates().then(ok => ok && render());   // once a day, for the conversions
   PriceUpdates.start(); setTimeout(announceTargets, 1500);
   if (ui.hiddenCols.includes(ui.col)) ui.col = Object.keys(COLLECTIONS).find(c => !ui.hiddenCols.includes(c)) || "games";
@@ -1156,7 +1149,7 @@ async function redrawPoster(item) {
     const old = item.cover, name = `${item.id}-poster-${Date.now().toString(36)}.jpg`;
     await Store.putCover(name, bytes); item.cover = name; delete item.shape;
     Store.delCover(old).catch(() => {}); dropCopies(old);
-    if (current() === item) $("cover-preview").replaceWith(Object.assign(coverEl(item), { id: "cover-preview", className: "cover big" }));
+    if (current() === item) $("cover-preview").replaceWith(Object.assign(coverEl(item, true), { id: "cover-preview", className: "cover big" }));
   } catch (e) { /* the old poster stays */ }
 }
 // 100 examples in every collection, with every field filled the way a real collection would be: prices and current
@@ -2133,7 +2126,7 @@ const GameList = (() => {
   // the download, shown wherever it was asked for: prompt(box, then) draws the question, then the progress, then goes on
   function prompt(box, then, again) {
     const line = h("p", { className: "hint" }), bar = h("progress", { max: 1, value: 0, hidden: true }), go = h("button", { type: "button", className: "btn small" + (again ? "" : " primary"), textContent: again ? "Update the list" : "Download the game list" });
-    line.textContent = again || "To find the box for the right platform, the app needs its game list: 29 platforms, downloaded once (about 110 MB, 60 MB once unpacked). After that, games are looked up on this computer.";
+    line.textContent = again || "To find the box for the right platform, the app needs its game list: 29 platforms, downloaded once (a 110 MB download; the app keeps about 20 MB of it). After that, games are looked up on this computer.";
     const draw = s => {
       if (!box.isConnected) { waiting.delete(draw); return; }
       go.hidden = s.running; bar.hidden = !s.running;
@@ -2432,7 +2425,7 @@ function refreshPanel(item) {
   const col = COLLECTIONS[ui.col];
   $("fields").replaceChildren(...panelFields(item));
   $("got-it").hidden = !item.wish || ui.isNew;
-  $("cover-preview").replaceWith(Object.assign(coverEl(item), { id: "cover-preview", className: "cover big" }));
+  $("cover-preview").replaceWith(Object.assign(coverEl(item, true), { id: "cover-preview", className: "cover big" }));
   $("photo-clear").hidden = !item.cover;
   $("panel-title").textContent = item.title || (ui.isNew ? `New ${col.one}` : "Untitled");
 }

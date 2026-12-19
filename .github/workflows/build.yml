@@ -1,16 +1,15 @@
 # Builds Memory Archive for Windows, macOS (one universal app for Intel and Apple silicon) and Linux on every push to
-# main and on demand; the files are under the run's Artifacts. Pushing a tag like v0.2.0 also makes a draft release with
-# the installers attached (publish it by hand after checking).
+# main and on demand; the files are under the run's Artifacts. Releases (one per version, tag vX.Y.Z) are made on Forgejo from
+# those files, so a tag doesn't start a build here.
 name: Build
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: build-${{ github.ref }}
@@ -61,10 +60,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           args: ${{ matrix.args }}
-          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-          releaseName: "Memory Archive ${{ github.ref_name }}"
-          releaseBody: "What changed: see CHANGELOG.md."
-          releaseDraft: true
 
       - uses: actions/upload-artifact@v7
         with:

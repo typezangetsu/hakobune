@@ -1,7 +1,7 @@
-<!-- Draws the app icon from the crystal (ui/crystal.js): open it in headless Chromium with dump-dom; each <pre> holds a PNG as a
+<!-- Draws the app icon from the crystal (crystal.js): open it in headless Chromium with dump-dom; each <pre> holds a PNG as a
      data URL. "big" (1024) goes through `npx @tauri-apps/cli icon`; s16 to s48 replace the small sizes in icon.ico and 32x32.png;
-     "mark" is ui/crystal.png. -->
-<body><script src="../../ui/crystal.js"></script><script>
+     "mark" is the crystal alone. -->
+<body><script src="crystal.js"></script><script>
 const shot=(n,o)=>{const c=document.createElement("canvas");const cr=makeCrystal(c,Object.assign({interactive:false,t:.6,w:n,h:n,clear:false,shards:false,halo:false,open:0,cam:4.2,snap:1.2,yaw:-.25,pal:0},o));cr.render();const k=document.createElement("canvas");k.width=k.height=n;k.getContext("2d").drawImage(c,0,0);cr.gl.getExtension("WEBGL_lose_context")?.loseContext();return k};
 const crop=(src,n,o,m,bright,smooth)=>{const s=shot(src,o),d=s.getContext("2d").getImageData(0,0,src,src).data;let a=src,b=src,c=0,e=0;for(let y=0;y<src;y++)for(let x=0;x<src;x++)if(d[(y*src+x)*4+3]>40){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x+1);e=Math.max(e,y+1)}
  const w=c-a,h=e-b,q=Math.max(w,h),u=n*(1-2*m)/q,cv=document.createElement("canvas");cv.width=cv.height=n;const x=cv.getContext("2d");x.imageSmoothingEnabled=smooth;x.imageSmoothingQuality="high";x.filter=`brightness(${bright})`;x.drawImage(s,a,b,w,h,(n-w*u)/2,(n-h*u)/2,w*u,h*u);return cv};

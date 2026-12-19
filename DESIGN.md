@@ -75,3 +75,4 @@ back up.
   photos, portable data folder (Rust side in src-tauri/src/lib.rs); the Wall as the default view; touch: press feedback,
   tap to open, flick to glide. Next: online lookup (Open Library, Wikidata),
   backup/restore and CSV, Lent to, Wishlist, Stats, barcode, the hollow.men themes.
+- 2026-12-19: versions (`0.minor.patch`, stage pre-alpha, `tools/version.py`); the Crystal appearance follows the look of the hollow.men sites, not the crystal itself, which is only the app icon.

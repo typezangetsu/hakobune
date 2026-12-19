@@ -1,11 +1,9 @@
 {
   "name": "memory-archive",
   "private": true,
-  "version": "0.1.0",
   "description": "Memory Archive: a portable catalogue for physical game and book collections",
   "scripts": {
-    "tauri": "tauri",
-    "icons": "tauri icon app-icon.svg"
+    "tauri": "tauri"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

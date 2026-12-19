@@ -1,8 +1,32 @@
 # Changelog
 
-Every change worth knowing, newest first. Versions follow `major.minor.patch`; a release is a git tag `vX.Y.Z`.
+Every change worth knowing, newest first. The app is in **pre-alpha**: anything can still change. Versions are `0.minor.patch`:
+something new raises the middle number, a build with only fixes the last one. Every build handed out has its own version and
+the git tag `vX.Y.Z`. (Builds up to 0.4.0 were handed out under their dates, showed 0.1.0 inside, and were numbered afterwards.)
 
 ## Unreleased
+
+## 0.5.0 pre-alpha (2026-12-19)
+
+### Added
+- The version and stage show in the status bar and under Settings → About.
+
+### Changed
+- Crystal appearance, redone after the look of the hollow.men sites: hairline boxes with lit corners, monospace type, small
+  capitals, numbered tabs, scanlines, and one rainbow for headings and the open tab. The crescent around the globe is gone.
+- VHS and Crystal switch view at once, without a fade.
+
+### Fixed
+- Switching view, tab or collection froze the window for up to a second with a few hundred covers: every cover was decoded at
+  once. The Grid and List now load a cover when it comes near the window.
+- VHS: scrolling the List ran at 10 to 20 frames a second, now 60. The washed-out look of the covers there is one flat layer
+  instead of a filter worked out for every cover on every frame, and the static holds still while the page scrolls.
+- Opening a big library from an older version once read every cover at the same time to learn its shape; it now does so one by one
+  in the background.
+- List: covers and checkboxes no longer slide over the column headings while scrolling.
+- The note about the game list gave a wrong size: the download is 110 MB, and about 20 MB of it is kept, not 60.
+
+## 0.4.0 pre-alpha (2026-12-19)
 
 ### Added
 - Covers keep their real shape everywhere: wide SNES and Nintendo 64 boxes, narrow PSP and Switch ones, square discs. In
@@ -14,6 +38,16 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 - Blu-ray.com next to the store searches for movies and series: opens its search for the title, by IMDb number when known.
 - Crystal appearance: near-black with the hollow.men crystal's teal, violet and pink. Zoomed out, the broken crescent
   holds the globe of covers.
+- Your own collections, as categories: "Collection" always shows everything you own in a tab, and the ▾ next to it holds
+  collections you make, such as "Game Boy" or "For sale", with items from any tab. Put an item in one with the Collection
+  field in its panel, or many at once with bulk edit. Deleting one leaves its items in Collection.
+
+### Changed
+- New icon: the crystal.
+
+## 0.3.0 pre-alpha (2026-12-18)
+
+### Added
 - Covers and details by themselves: add a title and the cover, year, developer or director and genre are looked up. One
   clear match is used; otherwise the app asks which one it is. Nothing typed in is overwritten. Can be switched off in
   Settings → Covers and details.
@@ -24,17 +58,19 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 - "Fill in missing covers…" in Settings, the same after an import, and "Look up…" for selected items in bulk edit.
 - Status (Backlog, Playing, Finished… for games; To watch, To read… for the rest), your rating in half stars, the date
   finished and hours played. Filter by status at the top, sort by rating, set the status in bulk; Stats has both.
-- Your own collections, as categories: "Collection" always shows everything you own in a tab, and the ▾ next to it holds
-  collections you make, such as "Game Boy" or "For sale", with items from any tab. Put an item in one with the Collection
-  field in its panel, or many at once with bulk edit. Deleting one leaves its items in Collection.
+
+### Changed
+- A looked-up book no longer gets an ISBN: the lookup can't know which edition is on the shelf.
+
+## 0.2.0 pre-alpha (2026-12-18)
+
+### Added
 - "Export everything with covers" (Settings): one zip with the list and every picture. Import… puts it all back: tab,
   collection, wishlist and cover. CSV files now have a Section column (the tab) and a Collection column; older ones
   still import.
 - Bulk edit: "Delete" for everything selected (click twice), "Move to" another collection, and Esc closes the bar.
 
 ### Changed
-- New icon: the crystal.
-- A looked-up book no longer gets an ISBN: the lookup can't know which edition is on the shelf.
 - Stats fill the whole window: as many columns as fit, every box the same size, and rows stretch to the bottom of the
   window when there's room.
 - An example you rename or give a cover is yours from then on: exports include it and "Remove examples" leaves it.
@@ -53,31 +89,8 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 - Deleting an item leaves the Wall where it was, on the next cover, instead of jumping back to the first one.
 - Store search (eBay, Amazon, PriceCharting): a note says the page opened in the browser, and quick repeat clicks no
   longer open a pile of tabs.
-- Globe: covers no longer blink out as grey squares while it spins; the zoomed-out Wall and the globe use small
-  copies of the covers, and the title label no longer shows on the globe.
-- Switching collection is instant (no fade); switching view is a short plain fade. In VHS, covers waiting for
-  their picture are dark, so nothing flashes white.
-- Wall: no white flicker while spinning the globe or moving across the Wall, and a cover that fails to load shows
-  the title instead of the previous cover.
-- Wall: covers flickered while zooming out from one poster and while spinning the globe. Each cover on screen now keeps
-  its own element (it no longer swaps titles and reloads its picture every frame), a new picture replaces the old one
-  only once it's decoded, and the 3D perspective is built into each cover instead of changing on the Wall every frame.
-- Wall: rings (banding) in the dark glow and vignette; a faint grain now smooths them.
-- Wall: the spotlight flickered when the Wall came to rest on a cover. The light no longer uses a blend mode: a glow
-  sits behind the covers and the middle cover gets its own sheen, which fades in.
-- Wall: clicking a cover away from the middle could glide to a different cover (another copy of the same title, or a
-  neighbour): it now glides to the exact cover clicked.
-- Wall: the hover label could stay on a cover that had moved away, or hang off the side of the window.
-- The empty-collection message sat higher in Wall than in Grid and List.
-- Dropdown lists were white with light text in dark mode.
-- The side panel scrolled only its fields and kept the previous item's position, hiding the Title: now the whole panel
-  scrolls and every item opens at the top.
 
-### Changed
-- Wall: the title label no longer follows the pointer; it shows only under the cover resting in the spotlight, fades in
-  once the Wall stops, and hides while it moves, zooms or the side panel is open.
-- Wall: covers sit closer together and the middle one is bigger; darker edges and a stronger spotlight and shadow on
-  the middle cover; snapping glides in more slowly.
+## 0.1.0 pre-alpha (2026-12-18)
 
 ### Added
 - **Settings** (⚙ in the top bar, replaces the ◐ menu): Appearance, VHS effects, which collections are shown, the Wall's
@@ -174,3 +187,30 @@ Every change worth knowing, newest first. Versions follow `major.minor.patch`; a
 - Clean, neutral look that follows the system's light or dark mode.
 - Project start: Tauri 2 shell, the app icon (the zangetsu eye), and builds for Windows, macOS and
   Linux on GitHub Actions.
+
+### Changed
+- Wall: the title label no longer follows the pointer; it shows only under the cover resting in the spotlight, fades in
+  once the Wall stops, and hides while it moves, zooms or the side panel is open.
+- Wall: covers sit closer together and the middle one is bigger; darker edges and a stronger spotlight and shadow on
+  the middle cover; snapping glides in more slowly.
+
+### Fixed
+- Globe: covers no longer blink out as grey squares while it spins; the zoomed-out Wall and the globe use small
+  copies of the covers, and the title label no longer shows on the globe.
+- Switching collection is instant (no fade); switching view is a short plain fade. In VHS, covers waiting for
+  their picture are dark, so nothing flashes white.
+- Wall: no white flicker while spinning the globe or moving across the Wall, and a cover that fails to load shows
+  the title instead of the previous cover.
+- Wall: covers flickered while zooming out from one poster and while spinning the globe. Each cover on screen now keeps
+  its own element (it no longer swaps titles and reloads its picture every frame), a new picture replaces the old one
+  only once it's decoded, and the 3D perspective is built into each cover instead of changing on the Wall every frame.
+- Wall: rings (banding) in the dark glow and vignette; a faint grain now smooths them.
+- Wall: the spotlight flickered when the Wall came to rest on a cover. The light no longer uses a blend mode: a glow
+  sits behind the covers and the middle cover gets its own sheen, which fades in.
+- Wall: clicking a cover away from the middle could glide to a different cover (another copy of the same title, or a
+  neighbour): it now glides to the exact cover clicked.
+- Wall: the hover label could stay on a cover that had moved away, or hang off the side of the window.
+- The empty-collection message sat higher in Wall than in Grid and List.
+- Dropdown lists were white with light text in dark mode.
+- The side panel scrolled only its fields and kept the previous item's position, hiding the Title: now the whole panel
+  scrolls and every item opens at the top.

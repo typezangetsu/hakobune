@@ -6,7 +6,7 @@ covers online is optional.
 
 Windows, macOS and Linux. Built with [Tauri 2](https://tauri.app) (Rust) and a plain HTML/CSS/JS interface.
 
-Design decisions: [DESIGN.md](DESIGN.md) · what changed: [CHANGELOG.md](CHANGELOG.md)
+Design decisions: [DESIGN.md](DESIGN.md) · what changed: [CHANGELOG.md](CHANGELOG.md) · stage: pre-alpha, versions with `tools/version.py`
 
 ## Layout
 
@@ -14,7 +14,7 @@ Design decisions: [DESIGN.md](DESIGN.md) · what changed: [CHANGELOG.md](CHANGEL
 |---|---|
 | `ui/` | The interface (HTML, CSS, JS); no build step |
 | `src-tauri/` | The desktop shell (Rust): window, file access, packaging |
-| `src-tauri/icons/` | App icons, generated from `app-icon.svg` with `npm run icons` |
+| `src-tauri/icons/` | App icons, drawn by `packaging/icon/make.html`, then `npx tauri icon` |
 | `.github/workflows/build.yml` | Builds for all three systems on every push to `main` |
 
 ## Getting a build

@@ -1,8 +1,9 @@
 # Pacman package made from the Linux .deb that the GitHub build produces.
+# The version is the app's (tools/version.py).
 # Build: put memory-archive-linux.deb next to this file, then: makepkg -f
 # Install: sudo pacman -U memory-archive-*.pkg.tar.zst
 pkgname=memory-archive
-pkgver=0.1.0.20261219
+pkgver=0.5.0
 pkgrel=1
 pkgdesc="Catalogue for games, consoles, films and books"
 arch=(x86_64)
