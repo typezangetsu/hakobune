@@ -1390,19 +1390,21 @@ const icon = name => { const b = h("span", {}); b.innerHTML = `<svg class="i" ar
    written as CSS in a sheet at the side. While it's being written the whole app wears it; closing the sheet puts the
    saved look back. */
 const Themes = (() => {
-  const OURS = { standard: "Standard", vhs: "VHS", crystal: "Crystal" }, btn = $("theme-btn"), menu = $("theme-menu"), sheet = $("theme-sheet"), css = $("sheet-css"), nameIn = $("sheet-name"), note = $("sheet-note");
-  const own = id => ui.themes.find(t => t.id === id), titleOf = id => OURS[id] || Look.nameOf(own(id).css) || "My theme", all = () => [...Object.keys(OURS), ...ui.themes.map(t => t.id)];
+  const OURS = { crystal: "Crystal", standard: "Standard", vhs: "VHS" }, btn = $("theme-btn"), menu = $("theme-menu"), sheet = $("theme-sheet"), css = $("sheet-css"), nameIn = $("sheet-name"), note = $("sheet-note");
+  const own = id => ui.themes.find(t => t.id === id), cssOf = id => (Look.BUILT.find(t => t.id === id) || own(id))?.css, titleOf = id => OURS[id] || Look.nameOf(cssOf(id) || "") || "My theme";
+  const all = () => [...Object.keys(OURS), ...Look.BUILT.map(t => t.id), ...ui.themes.map(t => t.id)];
+  // themes with one look only (dark or light whatever the mode): choosing a mode there goes to Standard in that mode
+  const FIXED = ["vhs", "crystal", "cyberpunk", "qui-napster"], fixedNow = () => FIXED.includes(ui.theme) && self.draft === undefined;
   const self = { draft: undefined }; let editing = null, typing = 0;
   const thumb = id => {
     const b = h("span", {}); b.innerHTML = `<svg class="pv" viewBox="0 0 160 100" aria-hidden="true"><use href="#pv-${["vhs", "crystal"].includes(id) ? id : "app"}"/></svg>`;
-    for (const [k, v] of Object.entries(Look.preview(own(id)?.css || "", ui.mode))) b.firstChild.style.setProperty(k, v); return b.firstChild;
+    for (const [k, v] of Object.entries(Look.preview(cssOf(id) || "", ui.mode))) b.firstChild.style.setProperty(k, v); return b.firstChild;
   };
   self.pick = id => { if (self.draft !== undefined) shut(); ui.theme = id; keepUi(); applyTheme(); };
-  // VHS and Crystal have one look only, so choosing a mode there goes to the standard theme in that mode
-  const pickMode = m => { if (["vhs", "crystal"].includes(ui.theme) && self.draft === undefined) ui.theme = "standard"; ui.mode = m; keepUi(); applyTheme(); };
+  const pickMode = m => { if (fixedNow()) ui.theme = "standard"; ui.mode = m; keepUi(); applyTheme(); };
   let drawn = "";
   self.show = () => {
-    const fixed = ["vhs", "crystal"].includes(ui.theme) && self.draft === undefined;
+    const fixed = fixedNow();
     for (const b of document.querySelectorAll("[data-mode]")) b.setAttribute("aria-checked", String(!fixed && b.dataset.mode === ui.mode));
     const sig = JSON.stringify([ui.mode, Look.night.matches, ui.themes]);
     if (sig !== drawn) {

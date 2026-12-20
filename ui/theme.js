@@ -1,8 +1,9 @@
 /* Runs before the page is drawn, so the chosen look never flashes another one first. app.js uses it too.
-   A look is a mode (system, light, dark) and a theme: standard, vhs, crystal, or one of your own. A theme of your own is a
+   A look is a mode (system, light, dark) and a theme: crystal (the default), standard, vhs, one from themes.js, or one of your own. A theme of your own is a
    CSS text in the format qui and shadcn/ui themes use: a name in the first comment, a :root block for light, a .dark block
    for dark, then any rules. Themes made for those paste in as they are; their tokens are turned into this app's own here. */
 const Look = (() => {
+  const BUILT = typeof BUILT_THEMES !== "undefined" ? BUILT_THEMES : [];      // themes.js: the ones that come with the app
   const de = document.documentElement, night = matchMedia("(prefers-color-scheme: dark)");
   const g = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
   const rgb = c => { g.fillStyle = "#808080"; g.fillStyle = c; g.clearRect(0, 0, 1, 1); g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3); };
@@ -62,13 +63,13 @@ const Look = (() => {
   const upgrade = t => t && !t.css && t.bg ? { id: t.id, css: `/* @name: ${t.name || "My theme"} */\n:root {\n  --background: ${t.bg};\n  --card: ${t.surface};\n  --foreground: ${t.ink};\n  --primary: ${t.accent};\n}\n` } : t;
   function prefs(p) {                            // how 0.8.0 and before kept the look: one word for both
     const old = ["system", "light", "dark"].includes(p.theme);
-    return { theme: old || !p.theme ? "standard" : p.theme, mode: ["light", "dark"].includes(p.mode) ? p.mode : !p.mode && old ? p.theme : "system", themes: (Array.isArray(p.themes) ? p.themes : []).map(upgrade).filter(valid) };
+    return { theme: old ? "standard" : p.theme || "crystal", mode: ["light", "dark"].includes(p.mode) ? p.mode : !p.mode && old ? p.theme : "system", themes: (Array.isArray(p.themes) ? p.themes : []).map(upgrade).filter(valid) };
   }
   let set = [];
   // draft: the CSS being written in the editor. Answers with the look it's built on: light, dark, vhs, crystal or system
   function apply({ theme, mode, themes }, draft) {
     for (const k of set) de.style.removeProperty(k); set = []; document.getElementById("own-rules")?.remove(); de.classList.remove("dark");
-    const css = draft ?? themes.find(t => t.id === theme)?.css, t = css !== undefined ? read(css) : null;
+    const css = draft ?? [...BUILT, ...themes].find(t => t.id === theme)?.css, t = css !== undefined ? read(css) : null;
     let on = ["vhs", "crystal"].includes(theme) && draft === undefined ? theme : mode;
     if (t && !t.problem) {
       const dark = isDark(mode), raw = tokens(t, dark), bg = raw.background; on = bg ? (lum(bg) < .2 ? "dark" : "light") : dark ? "dark" : "light";
@@ -89,6 +90,6 @@ const Look = (() => {
     const t = tokens(read(css), isDark(mode)); if (!t.background || !t.foreground) return false;
     return Math.min(contrast(t.foreground, t.background), t.card ? contrast(t.foreground, t.card) : 99) < 4.5;
   }
-  return { read, nameOf, withName, apply, prefs, preview, weak, isDark, night };
+  return { read, nameOf, withName, apply, prefs, preview, weak, isDark, night, BUILT };
 })();
 try { Look.apply(Look.prefs(JSON.parse(localStorage.getItem("ma-ui") || "{}"))); } catch (e) {}

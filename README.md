@@ -31,7 +31,7 @@ For Windows, macOS and Linux.
 - Wishlist, lending and borrowing with due dates, and Sold with profit
 - Your own photos next to the cover: manual, poster, map, damage…
 - Import from CSV, PriceCharting and GAMEYE; export everything with covers
-- Themes, including your own CSS theme
+- Themes: Crystal, Standard (system, light or dark), VHS, Cyberpunk and five from qui, or your own CSS theme
 - Works offline; the library is one folder you can move, back up or hand over
 
 ## Installation
@@ -64,6 +64,10 @@ Titles, covers and details come from services that are free to ask, each with it
 [MusicBrainz](https://musicbrainz.org) and the Cover Art Archive, Deezer, [Open Library](https://openlibrary.org), the
 [Grand Comics Database](https://www.comics.org) (CC BY-SA 4.0), AniList and the LaunchBox Games Database; with keys of your own
 also TMDB, TheTVDB, OMDb and PriceCharting.
+
+## Credits
+
+The autobrr, Nightwalker, Kanagawa Wave, Swizzin and Napster themes are the colour tokens of [qui](https://github.com/autobrr/qui)'s free themes, by autobrr.
 
 ## License
 
