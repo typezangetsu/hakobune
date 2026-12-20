@@ -6,6 +6,8 @@ the git tag `vX.Y.Z`. (Builds up to 0.4.0 were handed out under their dates, sho
 
 ## Unreleased
 
+## 0.14.0 pre-alpha (2026-12-20)
+
 ### Changed
 - Hako is now called Hakobune (箱舟, "ark", written "box boat"). The icon stays, and so does your library, where it is. On Windows and
   macOS it installs next to Hako: start it once, check that your library is there, then remove Hako without deleting its data.
