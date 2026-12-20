@@ -14,7 +14,9 @@ the git tag `vX.Y.Z`. (Builds up to 0.4.0 were handed out under their dates, sho
   filled in, the pressings are listed to pick from. Discogs is next to the shops.
 - A Comics tab for manga, single issues and collected editions: series, volume or issue, type, writer, artist, publisher and
   grade, with a Backlog of its own. "Berserk, Vol. 3" looks for a volume, "Saga #1" for an issue. Details come from Open Library,
-  the Grand Comics Database and AniList. If you have comics among your books, the empty tab offers to move them over.
+  the Grand Comics Database and AniList. The Grand Comics Database, used for
+  single issues, allows only a handful of lookups an hour; Hako says so when it has to wait. Volumes don't have that limit. If you
+  have comics among your books, the empty tab offers to move them over.
 - Photos: as many as you like per item, below the cover. Click one to see it large, step through them with the arrow keys, use
   one as the cover or remove it. They go into the export with covers and back.
 
