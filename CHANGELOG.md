@@ -6,6 +6,24 @@ the git tag `vX.Y.Z`. (Builds up to 0.4.0 were handed out under their dates, sho
 
 ## Unreleased
 
+## 0.12.0 pre-alpha (2026-12-20)
+
+### Added
+- A Music tab for vinyl, CDs, cassettes and more: artist, label, catalogue number, vinyl size, and a condition for the disc and
+  one for the sleeve. Titles ("Pink Floyd - Animals") and barcodes are looked up on MusicBrainz. With a format or catalogue number
+  filled in, the pressings are listed to pick from. Discogs is next to the shops.
+- A Comics tab for manga, single issues and collected editions: series, volume or issue, type, writer, artist, publisher and
+  grade, with a Backlog of its own. "Berserk, Vol. 3" looks for a volume, "Saga #1" for an issue. Details come from Open Library,
+  the Grand Comics Database and AniList. If you have comics among your books, the empty tab offers to move them over.
+- Photos: as many as you like per item, below the cover. Click one to see it large, step through them with the arrow keys, use
+  one as the cover or remove it. They go into the export with covers and back.
+
+### Changed
+- In windows narrower than about 1,600 pixels the toolbar has two rows: the tabs on top, search, views and filters below.
+
+### Fixed
+- A long button at the bottom of an item's panel no longer runs off its edge.
+
 ## 0.11.0 pre-alpha (2026-12-20)
 
 ### Added

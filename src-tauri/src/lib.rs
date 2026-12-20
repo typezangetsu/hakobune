@@ -385,6 +385,8 @@ fn open_search(site: String, query: String) -> Result<(), String> {
         "pricecharting" => format!("https://www.pricecharting.com/search-products?q={q}&type=prices"),
         // an IMDb number (tt…) or a title
         "bluray" => format!("https://www.blu-ray.com/search/?quicksearch=1&quicksearch_keyword={q}&section=theatrical"),
+        // a barcode, or artist and title
+        "discogs" => format!("https://www.discogs.com/search/?type=all&q={q}"),
         "hltb" => format!("https://howlongtobeat.com/?q={q}"),
         // where the keys in Settings come from
         "key-tmdb" => "https://www.themoviedb.org/settings/api".into(),
@@ -404,7 +406,7 @@ fn open_search(site: String, query: String) -> Result<(), String> {
 /// followed), at most 15 MB.
 #[tauri::command]
 async fn fetch_image(url: String) -> Result<Response, String> {
-    const HOSTS: [&str; 9] = [
+    const HOSTS: [&str; 12] = [
         "image.tmdb.org",
         "artworks.thetvdb.com",
         "images.launchbox-app.com",
@@ -414,6 +416,9 @@ async fn fetch_image(url: String) -> Result<Response, String> {
         "upload.wikimedia.org",
         "thumb.wikimedia.org",
         "archive.org",
+        "coverartarchive.org",
+        "files1.comics.org",
+        "s4.anilist.co",
     ];
     let host = url
         .strip_prefix("https://")
@@ -445,10 +450,10 @@ async fn fetch_image(url: String) -> Result<Response, String> {
 /// Price and barcode look-ups that web pages can't make themselves (the services don't allow pages from other sites
 /// to read their answers). Only https, only these hosts, at most 2 MB of text back. Keys the user entered in Settings
 /// travel in the URL as each service expects, or as `auth`, a bearer token (TMDB's long key, TheTVDB). With `body` (JSON)
-/// the request is a POST: TheTVDB's login.
+/// the request is a POST: TheTVDB's login, AniList's questions.
 #[tauri::command]
 async fn fetch_text(url: String, auth: Option<String>, body: Option<String>) -> Result<String, String> {
-    const HOSTS: [&str; 14] = [
+    const HOSTS: [&str; 17] = [
         "api.themoviedb.org",
         "api4.thetvdb.com",
         "www.omdbapi.com",
@@ -456,6 +461,9 @@ async fn fetch_text(url: String, auth: Option<String>, body: Option<String>) -> 
         "www.wikidata.org",
         "api.tvmaze.com",
         "openlibrary.org",
+        "musicbrainz.org",
+        "www.comics.org",
+        "graphql.anilist.co",
         "www.pricecharting.com",
         "api.upcitemdb.com",
         "api.upcdatabase.org",

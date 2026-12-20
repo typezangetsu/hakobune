@@ -1,6 +1,6 @@
 # Hako (箱, "box"; until 0.9.0 named Memory Archive)
 
-One portable desktop app, **Hako**, for physical collections: Games, Consoles and Books, each its own
+One portable desktop app, **Hako**, for physical collections: Games, Consoles, Movies & TV, Music, Books and Comics, each its own
 collection inside the app, switched with a tab at the top. Name from Kingdom Hearts (Castle Oblivion / Re:coded).
 Changed 2026-11-06 (evening): one app instead of two (Games and Books apps), so there is one thing to install, move and
 back up.
@@ -76,3 +76,8 @@ back up.
   tap to open, flick to glide. Next: online lookup (Open Library, Wikidata),
   backup/restore and CSV, Lent to, Wishlist, Stats, barcode, the hollow.men themes.
 - 2026-12-19: versions (`0.minor.patch`, stage pre-alpha, `tools/version.py`); the Crystal appearance follows the look of the hollow.men sites, not the crystal itself, which is only the app icon.
+- 2026-12-20 (0.12.0): Music and Comics & manga as tabs of their own, rather than formats of other tabs: a record has a pressing and
+  two conditions, a comic has a volume or issue and perhaps a grade. Photos of an item are files in `covers/` next to the cover, named
+  in `photos`; the cover stays one picture, and a photo used as the cover is copied. Music fills in the album by itself; pressings
+  are only offered, because guessing the wrong one would put wrong facts in. The Grand Comics Database allows a limited
+  number of questions an hour, so its answers are kept while the app is open and it's left alone for half an hour once it says stop.

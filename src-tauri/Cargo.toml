@@ -1,7 +1,7 @@
 [package]
 name = "hako"
-version = "0.11.0"
-description = "Hako: a portable catalogue for physical game and book collections"
+version = "0.12.0"
+description = "Hako: a portable catalogue for physical collections"
 edition = "2021"
 publish = false
 

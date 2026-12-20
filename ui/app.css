@@ -101,7 +101,7 @@ body.panel-open main { padding-right: 1rem; margin-right: var(--panel-w); }
 }
 /* a cover keeps its own shape (--shape, width / height). In the grid it stands on the bottom edge of a frame with the
    collection's usual shape, so titles line up */
-:root { --ratio: .75; } .books, .movies { --ratio: .6667; } .consoles { --ratio: 1; }
+:root { --ratio: .75; } .books, .comics, .movies { --ratio: .6667; } .consoles, .music { --ratio: 1; }
 .stand { display: flex; align-items: flex-end; aspect-ratio: var(--ratio); }
 .stand .cover { width: min(100%, 100% * var(--shape, var(--ratio)) / var(--ratio)); flex: none; }
 .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .12s ease; }
@@ -816,6 +816,7 @@ body.view-wall.panel-open main { padding-right: 0; }
 :root[data-theme="crystal"] .st-bar i { border-radius: 0; -webkit-mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); }
 :root[data-theme="crystal"] .st-tip { border-radius: 0; background: var(--bg); color: var(--ink); box-shadow: 0 0 0 1px var(--accent); }
 @media (max-width: 66rem) { :root[data-theme="crystal"] .shelf { margin-left: 0; } }
+@media (max-width: 52rem) { :root[data-theme="crystal"] .tabs { flex-wrap: wrap; } }
 @media (max-width: 48rem) { :root[data-theme="crystal"] .seg { margin-left: 0; } :root[data-theme="crystal"] .bar .search { flex-basis: 100%; } :root[data-theme="crystal"] :is(.tabs, .seg, .shelf) button { padding-inline: .5rem; letter-spacing: .04em; } }
 @media (prefers-reduced-motion: reduce) { :root[data-theme="crystal"] .tabs button[aria-selected="true"] { animation: none; } }
 @media (max-width: 560px) { .batch-row { position: relative; gap: .5rem; } .batch-row > .tag { position: absolute; top: .375rem; right: .25rem; } .scan-bar { flex-wrap: wrap; } .scan-bar input { flex-basis: 100%; } .batch .scan-pick select:nth-child(2) { flex-basis: 100%; } .batch .batch-foot { flex-wrap: wrap; } }
@@ -911,3 +912,32 @@ body.view-wall.panel-open main { padding-right: 0; }
 .toast button { margin-left: .75rem; border: 0; padding: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .status .version .link { margin-left: .375rem; font: inherit; letter-spacing: inherit; text-transform: inherit; }
 #update-note { margin: 0; align-self: center; }
+
+/* ---- photos of an item: small ones under the cover, one large in a window ---- */
+.shots { display: flex; flex-wrap: wrap; gap: .375rem; padding: 0 1.25rem 1rem; } .shots[hidden] { display: none; }
+.shots button { width: 3.5rem; height: 3.5rem; padding: 0; border: 0; border-radius: var(--radius); background: var(--fill2); box-shadow: 0 0 0 1px var(--line); overflow: hidden; cursor: pointer; }
+.shots button:active { transform: scale(.97); } .shots img { display: block; width: 100%; height: 100%; object-fit: cover; }
+@media (hover: hover) { .shots button:hover { box-shadow: 0 0 0 1px var(--ink2); } }
+.shot { width: min(60rem, calc(100vw - 2rem)); max-height: none; } .shot-card { display: grid; gap: .75rem; padding: .75rem 1.25rem 1.25rem; }
+.shot .pick-head { gap: .75rem; } .shot .pick-head h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .shot .hint { font-variant-numeric: tabular-nums; }
+.shot-pic { height: min(70vh, 44rem); } .shot-pic img { display: block; width: 100%; height: 100%; object-fit: contain; } .shot-pic img:not([src]) { visibility: hidden; }
+.empty .btn + .btn { margin-top: .5rem; }
+:root[data-theme="vhs"] .shots button { border-radius: 0; background: #fff; box-shadow: var(--in); padding: 2px; } :root[data-theme="vhs"] .shot-pic { background: #fff; box-shadow: var(--in); padding: 2px; } :root[data-theme="crystal"] .shots button { border-radius: 0; }
+
+/* six tabs: the toolbar takes two tidy rows until one is wide enough. First the tabs, with Add at the end; then what's shown */
+@media (max-width: 100rem) {
+  :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar { row-gap: .375rem; padding-bottom: .375rem; }
+  :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar::after { content: ""; order: 2; flex: 0 0 100%; height: 0; margin-top: -.375rem; }
+  :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar > :is(.tabs, .tool, #add) { order: 1; }
+  :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar > #theme-btn { margin-left: auto; }
+  :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar > .shelf { order: 3; margin-left: 0; border-left: 0; padding-left: .25rem; }
+  :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar > .search { order: 4; flex: 1 1 10rem; width: auto; max-width: none; min-width: 6rem; margin-left: 0; }
+  :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar > .seg { order: 5; } :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar > .show { order: 6; } :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar > .sort { order: 7; }
+}
+@media (min-width: 76rem) and (max-width: 100rem) { :root[data-theme="crystal"] .bar .seg { order: 2; margin-left: 0; } :root[data-theme="crystal"] .shelf { margin-left: auto; } }
+@media (max-width: 52rem) {
+  :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .tabs button { padding-inline: .5rem; } :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .tabs button:not([aria-selected="true"]) .n { display: none; }
+  :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar > .search { order: 8; flex: 1 1 calc(100% - .5rem); margin-left: .5rem; } :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar > .seg { margin-left: auto; }
+}
+@media (min-width: 60.01rem) and (max-width: 68rem) { :root[data-theme="vhs"] .shelf .n { display: none; } :root[data-theme="vhs"] .show, :root[data-theme="vhs"] .bar .sort select { width: 5rem; } }
+.panel-foot { flex-wrap: wrap; row-gap: .5rem; }

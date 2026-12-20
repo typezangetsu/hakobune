@@ -83,7 +83,7 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   const wide = [];
   for (const theme of ["light", "dark", "vhs", "crystal"]) for (const width of [420, 640, 840, 1100, 1600]) {
     await p.setViewportSize({ width, height: 800 });
-    for (const col of ["games", "consoles", "movies", "books"]) for (const view of ["wall", "grid", "list", "board", "stats"]) for (const shelf of ["owned", "wish", "sold"]) {
+    for (const col of ["games", "consoles", "movies", "music", "books", "comics"]) for (const view of ["wall", "grid", "list", "board", "stats"]) for (const shelf of ["owned", "wish", "sold"]) {
       const over = await ev(([theme, col, view, shelf]) => { Object.assign(ui, { theme: ["light", "dark"].includes(theme) ? "standard" : theme, mode: theme === "light" ? "light" : "dark", col, view, shelf }); applyTheme(); render(); return document.documentElement.scrollWidth - innerWidth; }, [theme, col, view, shelf]);
       if (over > 0) wide.push([theme, width, col, view, shelf, over].join(" "));
     }
@@ -146,6 +146,43 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   // HowLongToBeat: games only, by title alone
   const went = await ev(() => { const was = window.open, got = []; window.open = u => got.push(u); openPanel("a"); document.querySelector('[data-site="hltb"]').click(); window.open = was; const here = !document.querySelector('[data-site="hltb"]').hidden; closePanel(); ui.col = "books"; render(); openPanel("k"); const there = document.querySelector('[data-site="hltb"]').hidden; closePanel(); ui.col = "games"; render(); return [got[0], here, there]; });
   ok("HowLongToBeat", went[0].startsWith("https://howlongtobeat.com/?q=Pok%C3%A9mon") && went[1] && went[2], went);
+
+  // photos: added, opened, stepped through, made the cover and removed; they leave no files behind
+  const pic = (w, t) => ev(([w, t]) => new Promise(r => { const c = document.createElement("canvas"); c.width = w; c.height = 60; const x = c.getContext("2d"); x.fillStyle = t; x.fillRect(0, 0, w, 60); c.toBlob(b => b.arrayBuffer().then(a => r([...new Uint8Array(a)]))); }), [w, t]);
+  await ev(() => { delete Store.getCover; location.reload(); }).catch(() => {}); await wait(600);
+  await ev(() => { Store.getCover = async n => { const d = localStorage.getItem("ma-cover-" + n); return d ? Uint8Array.from(atob(d.split(",")[1]), c => c.charCodeAt(0)).buffer : null; };      // the content policy stops the browser version's way
+    ui.auto = false; lib.music = [{ id: "r1", title: "Animals", artist: "Pink Floyd", format: "Vinyl", catno: "SHVL 815", added: today() }, { id: "r2", title: "Homogenic", artist: "Björk", format: "CD", added: today() }]; Object.assign(ui, { col: "music", view: "wall", shelf: "owned" }); render(); openPanel("r1"); });
+  const files = []; for (const [w, t] of [[40, "#a00"], [80, "#0a0"], [120, "#00a"]]) files.push({ name: t + ".png", mimeType: "image/png", buffer: Buffer.from(await pic(w, t)) });
+  await p.setInputFiles("#shots-add", files); await wait(500); const stored = () => ev(() => Object.keys(localStorage).filter(k => k.includes("r1-")).length);
+  ok("photos are added", await ev(() => lib.music[0].photos.length === 3 && document.querySelectorAll("#shots img").length === 3 && $("shots-n").textContent === " (3)") && await stored() === 3, await stored());
+  await p.click("#shots button:nth-child(1)"); await wait(80); await p.keyboard.press("ArrowLeft"); await wait(80); ok("the window steps through them", await ev(() => $("shot").open && $("shot-n").textContent === "3 of 3" && $("shot-img").naturalWidth === 120), await ev(() => $("shot-n").textContent));
+  await p.click("#shot-cover"); await wait(250); ok("a photo becomes the cover", await ev(() => lib.music[0].shape === 2 && lib.music[0].photos.length === 3 && $("shot-cover").disabled), await ev(() => lib.music[0]));
+  await p.click("#shot-prev"); await wait(60); await p.click("#shot-cover"); await wait(250); ok("another takes its place", await stored() === 4 && await ev(() => lib.music[0].photos.length === 3), await stored());
+  await p.click("#shot-remove"); await wait(40); ok("Remove asks first", await ev(() => lib.music[0].photos.length === 3)); await p.click("#shot-remove"); await wait(150); ok("then removes it", await stored() === 3 && await ev(() => lib.music[0].photos.length === 2)); await p.keyboard.press("Escape"); await wait(60);
+  ok("Esc closes only the window", await ev(() => !$("shot").open && !$("panel").hidden));
+  await p.setInputFiles('#cover-edit input[type="file"], .cover-edit input[type="file"]:not([multiple])', files[0]).catch(() => {}); await wait(250); await p.click("#shots button:nth-child(1)"); await wait(60); await p.click("#shot-cover"); await wait(250);
+  ok("a cover of your own joins the photos", await ev(() => lib.music[0].photos.length === 3), await ev(() => lib.music[0])); await p.keyboard.press("Escape");
+  const zipped = await ev(async () => { let z; const was = Store.exportBytes; Store.exportBytes = async (n, b) => { z = b; return n; }; await exportZip(); Store.exportBytes = was; const bytes = z instanceof Blob ? new Uint8Array(await z.arrayBuffer()) : new Uint8Array(z), zip = readZip(bytes), had = lib.music; closePanel(); lib.music = [];
+    await importCSV(new TextDecoder().decode(await zip.get("library.csv")()), zip); const i = lib.music.find(x => x.title === "Animals"), got = await Promise.all((i.photos || []).map(n => Store.getCover(n))), r = [lib.music.length, i.catno, i.artist, !!i.cover, got.filter(Boolean).length, i.photos.some(n => had[0].photos.includes(n))]; lib.music = had; $("batch").close(); return r; });
+  ok("a zip carries cover and photos there and back", JSON.stringify(zipped) === '[2,"SHVL 815","Pink Floyd",true,3,false]', zipped);
+  // music and comics: what counts as the same thing
+  const tw = await ev(() => { lib.comics = [{ id: "c1", title: "Berserk", number: "1", added: today() }]; const t = (c, i) => twinsOf(c, { id: "x", ...i }).map(x => x.same).join(); return [t("music", { title: "Animals", artist: "Pink Floyd", format: "Vinyl" }), t("music", { title: "Animals", artist: "Pink Floyd", format: "CD" }), t("music", { title: "Animals", artist: "Martin Garrix" }), t("comics", { title: "Berserk", number: "1" }), t("comics", { title: "Berserk", number: "2" })]; });
+  ok("records and volumes already owned", JSON.stringify(tw) === '["true","false","","true",""]', tw);
+  const vols = await ev(() => ["Berserk, Vol. 3", "Saga #1", "One Piece 12", "Akira", "Invincible Volume Two", "Blade Runner 2049", "20th Century Boys", "Volta", "X-Men #1"].map(t => { const v = volumeOf({ title: t }); return [v.name, v.num, v.issue].join("|"); }));
+  ok("volumes and issues are read", JSON.stringify(vols) === JSON.stringify(["Berserk|3|false", "Saga|1|true", "One Piece|12|false", "Akira||false", "Invincible|2|false", "Blade Runner 2049||false", "20th Century Boys||false", "Volta||false", "X-Men|1|true"]), vols);
+  // lookups, with answers made up here
+  const found = await ev(async () => { const asked = [], was = Store.fetchText, rg = (id, title, artist, count) => ({ id, title, count, "primary-type": "Album", "first-release-date": "1977-01-23", "artist-credit": [{ name: artist }], tags: [{ name: "progressive rock", count: 9 }, { name: "owned", count: 20 }] });
+    Store.fetchText = async u => { asked.push(u); if (/release-group/.test(u)) return JSON.stringify({ "release-groups": [rg("a", "Animals", "Pink Floyd", 90), rg("b", "Animals", "Other", 1)] });
+      if (/musicbrainz.*barcode/.test(u)) return JSON.stringify({ releases: [{ id: "p", title: "Animals", date: "2016", country: "XE", barcode: "5099902894423", media: [{ format: '12" Vinyl' }], "label-info": [{ "catalog-number": "PFRLP10", label: { name: "Pink Floyd Records" } }], "artist-credit": [{ name: "Pink Floyd" }], "release-group": { id: "a" } }] });
+      if (/comics\.org/.test(u)) throw new Error("429"); return JSON.stringify({ docs: [] }); };
+    const a = await findFor("music", { title: "Pink Floyd - Animals" }), b = await findFor("music", { title: "", barcode: "5099902894423" }); let c = ""; try { await findFor("comics", { title: "Saga #1" }); } catch (e) { c = lookupTrouble(e); } const n = asked.length; try { await findFor("comics", { title: "Saga #2" }); } catch (e) { c += "+"; }
+    Store.fetchText = was; return [a.sure, a.list[0].fields.artist, a.list[0].fields.genre, a.list[0].year, b.sure, b.list[0].fields.country, b.list[0].fields.format, b.list[0].fields.catno, /only takes so many/.test(c) && c.endsWith("+"), asked.length === n]; });
+  ok("music is found, and a busy comics database is left alone", JSON.stringify(found) === '[true,"Pink Floyd","Progressive rock",1977,true,"Europe","Vinyl","PFRLP10",true,true]', found);
+  // comics that were kept among the books
+  await ev(() => { closePanel(); lib.comics = []; lib.books = [{ id: "b1", title: "Akira, Vol. 2", format: "Comic / manga", author: "Katsuhiro Otomo", added: today() }, { id: "b2", title: "Dune", format: "Paperback", added: today() }]; ui.col = "comics"; render(); });
+  ok("Books offers its comics", await ev(() => !$("empty-move").hidden && /1 comic here/.test($("empty-move").textContent)), await ev(() => $("empty-move").textContent)); await p.click("#empty-move"); await wait(80);
+  ok("they move", await ev(() => lib.books.length === 1 && lib.comics[0].number === "2" && lib.comics[0].series === "Akira" && !lib.comics[0].format)); await p.click("#toast button"); await wait(80); ok("and Undo brings them back", await ev(() => !lib.comics.length && lib.books.map(i => i.id).join() === "b1,b2" && lib.books[0].format === "Comic / manga" && !lib.books[0].number), await ev(() => lib.books));
+  await ev(() => { lib.games = [{ id: "a", title: "Alpha", added: today() }]; lib.books = []; ui.col = "games"; render(); });
 
   // a new version: said once, shown by the version, can be turned off; odd answers are ignored
   const ask = (text, over) => ev(async ([text, over]) => { Store.fetchText = async u => { window.asked = (window.asked || 0) + 1; return text; }; Object.assign(ui.updates, over); $("toast").hidden = true; await Updates.check(); return [$("version-new").hidden, $("version-new").textContent, $("toast").hidden ? "" : $("toast").textContent, window.asked]; }, [text, over || {}]);

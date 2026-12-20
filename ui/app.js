@@ -1,4 +1,4 @@
-/* Hako: one app, four collections (Games, Consoles, Movies & TV, Books). All saving goes through Store: in the desktop app that is
+/* Hako: one app, six collections (Games, Consoles, Movies & TV, Music, Books, Comics & manga). All saving goes through Store: in the desktop app that is
    the Rust side (library.json and covers/ in the data folder next to the app); opened as a plain page (layout work) it
    is the browser's own storage. Every edit saves by itself; nothing to remember to press. */
 "use strict";
@@ -20,6 +20,8 @@ const PLATFORMS = ["PlayStation 5", "PlayStation 4", "PlayStation 3", "PlayStati
   "Mega Drive", "Dreamcast", "Saturn", "Master System"];
 const KEEP_CUR = { k: "keepCur", label: "Currency", options: ["", "EUR", "USD", "JPY"], labels: { "": "As in Settings", EUR: "Always euro (€)", USD: "Always US dollar ($)", JPY: "Always yen (¥)" } };
 const TAGS = { k: "tags", label: "Tags", type: "tags", wide: true };      // kept as one text, "co-op, signed"
+const GRADES = ["", "Sealed", "Mint (M)", "Near mint (NM)", "Very good plus (VG+)", "Very good (VG)", "Good (G)", "Fair or poor (F/P)"];   // how records are graded, sleeve and disc apart
+const numberText = i => (i.kind === "Single issue" ? "#" : /^\d/.test(i.number) ? "Vol. " : "") + i.number;
 const COLLECTIONS = {
   games: {
     label: "Games", one: "game", sub: i => i.platform,
@@ -107,6 +109,35 @@ const COLLECTIONS = {
     ],
     columns: ["title", "status", "rating", "imdb", "rt", "kind", "year", "format", "edition", "region", "condition", "price"],
   },
+  music: {
+    label: "Music", one: "record", many: "records", sub: i => [i.artist, i.format].filter(Boolean).join(" · "),
+    fields: [
+      { k: "title", label: "Title", wide: true, required: true },
+      { k: "artist", label: "Artist", wide: true },
+      { k: "format", label: "Format", options: ["", "Vinyl", "CD", "Cassette", "SACD", "MiniDisc", "8-track", "78 rpm", "DVD", "Blu-ray", "Box set"] },
+      { k: "size", label: "Vinyl size", options: ["", "12\" LP (33 rpm)", "12\" (45 rpm)", "10\"", "7\" (45 rpm)", "7\" (33 rpm)"] },
+      { k: "rating", label: "My rating", type: "stars", owned: true },
+      { k: "edition", label: "Edition / colour" },
+      { k: "label", label: "Label" },
+      { k: "catno", label: "Catalogue number" },
+      { k: "country", label: "Country" },
+      { k: "year", label: "Year", type: "number" },
+      { k: "discs", label: "Discs", type: "number" },
+      { k: "genre", label: "Genre" },
+      { k: "condition", label: "Condition", options: GRADES },
+      { k: "sleeve", label: "Sleeve condition", options: GRADES },
+      { k: "barcode", label: "Barcode (UPC / EAN)", wide: true },
+      { k: "boughtFrom", label: "Bought from", owned: true },
+      { k: "boughtOn", label: "Bought on", type: "date", owned: true },
+      { k: "price", label: "Price", type: "number", owned: true },
+      { k: "target", label: "Target price", type: "number", wish: true },
+      KEEP_CUR,
+      { k: "value", label: "Current value", type: "number" },
+      TAGS,
+      { k: "notes", label: "Notes", type: "textarea", wide: true },
+    ],
+    columns: ["title", "artist", "format", "year", "rating", "label", "catno", "country", "condition", "sleeve", "price", "value", "profit"],
+  },
   books: {
     label: "Books", one: "book", sub: i => i.author,
     fields: [
@@ -132,6 +163,38 @@ const COLLECTIONS = {
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
     columns: ["title", "author", "status", "rating", "series", "format", "language", "condition", "price"],
+  },
+  comics: {
+    label: "Comics & manga", one: "comic", many: "comics and manga", sub: i => [i.number && !new RegExp(`(^|\\D)${String(i.number).replace(/[^\w. -]/g, "").replace(/\./g, "\\.")}(\\D|$)`).test(i.title || "") && numberText(i), i.author || i.publisher].filter(Boolean).join(" · "),
+    fields: [
+      { k: "title", label: "Title", wide: true, required: true },
+      { k: "series", label: "Series" },
+      { k: "number", label: "Volume / issue" },
+      { k: "kind", label: "Type", options: ["", "Manga volume", "Single issue", "Trade paperback", "Hardcover", "Omnibus", "Graphic novel", "Box set"] },
+      { k: "status", label: "Status", options: ["", "To read", "Reading", "Read", "Dropped"], owned: true },
+      { k: "rating", label: "My rating", type: "stars", owned: true },
+      { k: "finishedOn", label: "Finished on", type: "date", owned: true },
+      { k: "author", label: "Writer" },
+      { k: "artist", label: "Artist" },
+      { k: "publisher", label: "Publisher" },
+      { k: "edition", label: "Edition / variant" },
+      { k: "language", label: "Language" },
+      { k: "year", label: "Year", type: "number" },
+      { k: "pages", label: "Pages", type: "number" },
+      { k: "condition", label: "Condition", options: CONDITION },
+      { k: "grade", label: "Grade (CGC, CBCS)" },
+      { k: "isbn", label: "ISBN" },
+      { k: "barcode", label: "Barcode (UPC / EAN)" },
+      { k: "boughtFrom", label: "Bought from", owned: true },
+      { k: "boughtOn", label: "Bought on", type: "date", owned: true },
+      { k: "price", label: "Price", type: "number", owned: true },
+      { k: "target", label: "Target price", type: "number", wish: true },
+      KEEP_CUR,
+      { k: "value", label: "Current value", type: "number" },
+      TAGS,
+      { k: "notes", label: "Notes", type: "textarea", wide: true },
+    ],
+    columns: ["title", "series", "number", "kind", "author", "status", "rating", "publisher", "year", "condition", "grade", "price", "value", "profit"],
   },
 };
 // what is known about a sale: the same fields in every tab, only for items marked sold: true
@@ -206,13 +269,13 @@ const Store = T ? {
 const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
 
 /* ---------- state ---------- */
-let lib = { version: 2, lists: [], games: [], consoles: [], movies: [], books: [] };
+let lib = { version: 2, lists: [], games: [], consoles: [], movies: [], music: [], books: [], comics: [] };
 const pref = (() => { try { return JSON.parse(localStorage.getItem("ma-ui") || "{}"); } catch (e) { return {}; } })();
 const ui = { shelf: ["wish", "sold"].includes(pref.shelf) ? pref.shelf : "owned", col: pref.col || "games", view: pref.view || "wall", ...Look.prefs(pref), tab: pref.tab || "themes", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
              money: { cur: "EUR", rates: {}, ratesOn: "", remind: true, remindDays: 30, remindedOn: "", ...(pref.money || {}) },
              keys: { pricecharting: "", googlebooks: "", upcdatabase: "", goupc: "", barcodelookup: "", tmdb: "", omdb: "", tvdb: "", tvdbPin: "", ...(pref.keys || {}) },
              scan: { region: "", condition: "", completeness: "", sound: true, ...(pref.scan || {}) },
-             sources: { openlibrary: true, googlebooks: true, upcitemdb: true, upcdatabase: true, pricecharting: true, goupc: true, barcodelookup: true, ...(pref.sources || {}) },
+             sources: { musicbrainz: true, openlibrary: true, googlebooks: true, upcitemdb: true, upcdatabase: true, pricecharting: true, goupc: true, barcodelookup: true, ...(pref.sources || {}) },
              vhs: { fx: "full", noise: true, hs: true, scan: true, stamp: false, ...(pref.vhs || {}) }, hiddenCols: pref.hiddenCols || [],
              wallLabel: pref.wallLabel !== false, auto: pref.auto !== false, show: {}, q: "", sel: null, isNew: false, draft: null };
 ui.updates = { on: true, checkedOn: "", latest: "", note: "", said: "", ...(pref.updates || {}) };
@@ -246,7 +309,7 @@ const inListCount = id => Object.keys(COLLECTIONS).reduce((n, c) => n + lib[c].f
 function addList(name) { const l = { id: uid(), name }; lib.lists.push(l); return l.id; }
 const fieldsFor = item => COLLECTIONS[ui.col].fields.filter(f => item?.sold ? !f.wish : !f.sold && (item?.wish ? !f.owned : !f.wish)).sort((a, b) => item?.sold ? (b.k === "title") - (a.k === "title") || !!b.sold - !!a.sold : 0);
 // List columns: the wishlist swaps what was paid and the profit for the target price and whether it's been reached
-const SOLD_COLS = ["title", "platform", "manufacturer", "author", "format", "edition", "condition"];
+const SOLD_COLS = ["title", "platform", "manufacturer", "author", "artist", "number", "format", "edition", "condition"];
 const columnsNow = col => (ui.shelf === "sold" ? [...col.columns.filter(c => SOLD_COLS.includes(c)), "price", "soldFor", "soldCosts", "made", "soldOn", "soldTo"] : ui.shelf === "wish" ? [...col.columns.filter(c => !["price", "profit", "status", "rating"].includes(c)), "target", "reached"] : col.columns).filter(c => (c !== "imdb" && c !== "rt") || lib[ui.col].some(i => known(i[c])));
 const reached = i => { if (!i.wish) return false; const cur = ui.money.cur, v = amountIn(i, "value", cur), t = amountIn(i, "target", cur); return v !== undefined && t !== undefined && v <= t; };
 
@@ -254,6 +317,8 @@ function toast(msg, err, act) {                   // act: { label, run }, a butt
   const t = $("toast"); t.replaceChildren(msg, ...(act ? [h("button", { type: "button", textContent: act.label, onclick: () => { t.hidden = true; act.run(); } })] : [])); t.className = "toast" + (err ? " err" : ""); t.hidden = false;
   clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), Math.max(act ? 10000 : err ? 6000 : 2200, msg.length * 60));
 }
+
+const picturesOf = i => [i.cover, ...(Array.isArray(i.photos) ? i.photos : [])].filter(Boolean);      // every file an item has in covers/
 
 let saving = Promise.resolve(), queued = null, unread = "";      // unread: why the library couldn't be opened; nothing is saved over it then
 function persist() {
@@ -277,7 +342,7 @@ const coversDir = T ? T.core.invoke("covers_dir").catch(() => null) : Promise.re
 const newCoverName = (item, bytes) => `${item.id}-${Date.now().toString(36)}.${bytes.ext || "jpg"}`;
 async function setCover(item, bytes) {          // store a new picture and drop the one it replaces
   const name = newCoverName(item, bytes), old = item.cover;
-  await Store.putCover(name, bytes); item.cover = name; if (bytes.shape) item.shape = bytes.shape; else delete item.shape;
+  await Store.putCover(name, bytes); item.cover = name; delete item.coverFrom; if (bytes.shape) item.shape = bytes.shape; else delete item.shape;
   if (old && old !== name) { Store.delCover(old).catch(() => {}); dropCopies(old); if (urls.has(old)) { URL.revokeObjectURL(urls.get(old)); urls.delete(old); } }
 }
 async function coverURL(name) {
@@ -430,10 +495,10 @@ const initials = t => (t || "").trim() ? t.trim().split(/\s+/).slice(0, 3).map(w
    stay on disk for as long; their names are noted, so the next start clears them if this one didn't get to it. */
 const Trash = (() => {
   let last = null;
-  const covers = l => l.map(([, i]) => i.cover).filter(Boolean);
+  const covers = l => l.flatMap(([, i]) => picturesOf(i));
   const note = names => { try { if (names.length) localStorage.setItem("ma-trash", JSON.stringify(names)); else localStorage.removeItem("ma-trash"); } catch (e) {} };
   function empty(names) {
-    const used = new Set([ui.draft?.cover, ...Object.keys(COLLECTIONS).flatMap(c => lib[c].map(i => i.cover))]);
+    const used = new Set([...(ui.draft ? picturesOf(ui.draft) : []), ...Object.keys(COLLECTIONS).flatMap(c => lib[c].flatMap(picturesOf))]);
     for (const n of names) if (typeof n === "string" && !used.has(n)) { Store.delCover(n).catch(() => {}); dropCopies(n); }
     note([]);
   }
@@ -452,9 +517,9 @@ const Trash = (() => {
   const said = msg => toast(msg, false, { label: "Undo", run: undo });
   return { take, undo, said, get full() { return !!last; }, start() { try { const l = JSON.parse(localStorage.getItem("ma-trash") || "[]"); if (Array.isArray(l) && l.length) empty(l); } catch (e) {} } };
 })();
-async function shrink(file) {
+async function shrink(file, most = 900) {
   const bmp = await createImageBitmap(file);
-  const s = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
+  const s = Math.min(1, most / Math.max(bmp.width, bmp.height));
   const c = h("canvas", { width: Math.round(bmp.width * s), height: Math.round(bmp.height * s) });
   c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
   // WebP is about a third smaller than JPEG at the same look; where the webview can't write WebP it hands back
@@ -469,14 +534,15 @@ async function shrink(file) {
 const statusField = colKey => COLLECTIONS[colKey].fields.find(f => f.k === "status");
 /* Filters: per tab, what's ticked for each field, the lowest rating and the years. Ticks in one field widen it (PS2 or PS3),
    fields narrow each other (and Backlog). Kept until the app closes. */
-const FACETS = ["status", "platform", "manufacturer", "kind", "format", "genre", "tags", "series", "language", "region", "condition", "completeness", "edition", "modded"];
+const hasRating = colKey => COLLECTIONS[colKey].fields.some(f => f.k === "rating");
+const FACETS = ["status", "platform", "manufacturer", "kind", "format", "size", "genre", "tags", "artist", "label", "series", "publisher", "language", "country", "region", "condition", "sleeve", "completeness", "edition", "modded"];
 const facetsOf = colKey => COLLECTIONS[colKey].fields.filter(f => FACETS.includes(f.k) && (ui.shelf === "owned" || !f.owned)).sort((a, b) => FACETS.indexOf(a.k) - FACETS.indexOf(b.k));
 const filterNow = () => ui.show[ui.col] ||= { ticks: {}, rating: 0, from: "", to: "" };
 const facetValues = (i, k) => { const v = k === "genre" ? String(i.genre || "").split(/\s*[,;/|]\s*/).filter(Boolean) : k === "tags" ? tagsOf(i) : i[k] ? [String(i[k])] : []; return v.length ? v : [""]; };   // "": not set
-function filterCount() { const f = filterNow(); return facetsOf(ui.col).filter(x => f.ticks[x.k]?.length).length + (f.rating && ui.shelf === "owned" && statusField(ui.col) ? 1 : 0) + (f.from || f.to ? 1 : 0); }
+function filterCount() { const f = filterNow(); return facetsOf(ui.col).filter(x => f.ticks[x.k]?.length).length + (f.rating && ui.shelf === "owned" && hasRating(ui.col) ? 1 : 0) + (f.from || f.to ? 1 : 0); }
 function passes(i, skip) {                       // skip: the field whose own ticks don't count, for the numbers next to its values
   const f = filterNow();
-  if (f.rating && skip !== "rating" && ui.shelf === "owned" && !(i.rating >= f.rating)) return false;
+  if (f.rating && skip !== "rating" && ui.shelf === "owned" && hasRating(ui.col) && !(i.rating >= f.rating)) return false;
   if ((f.from && !(i.year >= f.from)) || (f.to && !(i.year <= f.to))) return false;
   return facetsOf(ui.col).every(({ k }) => k === skip || !f.ticks[k]?.length || facetValues(i, k).some(v => f.ticks[k].includes(v)));
 }
@@ -491,7 +557,7 @@ function visible() {
   const k = sortKey(), dir = dirOf(k), vals = new Map(out.map(i => [i, valueOf(i, k)]));
   out.sort((a, b) => {
     const x = vals.get(a), y = vals.get(b);
-    if (x === y || (x == null && y == null)) return byName(a.title || "", b.title || "");
+    if (x === y || (x == null && y == null)) return byName(a.title || "", b.title || "") || byName(String(a.number ?? ""), String(b.number ?? ""));      // volumes of one title in order
     if (x == null || x === "") return 1; if (y == null || y === "") return -1;
     return (NUMERIC.has(k) ? x - y : byName(String(x), String(y))) * dir;
   });
@@ -503,6 +569,7 @@ const FLOW = {
   games: { wait: "Backlog", now: "Playing", paused: "Paused", done: "Finished", start: "Start playing", nowT: "Playing now" },
   movies: { wait: "To watch", now: "Watching", done: "Watched", start: "Start watching", nowT: "Watching now" },
   books: { wait: "To read", now: "Reading", done: "Read", start: "Start reading", nowT: "Reading now" },
+  comics: { wait: "To read", now: "Reading", done: "Read", start: "Start reading", nowT: "Reading now" },
 };
 const hasBoard = () => ui.shelf === "owned" && !!FLOW[ui.col], viewNow = () => ui.view === "board" && !hasBoard() ? "grid" : ui.view;
 const waiting = (i, c = ui.col) => isOwned(i) && !!FLOW[c] && i.status === FLOW[c].wait;
@@ -547,6 +614,8 @@ function render() {
     $("empty-title").textContent = `No ${col.many || col.label.toLowerCase()} in ${listName(ui.list)}`;
     $("empty-text").textContent = owned0(ui.col) ? `To put some here: choose ${listName(ui.list)} under Collection in an item's panel, or select several in the List view.` : `Add a ${col.one} and it goes here, and into Collection.`;
   }
+  const strays = empty && ui.col === "comics" && ui.shelf === "owned" ? lib.books.filter(isComic) : []; $("empty-move").hidden = !strays.length;
+  $("empty-move").textContent = `Move ${strays.length === 1 ? "1 comic" : `${strays.length} comics`} here from Books`;
   $("empty-add").textContent = empty ? `Add a ${col.one}` : "Show all"; $("empty-add").dataset.act = empty ? "add" : "clear";
 
   const grid = view === "grid", wall = view === "wall", stats = view === "stats";
@@ -1005,15 +1074,16 @@ function panelFields(item) {
    copy; otherwise another version of it. Adding it anyway is fine, so this only says so. */
 const plainTitle = t => fold(t).replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").filter(w => w && w !== "version").map(w => ROMAN[w] || w).join("");
 function twinsOf(colKey, item) {
-  const name = plainTitle(item.title), code = i => cleanCode(i.barcode || i.isbn || ""), mine = code(item), k = { games: "platform", consoles: "manufacturer", movies: "format", books: "author" }[colKey];
+  const name = plainTitle(item.title), code = i => cleanCode(i.barcode || i.isbn || ""), mine = code(item), k = { games: "platform", consoles: "manufacturer", movies: "format", music: "artist", books: "author", comics: "author" }[colKey], vol = i => String(i.number ?? "").trim().toLowerCase();
   const agree = (a, b) => !a || !b || fold(a) === fold(b);
   return lib[colKey].flatMap(i => {
     if (i === item || i.sold) return [];
     if (mine && code(i) === mine) return [{ i, same: true }];
     if (!name || plainTitle(i.title) !== name) return [];
-    if ((colKey === "consoles" || colKey === "books") && !agree(i[k], item[k])) return [];                         // another book by that name
+    if (["consoles", "books", "music", "comics"].includes(colKey) && !agree(i[k], item[k])) return [];             // another book by that name
+    if (colKey === "comics" && vol(i) !== vol(item)) return vol(i) && vol(item) ? [] : [{ i, same: false }];        // another volume is another comic
     if (colKey === "movies" && i.year && item.year && Math.abs(i.year - item.year) > 1) return [];                 // a remake
-    return [{ i, same: agree(i[k], item[k]) && agree(i.season, item.season) && sameEdition(i, item) && sameRegion(i, item) }];
+    return [{ i, same: agree(i[k], item[k]) && agree(i.season, item.season) && (colKey !== "music" || agree(i.format, item.format) && agree(i.catno, item.catno)) && sameEdition(i, item) && sameRegion(i, item) }];
   }).sort((a, b) => b.same - a.same);
 }
 function drawTwin() {
@@ -1022,7 +1092,7 @@ function drawTwin() {
   const plainAdd = item.wish ? "Add to wishlist" : item.sold ? "Add to Sold" : `Add ${one}`;
   $("create").textContent = same.length ? (item.wish ? "Add to wishlist anyway" : item.sold ? plainAdd : wish ? `Add ${one} anyway` : "Add another copy") : plainAdd;
   if (!box) return; box.hidden = !l.length; if (!l.length) { box.replaceChildren(); return; }
-  const what = i => [i.platform || i.format || i.manufacturer || i.author, i.season && `season ${i.season}`, i.edition, i.region, i.condition].filter(Boolean).join(" · ") || i.title;
+  const what = i => [i.number && numberText(i), i.platform || i.format || i.manufacturer || i.author, i.catno, i.season && `season ${i.season}`, i.edition, i.region, i.condition].filter(Boolean).join(" · ") || i.title;
   const say = wish ? (same.length ? "On your wishlist already" : "Another version is on your wishlist") : same.length ? "You already have this" : "You have another version of this";
   box.replaceChildren(h("span", { textContent: say + ":" }), ...l.slice(0, 3).map(({ i }) => h("button", { type: "button", className: "link", textContent: what(i), title: "Open it", onclick: () => { const shelf = i.wish ? "wish" : "owned"; if (ui.shelf !== shelf || !inList(i)) showShelf(shelf, "all"); openPanel(i.id); } })),
     l.length > 3 ? `and ${l.length - 3} more` : "", wish && !item.wish && same.length ? h("small", { textContent: "“I bought it” moves it to your collection." }) : "");
@@ -1037,10 +1107,10 @@ function openPanel(id, isNew) {
   $("panel-title").textContent = isNew ? `New ${col.one}` : item.title || "Untitled";
   $("fields").replaceChildren(...panelFields(item));
   $("got-it").hidden = !item.wish || ui.isNew; $("sell").hidden = !isOwned(item) || ui.isNew; $("unsell").hidden = !item.sold || ui.isNew; queueButton(item);
-  $("cover-preview").replaceWith(Object.assign(coverEl(item, true), { id: "cover-preview", className: "cover big" }));
-  $("photo-clear").hidden = !item.cover;
+  drawCover(item);
+  $("photo-clear").hidden = !item.cover; Photos.draw();
   $("add-many").hidden = $("scan-many-btn").hidden = !isNew;
-  $("search-on").querySelector('[data-site="bluray"]').hidden = ui.col !== "movies"; $("search-on").querySelector('[data-site="hltb"]').hidden = ui.col !== "games"; $("search-on").querySelector('[data-site="pricecharting"]').hidden = ui.col === "movies" || ui.col === "books";
+  for (const [site, cols] of [["bluray", ["movies"]], ["hltb", ["games"]], ["discogs", ["music"]], ["pricecharting", ["games", "consoles", "comics"]]]) $("search-on").querySelector(`[data-site="${site}"]`).hidden = !cols.includes(ui.col);
   $("delete").hidden = isNew; $("delete").classList.remove("armed"); $("delete").textContent = "Delete";
   $("create").hidden = !isNew; drawTwin();
   $("saved").textContent = "";
@@ -1056,8 +1126,9 @@ function queueButton(item) {
   $("queue").hidden = ui.isNew || !isOwned(item) || !FLOW[ui.col] || !!item.status && !waiting(item); $("queue").textContent = item.next ? "Remove from Up next" : "Add to Up next";
 }
 function dropDraft() {                            // a new item that was never added: its picture goes too
-  const name = ui.isNew && ui.draft?.cover; if (name) { Store.delCover(name).catch(() => {}); dropCopies(name); }
+  if (ui.isNew && ui.draft) dropFiles(picturesOf(ui.draft));
 }
+function dropFiles(names) { for (const n of names) { Store.delCover(n).catch(() => {}); dropCopies(n); } }
 function closePanel() {
   const back = ui.sel; flushEdit(); dropDraft();
   ui.sel = null; ui.isNew = false; ui.draft = null;
@@ -1121,16 +1192,76 @@ $("photo").addEventListener("change", async e => {
   if (!file || !item) return;
   try {
     await setCover(item, await shrink(file)); delete item.example; delete item.foundCover; $("photo-clear").hidden = false;
-    $("cover-preview").replaceWith(Object.assign(coverEl(item, true), { id: "cover-preview", className: "cover big" }));
+    drawCover(item);
     if (!ui.isNew) { await persist(); render(); }
   } catch (err) { toast("Couldn't use that picture: " + err, true); }
 });
 $("photo-clear").addEventListener("click", async () => {
   const item = current(); if (!item || !item.cover) return;
-  const name = item.cover; delete item.cover; delete item.shape; delete item.foundCover; $("photo-clear").hidden = true;
-  $("cover-preview").replaceWith(Object.assign(coverEl(item, true), { id: "cover-preview", className: "cover big" }));
+  const name = item.cover; delete item.cover; delete item.shape; delete item.foundCover; delete item.coverFrom; $("photo-clear").hidden = true;
+  drawCover(item);
   if (!ui.isNew) { await persist(); render(); await Store.delCover(name).catch(() => {}); dropCopies(name); }
 });
+
+/* Photos of the item itself, next to its cover: the back, the disc, a torn corner. Files in covers/ like the covers, named
+   in item.photos, in the order they were added. A click opens one large; from there it can become the cover (a copy of
+   it: the photo stays, and a cover of your own that it replaces joins the photos). */
+const Photos = (() => {
+  const dlg = $("shot"), strip = $("shots"), pic = $("shot-img"); let item = null, at = 0, n = 0;
+  const all = () => item && Array.isArray(item.photos) ? item.photos : [];
+  const inLib = i => Object.keys(COLLECTIONS).some(c => lib[c].includes(i)), kept = i => i === ui.draft || inLib(i);
+  async function keepIt(i) { if (inLib(i)) { await persist(); render(); } if (current() === i) draw(); }
+  function draw() {
+    const i = current(), list = i && Array.isArray(i.photos) ? i.photos : [], sig = (i?.id || "") + list.join("|"); $("shots-n").textContent = list.length ? ` (${list.length})` : "";
+    if (strip.dataset.sig === sig) return; strip.dataset.sig = sig; strip.hidden = !list.length;
+    strip.replaceChildren(...list.map((name, k) => {
+      const b = h("button", { type: "button", title: "Open", onclick: () => open(i, k) }); b.setAttribute("aria-label", `Photo ${k + 1} of ${list.length}`);
+      copyURL(name, true, "").then(u => { if (u) b.append(h("img", { src: u, alt: "", draggable: false })); }); return b;
+    }));
+  }
+  async function add(files) {
+    const i = current(); if (!i || !files.length) return; let bad = 0, done = 0;
+    for (const f of files) {
+      if (files.length > 1) toast(`Adding photo ${done + bad + 1} of ${files.length}…`);
+      try {
+        const bytes = await shrink(f, 1800), name = `${i.id}-p${Date.now().toString(36)}${(n++ % 1296).toString(36)}.${bytes.ext}`;
+        await Store.putCover(name, bytes); if (!kept(i)) { dropFiles([name]); return; }                       // deleted or left meanwhile
+        i.photos = [...(Array.isArray(i.photos) ? i.photos : []), name]; delete i.example; done++; if (current() === i) draw();
+      } catch (e) { bad++; }
+    }
+    await keepIt(i); toast([done && `Added ${done} photo${done === 1 ? "" : "s"}`, bad && `${bad} couldn't be read as a picture`].filter(Boolean).join(" · "), bad > 0);
+  }
+  function open(i, k) { item = i; at = k; if (!dlg.open) dlg.showModal(); show(); }
+  function disarm() { const b = $("shot-remove"); clearTimeout(b.t); b.classList.remove("armed"); b.textContent = "Remove"; }
+  async function show() {
+    const list = all(); if (!list.length) { dlg.close(); return; }
+    at = (at + list.length) % list.length; disarm(); $("shot-title").textContent = item.title || "Photo"; $("shot-n").textContent = list.length > 1 ? `${at + 1} of ${list.length}` : "";
+    $("shot-prev").hidden = $("shot-next").hidden = list.length < 2; $("shot-cover").disabled = item.coverFrom === list[at] && !!item.cover; $("shot-cover").textContent = $("shot-cover").disabled ? "This is the cover" : "Use as cover";
+    const name = list[at], u = await coverURL(name); if (all()[at] === name) { pic.alt = `Photo ${at + 1} of ${item.title || "this item"}`; if (u) pic.src = u; else pic.removeAttribute("src"); }
+  }
+  const step = by => { at += by; show(); };
+  async function asCover() {
+    const i = item, name = all()[at], buf = await Store.getCover(name).catch(() => null); if (!buf) { toast("Couldn't read that photo", true); return; }
+    try {
+      const bytes = await shrink(new Blob([buf])), old = i.cover, own = old && !i.foundCover && !i.coverFrom && !hasPoster(i);
+      if (own) delete i.cover;                                            // setCover deletes the file it replaces: not this one
+      try { await setCover(i, bytes); } catch (e) { if (own) i.cover = old; throw e; }
+      if (own) i.photos = [...i.photos, old]; i.coverFrom = name; delete i.foundCover; delete i.example;
+    } catch (e) { toast("Couldn't use that photo: " + (e.message || e), true); return; }
+    if (current() === i) { drawCover(i); $("photo-clear").hidden = false; } await keepIt(i); if (dlg.open) show();
+  }
+  async function remove() {
+    const b = $("shot-remove"); if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Click again to remove"; b.t = setTimeout(disarm, 3000); return; }
+    const i = item, name = all()[at]; i.photos = i.photos.filter(x => x !== name); if (!i.photos.length) delete i.photos; if (i.coverFrom === name) delete i.coverFrom;
+    await keepIt(i); dropFiles([name]); show();
+  }
+  $("shots-add").addEventListener("change", e => { const f = [...e.target.files]; e.target.value = ""; add(f); });
+  $("shot-prev").addEventListener("click", () => step(-1)); $("shot-next").addEventListener("click", () => step(1)); $("shot-cover").addEventListener("click", asCover); $("shot-remove").addEventListener("click", remove);
+  dlg.addEventListener("keydown", e => { const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (by && all().length > 1) { e.preventDefault(); step(by); } });
+  dlg.addEventListener("close", () => { disarm(); pic.removeAttribute("src"); item = null; });
+  return { draw, add };
+})();
+const drawCover = item => $("cover-preview").replaceWith(Object.assign(coverEl(item, true), { id: "cover-preview", className: "cover big" }));
 
 // Delete asks twice by itself (the button turns red for 3 s) instead of a dialog
 $("delete").addEventListener("click", async () => {
@@ -1148,6 +1279,17 @@ $("delete").addEventListener("click", async () => {
 $("close").addEventListener("click", closePanel);
 
 /* ---------- bar, collection and keys ---------- */
+// before 0.12.0 comics and manga were a format of Books
+const isComic = i => i.format === "Comic / manga";
+$("empty-move").addEventListener("click", async () => {
+  const gone = lib.books.filter(isComic), was = { books: lib.books, next: new Map(lib.books.map(i => [i, i.next])), items: new Map(gone.map(i => [i, { ...i }])) };
+  for (const i of gone) { const v = volumeOf(i); delete i.format; delete i.next; if (v.num && !i.number) { i.number = v.num; i.series ||= v.name; } }
+  const out = new Set(gone); lib.books = lib.books.filter(i => !out.has(i)); lib.comics.push(...gone); renumber(queue("books")); await persist(); render();
+  toast(`Moved ${gone.length} from Books`, false, { label: "Undo", run: async () => {
+    lib.comics = lib.comics.filter(i => !out.has(i)); for (const [i, o] of was.items) { for (const k of Object.keys(i)) delete i[k]; Object.assign(i, o); }
+    const here = new Set(lib.books), back = was.books.filter(i => here.has(i) || out.has(i)), before = new Set(was.books); lib.books = [...back, ...lib.books.filter(i => !before.has(i))]; renumber(queue("books")); if (ui.sel && !current()) closePanel(); await persist(); render();
+  } });
+});
 const startAdd = () => openPanel(null, true);
 $("add").addEventListener("click", startAdd);
 $("empty-add").addEventListener("click", e => { if (e.currentTarget.dataset.act === "clear") { $("q").value = ui.q = ""; delete ui.show[ui.col]; render(); } else startAdd(); });
@@ -1526,7 +1668,7 @@ async function exPoster(title, ratio, rnd, marked = true) {
 }
 // An example's cover is a generated poster with its title painted on, so it's drawn again when the title changes. The
 // seed keeps the same artwork; a photo or a looked-up cover replaces the poster for good.
-const posterRatio = colKey => ({ books: 2 / 3, movies: 2 / 3, consoles: 1 })[colKey] || 3 / 4;
+const posterRatio = colKey => ({ books: 2 / 3, comics: 2 / 3, movies: 2 / 3, consoles: 1, music: 1 })[colKey] || 3 / 4;
 const hasPoster = i => !!i.cover && (i.cover === `${i.id}.jpg` || i.cover.startsWith(`${i.id}-poster`));
 async function redrawPoster(item) {
   if (!hasPoster(item)) return;
@@ -1538,7 +1680,7 @@ async function redrawPoster(item) {
     const old = item.cover, name = `${item.id}-poster-${Date.now().toString(36)}.jpg`;
     await Store.putCover(name, bytes); item.cover = name; delete item.shape;
     Store.delCover(old).catch(() => {}); dropCopies(old);
-    if (current() === item) $("cover-preview").replaceWith(Object.assign(coverEl(item, true), { id: "cover-preview", className: "cover big" }));
+    if (current() === item) drawCover(item);
   } catch (e) { /* the old poster stays */ }
 }
 // 100 examples in every collection, with every field filled the way a real collection would be: prices and current
@@ -1548,8 +1690,8 @@ const EX_TAGS = ["Favourite", "Gift", "Signed", "Import", "Childhood", "Co-op", 
 const EX_SHOPS = ["Flea market", "eBay", "Local game shop", "Amazon", "Gift", "Car boot sale", "Retro fair", "Facebook Marketplace", "Vinted", "Charity shop"];
 const EX_NOTES = ["Small crease on the cover", "Bought with the strategy guide", "Manual has a coffee stain", "Still smells like the shop", "Spine faded", "Signed by a friend", "Disc like new", "Price sticker on the back"];
 const EX_EDITIONS = { games: ["Platinum", "Collector's Edition", "Limited Edition", "Greatest Hits", "Game of the Year", "Steelbook"], consoles: ["Black", "White", "Crystal", "Limited colour", "Bundle"],
-  movies: EDITIONS, books: ["First edition", "Second printing", "Anniversary edition", "Illustrated", "Book club"] };
-const EX_MONEY = { games: [6, 70], consoles: [45, 420], movies: [3, 45], books: [4, 35] };
+  movies: EDITIONS, music: ["Black", "Clear", "Splatter", "180 g", "Remastered", "Anniversary edition"], comics: ["First printing", "Variant cover", "Newsstand", "Deluxe", "Collector's edition"], books: ["First edition", "Second printing", "Anniversary edition", "Illustrated", "Book club"] };
+const EX_MONEY = { games: [6, 70], consoles: [45, 420], movies: [3, 45], music: [4, 60], books: [4, 35], comics: [3, 50] };
 async function addExamples() {
   const rnd = exRand(Date.now()), btn = $("examples-add"); btn.disabled = true;
   const pick = a => a[Math.floor(rnd() * a.length)], between = (a, b) => a + rnd() * (b - a);
@@ -1579,7 +1721,13 @@ async function addExamples() {
           else if (f.k === "boughtOn") item.boughtOn = dateBack(9);
           else if (f.k === "tags") { if (rnd() < .45) setTags(item, [pick(EX_TAGS), pick(EX_TAGS)], EX_TAGS); }
           else if (f.k === "notes") { if (rnd() < .3) item.notes = pick(EX_NOTES); }
-          else if (f.k === "author" || f.k === "director") item[f.k] = pick(EX_PEOPLE);
+          else if (f.k === "label") item.label = pick(["Northlight Records", "Paper Lantern", "Harbour Sound", "Blue Hour"]);
+          else if (f.k === "catno") item.catno = pick(["NLR", "PL", "HS", "BH"]) + " " + digits(3);
+          else if (f.k === "country") item.country = pick(["United Kingdom", "Germany", "Japan", "United States", "Greece"]);
+          else if (f.k === "publisher") item.publisher = pick(["Lantern Comics", "Harbour Press", "Northlight", "Meridian"]);
+          else if (f.k === "number") item.number = String(1 + Math.floor(rnd() * 24));
+          else if (f.k === "grade") { if (rnd() < .15) item.grade = "CGC " + pick(["9.8", "9.6", "9.4", "9.0", "8.5"]); }
+          else if (f.k === "author" || f.k === "director" || f.k === "artist") item[f.k] = pick(EX_PEOPLE);
           else if (f.k === "studio") item.studio = pick(["Criterion", "Arrow Video", "Warner Bros.", "Studio Ghibli", "Second Sight", "Eureka"]);
           else if (f.k === "series") { if (rnd() < .5) item.series = pick(EX_B) + " Cycle"; }
           else if (f.k === "language") item.language = pick(["English", "English", "Greek", "Japanese", "French"]);
@@ -1608,7 +1756,7 @@ async function addExamples() {
         const name = `${item.id}.jpg`;
         await Store.putCover(name, await exPoster(title, ratio, exRand(item.posterSeed)));
         item.cover = name; putIn(item, wish || sold ? "" : intoList()); lib[colKey].push(item); made++;
-        btn.textContent = `Adding examples… ${made}/400`;
+        btn.textContent = `Adding examples… ${made}/${100 * Object.keys(COLLECTIONS).length}`;
       }
     }
     for (const c of Object.keys(COLLECTIONS)) if (FLOW[c] && !queue(c).length) enqueue(lib[c].filter(i => waiting(i, c)).slice(0, 5), c);
@@ -1620,7 +1768,7 @@ async function removeExamples() {
   let gone = 0;
   for (const c of Object.keys(COLLECTIONS)) {
     const keep = [];
-    for (const i of lib[c]) { if (i.example) { gone++; if (i.cover) await Store.delCover(i.cover).catch(() => {}); } else keep.push(i); }
+    for (const i of lib[c]) { if (i.example) { gone++; for (const n of picturesOf(i)) await Store.delCover(n).catch(() => {}); } else keep.push(i); }
     lib[c] = keep;
   }
   if (ui.sel && !current()) closePanel();
@@ -1637,7 +1785,7 @@ const csvCell = v => { let t = v == null ? "" : String(v); if (typeof v === "str
 /* CSV: one tab or all of them in one file. Every file has a Section column (Games, Consoles…), a Collection column (the
    name of the collection the item is in) and a Wishlist column (Yes for wished-for items), so everything comes back
    where it was. Columns are the fields' names; amounts are written in the currency each item is shown in. A CSV can't
-   hold pictures: "Export everything with covers" makes a zip of the CSV and the covers, with a Cover column. */
+   hold pictures: "Export everything with covers" makes a zip of the CSV and the covers, with a Cover and a Photos column. */
 function csvColumns(colKeys) {
   const cols = [];
   for (const c of colKeys) for (const f of COLLECTIONS[c].fields) if (!cols.includes(f.label)) cols.push(f.label);
@@ -1645,11 +1793,12 @@ function csvColumns(colKeys) {
 }
 function toCSV(colKeys, entries, covers) {    // entries: [{ colKey, item }]
   colKeys = [].concat(colKeys);
-  const head = [...csvColumns(colKeys), ...(covers ? ["Cover"] : [])];
+  const head = [...csvColumns(colKeys), ...(covers ? ["Cover", "Photos"] : [])];
   const cell = (colKey, i, h0) => {
     if (h0 === "Section") return COLLECTIONS[colKey].label;
     if (h0 === "Collection") return listOf(i) && listName(listOf(i));
     if (h0 === "Cover") return i.cover;
+    if (h0 === "Photos") return (Array.isArray(i.photos) ? i.photos : []).join("; ");
     if (h0 === "Added") return i.added;
     if (h0 === "Wishlist") return i.wish ? "Yes" : "";
     if (h0 === "Sold") return i.sold ? "Yes" : "";
@@ -1699,13 +1848,13 @@ async function exportZip() {
   if (!entries.length) { toast("Nothing to export: no items of your own yet"); return; }
   toast("Packing the covers…");
   try {
-    const files = [{ name: "library.csv", bytes: new TextEncoder().encode(toCSV(Object.keys(COLLECTIONS), entries, true)) }]; let missing = 0;
-    for (const { item } of entries) if (item.cover) {
-      const buf = await Store.getCover(item.cover).catch(() => null);
-      if (buf) files.push({ name: "covers/" + item.cover, bytes: new Uint8Array(buf) }); else missing++;
+    const files = [{ name: "library.csv", bytes: new TextEncoder().encode(toCSV(Object.keys(COLLECTIONS), entries, true)) }]; let missing = 0, photos = 0;
+    for (const { item } of entries) for (const name of picturesOf(item)) {
+      const buf = await Store.getCover(name).catch(() => null), cover = name === item.cover;
+      if (buf) { files.push({ name: (cover ? "covers/" : "photos/") + name, bytes: new Uint8Array(buf) }); if (!cover) photos++; } else missing++;
     }
     const where = await Store.exportBytes(`hako-${today()}.zip`, makeZip(files));
-    toast(`Exported ${entries.length} with ${files.length - 1} covers to ${where}${missing ? ` (${missing} covers couldn't be read)` : ""}`, missing > 0);
+    toast(`Exported ${entries.length} with ${files.length - 1 - photos} covers${photos ? ` and ${photos} photo${photos === 1 ? "" : "s"}` : ""} to ${where}${missing ? ` (${missing} pictures couldn't be read)` : ""}`, missing > 0);
   } catch (e) { toast("Couldn't export: " + (e.message || e), true); }
 }
 // "1.234,56", "1,234.56", "€ 12,50", "1 234": the last of two kinds of separator is the decimal one, a separator that
@@ -1735,7 +1884,7 @@ function parseCSV(text) {
   return rows.filter(r => r.some(c => c.trim() !== ""));
 }
 const csvName = (colKey, what) => `${what}-${colKey}-${today()}.csv`;
-const dupKey = (colKey, i) => [i.title, i.platform || i.author || i.format || i.manufacturer || ""].map(v => String(v || "").trim().toLowerCase()).join("|");
+const dupKey = (colKey, i) => [i.title, i.platform || i.author || i.format || i.manufacturer || "", ...(colKey === "music" ? [i.artist || ""] : colKey === "comics" ? [i.number ?? ""] : [])].map(v => String(v || "").trim().toLowerCase()).join("|");
 async function exportCSV(all) {
   const keys = all ? Object.keys(COLLECTIONS) : [ui.col];
   const entries = keys.flatMap(colKey => lib[colKey].filter(i => !i.example).map(item => ({ colKey, item })));
@@ -1753,8 +1902,12 @@ async function exampleCSV() {
                { title: "Game Boy Advance SP", manufacturer: "Nintendo", model: "AGS-001", edition: "Cobalt blue", region: "PAL", condition: "Like new", completeness: "Complete in box", modded: "Yes", notes: "Backlit screen mod" }],
     movies: [{ title: "Blade Runner", kind: "Movie", year: 1982, format: "4K UHD", edition: "Steelbook", region: "Region free", discs: 3, studio: "Warner Bros.", director: "Ridley Scott", condition: "New", price: 29.99 },
              { title: "Twin Peaks", kind: "Complete series", season: "1-3", format: "Blu-ray", region: "B (Europe, Africa, Oceania)", discs: 21, director: "David Lynch, Mark Frost", condition: "Good" }],
+    music: [{ title: "Kind of Blue", artist: "Miles Davis", format: "Vinyl", size: "12\" LP (33 rpm)", label: "Columbia", catno: "CS 8163", country: "United States", year: 1959, genre: "Jazz", condition: "Very good plus (VG+)", sleeve: "Very good (VG)", price: 35 },
+            { title: "Homogenic", artist: "Björk", format: "CD", label: "One Little Indian", year: 1997, condition: "Near mint (NM)", price: 6 }],
+    comics: [{ title: "Akira, Vol. 1", series: "Akira", number: "1", kind: "Manga volume", author: "Katsuhiro Otomo", language: "English", pages: 364, isbn: "9781935429005", condition: "Like new" },
+             { title: "The Amazing Spider-Man", series: "The Amazing Spider-Man", number: "300", kind: "Single issue", author: "David Michelinie", artist: "Todd McFarlane", publisher: "Marvel", year: 1988, grade: "CGC 9.4", price: 400 }],
     books: [{ title: "Dune", author: "Frank Herbert", series: "Dune", format: "Paperback", language: "English", pages: 617, isbn: "9780441172719", condition: "Good", price: 9.99 },
-            { title: "Akira, Vol. 1", author: "Katsuhiro Otomo", series: "Akira", format: "Comic / manga", language: "English", pages: 364, isbn: "9781935429005", condition: "Like new" }],
+            { title: "Neuromancer", author: "William Gibson", series: "Sprawl", format: "Mass market", language: "English", pages: 271, isbn: "9780441569595", condition: "Like new" }],
   };
   // the example has every collection, so it shows the Collection column too; the last game is on the wishlist
   sample.games.push({ title: "Panzer Dragoon Saga", platform: "Saturn", region: "PAL", completeness: "Complete in box", target: 400, wish: true });
@@ -1766,10 +1919,10 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
   const rows = parseCSV(text);
   if (rows.length < 2) { toast("That file has no rows under its header", true); return; }
   const norm = t => String(t || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
-  const heads = rows[0].map(norm), wishAt = heads.indexOf("wishlist"), soldAt = heads.indexOf("sold"), coverAt = heads.indexOf("cover");
+  const heads = rows[0].map(norm), wishAt = heads.indexOf("wishlist"), soldAt = heads.indexOf("sold"), coverAt = heads.indexOf("cover"), photosAt = heads.indexOf("photos");
   // which tab a row belongs to: its Section cell (name or key), else the open one
   const byCol = {}; for (const [k, c] of Object.entries(COLLECTIONS)) { byCol[norm(k)] = k; byCol[norm(c.label)] = k; byCol[norm(c.one)] = k; byCol[norm(c.many || "")] = k; }
-  byCol.movies = "movies"; byCol.tv = "movies"; byCol.movie = "movies"; byCol.book = "books"; byCol.game = "games"; byCol.console = "consoles";
+  byCol.movies = "movies"; byCol.tv = "movies"; byCol.movie = "movies"; byCol.book = "books"; byCol.game = "games"; byCol.console = "consoles"; byCol.album = byCol.vinyl = byCol.cd = "music"; byCol.comics = byCol.manga = "comics"; delete byCol[""];
   // files saved before there could be several collections had the section in their Collection column
   let colAt = heads.indexOf("section"), listAt = heads.indexOf("collection");
   if (colAt < 0 && listAt >= 0 && rows.slice(1).every(r => !String(r[listAt] || "").trim() || byCol[norm(r[listAt])])) { colAt = listAt; listAt = -1; }
@@ -1781,11 +1934,16 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
     m.set("added", { k: "added" }); m.set("dateadded", { k: "added" }); if (FLOW[colKey]) m.set("upnext", { k: "next", type: "number" }); m.set("name", COLLECTIONS[colKey].fields[0]); return m;
   })();
   const used = new Set(), counts = {}, seen = {}, fresh = [], knownTags = allTags();
-  let dup = 0, untitled = 0, covers = 0;
+  let dup = 0, untitled = 0, covers = 0, photos = 0;
   // a cover from the zip, for a new item or one already here without its own
   const bringCover = async (item, r) => {
     const name = zip && coverAt >= 0 ? String(r[coverAt] || "").trim() : "", get = name && zip.get("covers/" + name); if (!get || (item.cover && !hasPoster(item))) return;
     try { const bytes = await get(); (await createImageBitmap(new Blob([bytes]))).close(); bytes.ext = /\.(webp|png)$/i.exec(name)?.[1].toLowerCase() || "jpg"; await setCover(item, bytes); covers++; } catch (e) { /* not a picture: the item comes without it */ }
+  };
+  const bringPhotos = async (item, r) => {         // the same for its photos
+    if (!zip || photosAt < 0 || picturesOf(item).length > (item.cover ? 1 : 0)) return;
+    for (const name of String(r[photosAt] || "").split(/\s*;\s*/).filter(Boolean)) { const get = zip.get("photos/" + name); if (!get) continue;
+      try { const bytes = await get(); (await createImageBitmap(new Blob([bytes]))).close(); const own = `${item.id}-p${uid()}.${/\.(webp|png)$/i.exec(name)?.[1].toLowerCase() || "jpg"}`; await Store.putCover(own, bytes); item.photos = [...(item.photos || []), own]; photos++; } catch (e) { /* not a picture */ } }
   };
   for (const r of rows.slice(1)) {
     if (!r.some(c => String(c).trim())) continue;
@@ -1806,16 +1964,16 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
     else putIn(item, listAt >= 0 ? listFor(r[listAt]) : intoList());
     // what was here before the import, so each row matches one item and two copies of a game stay two
     const here = seen[colKey] ||= lib[colKey].reduce((m2, i) => { const k = same(colKey, i); m2.has(k) ? m2.get(k).push(i) : m2.set(k, [i]); return m2; }, new Map());
-    const twin = here.get(same(colKey, item))?.shift(); if (twin) { dup++; if (item.list && !listOf(twin)) putIn(twin, item.list); await bringCover(twin, r); continue; }
-    await bringCover(item, r); lib[colKey].push(item); fresh.push({ colKey, item }); counts[colKey] = (counts[colKey] || 0) + 1;
+    const twin = here.get(same(colKey, item))?.shift(); if (twin) { dup++; if (item.list && !listOf(twin)) putIn(twin, item.list); await bringCover(twin, r); await bringPhotos(twin, r); continue; }
+    await bringCover(item, r); await bringPhotos(item, r); lib[colKey].push(item); fresh.push({ colKey, item }); counts[colKey] = (counts[colKey] || 0) + 1;
   }
-  for (const at of [colAt, listAt, wishAt, soldAt, zip ? coverAt : -1]) if (at >= 0) used.add(at);
+  for (const at of [colAt, listAt, wishAt, soldAt, zip ? coverAt : -1, zip ? photosAt : -1]) if (at >= 0) used.add(at);
   // a file of every tab has columns that only some of them use: only a name no tab knows is worth mentioning
   const ignored = rows[0].filter((h0, i) => !used.has(i) && String(h0).trim() && !Object.keys(COLLECTIONS).some(k => fieldMap(k).has(norm(h0))));
   const added = Object.values(counts).reduce((a, b) => a + b, 0);
-  if (added || covers) { await persist(); render(); }
+  if (added || covers || photos) { await persist(); render(); }
   const into = Object.entries(counts).map(([k, n]) => `${n} into ${COLLECTIONS[k].label}`).join(", ");
-  toast([added ? `Imported ${into}` : "Nothing new to import", covers && `${covers} covers`, dup && `${dup} already there`, untitled && `${untitled} without a title`, ignored.length && `ignored columns: ${ignored.join(", ")}`].filter(Boolean).join(" · "), !added && !dup);
+  toast([added ? `Imported ${into}` : "Nothing new to import", covers && `${covers} covers`, photos && `${photos} photos`, dup && `${dup} already there`, untitled && `${untitled} without a title`, ignored.length && `ignored columns: ${ignored.join(", ")}`].filter(Boolean).join(" · "), !added && !dup);
   offerCovers(fresh);
 }
 $("zip-export").addEventListener("click", () => { settings.close(); exportZip(); });
@@ -2060,7 +2218,7 @@ const Filter = (() => {
         } }), h("span", { textContent: v || "Not set" }), h("i", { className: "n", textContent: n.get(v) })))));
       d.addEventListener("toggle", () => d.open ? openGroups.add(x.k) : openGroups.delete(x.k)); kids.push(d);
     }
-    if (ui.shelf === "owned" && statusField(ui.col)) kids.push(h("label", { className: "facet-row" }, h("span", { textContent: "My rating" }),
+    if (ui.shelf === "owned" && hasRating(ui.col)) kids.push(h("label", { className: "facet-row" }, h("span", { textContent: "My rating" }),
       h("select", { dataset: { key: "rating" }, onchange: e => { f.rating = Number(e.target.value); changed(); } }, ...[0, 5, 4, 3, 2, 1].map(v => h("option", { value: v, textContent: v ? (v === 5 ? "★ 5" : `★ ${v} or more`) : "Any", selected: f.rating === v })))));
     const year = (k, ph) => h("input", { type: "number", min: 0, max: 9999, placeholder: ph, ariaLabel: `Year, ${ph}`, value: f[k], dataset: { key: k }, onchange: e => { f[k] = Number(e.target.value) || ""; changed(); } });
     kids.push(h("div", { className: "facet-row" }, h("span", { textContent: "Year" }), year("from", "from"), year("to", "to")));
@@ -2314,7 +2472,7 @@ function renderStats() {
   const withBoth = all.filter(i => profitOf(i) !== undefined), profit = withBoth.reduce((s, i) => s + profitOf(i), 0);
   const wish = lib[ui.col].filter(isWish), hit = wish.filter(reached).length;
   const tile = (k, v, sub, cls = "") => `<div class="st-tile ${cls}"><span class="st-tk">${esc(k)}</span><b>${esc(v)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>`;
-  const groupKey = { games: "platform", consoles: "manufacturer", movies: "format", books: "format" }[ui.col];
+  const groupKey = { games: "platform", consoles: "manufacturer", movies: "format", music: "format", books: "format", comics: "kind" }[ui.col];
   const byValue = all.filter(i => amountIn(i, "value", cur) !== undefined).sort((a, b) => amountIn(b, "value", cur) - amountIn(a, "value", cur));
   const gains = withBoth.slice().sort((a, b) => profitOf(b) - profitOf(a));
   const years = count(i => (i.boughtOn || i.added || "").slice(0, 4)).filter(([y]) => /^\d{4}$/.test(y)).sort((a, b) => a[0].localeCompare(b[0]));
@@ -2343,7 +2501,8 @@ function renderStats() {
     has("condition") ? donut("Condition", count(i => i.condition)) : "",
     has("completeness") ? donut("Completeness", count(i => i.completeness)) : "",
     ui.col === "movies" ? donut("Type", count(i => i.kind)) : "",
-    ui.col === "books" ? donut("Language", count(i => i.language)) : "",
+    ui.col === "books" || ui.col === "comics" ? donut("Language", count(i => i.language)) : "",
+    ui.col === "music" ? donut("Artist", count(i => i.artist)) : "", ui.col === "comics" ? donut("Series", count(i => i.series)) : "", ui.col === "comics" ? donut("Publisher", count(i => i.publisher)) : "",
     histogram("What you paid", all.map(i => amountIn(i, "price", cur)).filter(v => v !== undefined), short),
     histogram("What it's worth now", all.map(i => amountIn(i, "value", cur)).filter(v => v !== undefined), short),
     histogram("Profit per item", withBoth.map(profitOf), n => (n > 0 ? "+" : "") + short(n), true),
@@ -2536,6 +2695,11 @@ function guessPlatform(title) {         // "Kingdom Hearts III - PlayStation 4 (
   return { title: t.replace(/\s+/g, " ").replace(/[\s\-–:,]+$/, "").trim(), platform, raw: String(title || "").replace(/\s+/g, " ").trim() };
 }
 const BARCODE_SOURCES = [
+  { id: "musicbrainz", name: "MusicBrainz", music: true, async find(code) {
+      const l = (await mb(`release?limit=10&query=barcode:${code}`)).releases?.map(pressing).filter(x => x.fields.format) || []; if (!l.length) return null;
+      const r = { ...l[0], fields: { ...l[0].fields } }; if (l.length > 1) { for (const k in r.fields) if (l.some(x => x.fields[k] !== r.fields[k])) delete r.fields[k]; r.detail = [r.fields.artist, r.fields.format, `${l.length} pressings with this code`].filter(Boolean).join(" · "); }      // only what they agree on
+      return r;
+    } },
   { id: "openlibrary", name: "Open Library", books: true, async find(code) {
       const r = JSON.parse(await Store.fetchText(`https://openlibrary.org/search.json?isbn=${code}&fields=title,author_name,first_publish_year,number_of_pages_median,publisher,cover_i&limit=1`));
       const d = r.docs?.[0]; if (!d) return null;
@@ -2588,14 +2752,17 @@ function goodCode(c) {
   if (!/^(\d{8}|\d{12,14})$/.test(c)) return false;
   return [...c].reverse().reduce((t, d, k) => t + Number(d) * (k % 2 ? 3 : 1), 0) % 10 === 0;
 }
+// which services to ask: books by ISBN, also for manga and collected comics; MusicBrainz first for music
+const askKind = (colKey, code, fixed) => colKey === "books" || isIsbn(code) && (!fixed || colKey === "comics") ? "books" : colKey === "music" ? "music" : "";
+const asks = (s, kind) => s.books ? kind === "books" : s.music ? kind === "music" : kind !== "books";
 // what the services said, kept so that a code never costs a second request from a day's allowance
 const Codes = (() => {
   let m; try { m = new Map(JSON.parse(localStorage.getItem("ma-codes") || "[]")); } catch (e) { m = new Map(); }
   return { get: c => m.get(sameCode(c)), set(c, r) { m.delete(sameCode(c)); m.set(sameCode(c), r); while (m.size > 600) m.delete(m.keys().next().value); try { localStorage.setItem("ma-codes", JSON.stringify([...m])); } catch (e) {} } };
 })();
 const spent = {};                                // service → the day its allowance ran out
-async function askBarcode(code, books, say, alive = () => true) {   // → { r, tried, off, spent }
-  const usable = BARCODE_SOURCES.filter(s => !!s.books === books && ui.sources[s.id] !== false && (!s.needs || ui.keys[s.needs])), tried = [], out = [];
+async function askBarcode(code, kind, say, alive = () => true) {   // → { r, tried, off, spent }
+  const usable = BARCODE_SOURCES.filter(s => asks(s, kind) && ui.sources[s.id] !== false && (!s.needs || ui.keys[s.needs])), tried = [], out = [];
   const known = Codes.get(code); if (known) return { r: structuredClone(known), tried, out, off: [] };
   for (const s of usable) {
     if (spent[s.id] === today()) { out.push(s.name); continue; }
@@ -2603,7 +2770,7 @@ async function askBarcode(code, books, say, alive = () => true) {   // → { r, 
       say(`Looking up ${code} on ${s.name}…`);
       try {
         const r = await s.find(code); tried.push(s.name); if (!r) break;
-        r.image = r.image && /^https:\/\/covers\.openlibrary\.org\//.test(r.image) ? r.image : undefined;   // only covers the app may download
+        r.image = r.image && /^https:\/\/(covers\.openlibrary|coverartarchive)\.org\//.test(r.image) ? r.image : undefined;   // only covers the app may download
         for (const k of Object.keys(r.fields)) if (r.fields[k] == null || r.fields[k] === "") delete r.fields[k];
         r.service = s.name; if (s.id !== "pricecharting") Codes.set(code, r);       // prices go out of date
         return { r: structuredClone(r), tried, out, off: [] };
@@ -2618,20 +2785,20 @@ async function askBarcode(code, books, say, alive = () => true) {   // → { r, 
       }
     }
   }
-  return { tried, out, off: BARCODE_SOURCES.filter(s => !!s.books === books && s.needs && !ui.keys[s.needs]).map(s => s.name) };
+  return { tried, out, off: BARCODE_SOURCES.filter(s => asks(s, kind) && s.needs && !ui.keys[s.needs]).map(s => s.name) };
 }
 const notFound = (code, a) => `${code} wasn't found on ${a.tried.join(", ") || "any service"}.${a.out.length ? ` ${a.out.join(" and ")} answered as many codes as it does in a day; try again tomorrow.` : ""}`;
 async function lookupBarcode(code) {
   code = cleanCode(code);
   if (code.length < 8) { $("lookup-note").textContent = "That doesn't look like a barcode: UPC and EAN codes have 8 to 13 digits."; return; }
   const item = current(); if (!item) return;
-  const books = ui.col === "books" || isIsbn(code);
-  if (ui.col === "books") item.isbn = code; else item.barcode = code;
+  const colKey = ui.col, kind = askKind(colKey, code);
+  if (colKey === "books" || colKey === "comics" && isIsbn(code)) item.isbn = code; else item.barcode = code;
   refreshPanel(item); if (!ui.isNew) persist();
   $("lookup-results").replaceChildren();
-  const here = () => current() === item, a = await askBarcode(code, books, t => { if (here()) $("lookup-note").textContent = t; }, here); if (!here()) return;
+  const here = () => current() === item, a = await askBarcode(code, kind, t => { if (here()) $("lookup-note").textContent = t; }, here); if (!here()) return;
   if (!a.r) { $("lookup-note").textContent = notFound(code, a) + (a.off.length ? ` More services can be added in Settings → Barcode lookup (${a.off.join(", ")}: these need a key).` : ""); return; }
-  const r = a.r; if (ui.col !== "games" && r.raw) r.title = r.raw;                  // a console's name includes its platform
+  let r = a.r; if (colKey === "music" && r.raw) r = { ...r, ...albumName(r.raw, r.fields) }; else if (colKey !== "games" && r.raw) r.title = r.raw;                  // a console's name includes its platform
   $("lookup-note").textContent = `Found on ${r.service}. Pick it to fill the empty fields, or use Look up online for more details.`;
   const b = h("button", { type: "button" }, thumbEl(r.thumb), h("span", {}, h("b", { textContent: r.title }), h("small", { textContent: [r.service, r.detail].filter(Boolean).join(" · ") })));
   b.addEventListener("click", () => applyLookup(r));
@@ -2668,38 +2835,39 @@ $("scan-cam").addEventListener("click", async () => {
    follows the currency in Settings: euro → .de, yen → amazon.co.jp, otherwise .com. ---------- */
 function searchWords(item) {
   const extra = { games: item.platform, consoles: item.manufacturer && !String(item.title).toLowerCase().includes(String(item.manufacturer).toLowerCase()) ? item.manufacturer : "",
-    movies: item.format, books: item.author }[ui.col];
+    movies: item.format, music: [item.artist, item.format].filter(Boolean).join(" "), books: item.author, comics: item.number && !nameWords(item.title).includes(String(item.number)) ? `#${item.number}` : "" }[ui.col];
   return [item.title, item.edition, extra && extra !== "Unknown" ? extra : ""].filter(Boolean).join(" ");
 }
 $("search-on").addEventListener("click", async e => {
   const b = e.target.closest("[data-site]"), item = current(); if (!b || !item) return;
   if (!(item.title || "").trim()) { $("lookup-note").textContent = "Type a title first."; return; }
   const cur = ui.money.cur, base = b.dataset.site;
-  const site = ["pricecharting", "bluray", "hltb"].includes(base) ? base : base === "amazon" ? (cur === "EUR" ? "amazon-de" : cur === "JPY" ? "amazon-jp" : "amazon-com") : `${base}-${cur === "EUR" ? "de" : "com"}`;
-  const q = base === "bluray" ? item.imdbId || plainEdition(item.title) || item.title : base === "hltb" ? (plainEdition(item.title) || item.title).replace(/[™®©]|\s[-–—](?=\s)/g, "").replace(/\s+/g, " ") : searchWords(item);
+  const site = ["pricecharting", "bluray", "hltb", "discogs"].includes(base) ? base : base === "amazon" ? (cur === "EUR" ? "amazon-de" : cur === "JPY" ? "amazon-jp" : "amazon-com") : `${base}-${cur === "EUR" ? "de" : "com"}`;
+  const q = base === "discogs" ? cleanCode(item.barcode) || [item.artist, item.title, item.catno].filter(Boolean).join(" ") : base === "bluray" ? item.imdbId || plainEdition(item.title) || item.title : base === "hltb" ? (plainEdition(item.title) || item.title).replace(/[™®©]|\s[-–—](?=\s)/g, "").replace(/\s+/g, " ") : searchWords(item);
   b.disabled = true; setTimeout(() => { b.disabled = false; }, 2500);      // one click, one tab
   if (T) { try { await T.core.invoke("open_search", { site, query: q }); toast(`Opened ${b.textContent} in your browser`); } catch (err) { toast("Couldn't open the browser: " + err, true); } }
   else {
     const enc = encodeURIComponent(q).replace(/%20/g, "+"), urls = { "ebay-sold-de": `https://www.ebay.de/sch/i.html?_nkw=${enc}&LH_Sold=1&LH_Complete=1`, "ebay-sold-com": `https://www.ebay.com/sch/i.html?_nkw=${enc}&LH_Sold=1&LH_Complete=1`,
       "ebay-de": `https://www.ebay.de/sch/i.html?_nkw=${enc}`, "ebay-com": `https://www.ebay.com/sch/i.html?_nkw=${enc}`, "amazon-de": `https://www.amazon.de/s?k=${enc}`,
-      "amazon-com": `https://www.amazon.com/s?k=${enc}`, "amazon-jp": `https://www.amazon.co.jp/s?k=${enc}`, pricecharting: `https://www.pricecharting.com/search-products?q=${enc}&type=prices`, bluray: `https://www.blu-ray.com/search/?quicksearch=1&quicksearch_keyword=${enc}&section=theatrical`, hltb: `https://howlongtobeat.com/?q=${enc}` };
+      "amazon-com": `https://www.amazon.com/s?k=${enc}`, "amazon-jp": `https://www.amazon.co.jp/s?k=${enc}`, pricecharting: `https://www.pricecharting.com/search-products?q=${enc}&type=prices`, bluray: `https://www.blu-ray.com/search/?quicksearch=1&quicksearch_keyword=${enc}&section=theatrical`, hltb: `https://howlongtobeat.com/?q=${enc}`, discogs: `https://www.discogs.com/search/?type=all&q=${enc}` };
     window.open(urls[site], "_blank", "noopener");
   }
 });
 
 /* ---------- online lookup. Games: the game list (LaunchBox Games Database), kept on this computer, so the box is the
    one for the item's own platform and region. Movies, series and consoles: Wikipedia, with the details from Wikidata and
-   series posters from TVmaze. Books: Open Library. A lookup fills empty fields (what you typed is never overwritten) and
+   series posters from TVmaze. Books: Open Library. Music and comics have their own, below. A lookup fills empty fields (what you typed is never overwritten) and
    brings the cover when the item has none, or has one that an earlier lookup brought. ---------- */
 const askAt = new Map();                        // each service gets one request at a time, with a pause between them
 async function ask(url, { auth, body } = {}) {
-  const host = new URL(url).host, gap = /wiki/.test(host) ? 900 : /themoviedb|thetvdb|omdbapi/.test(host) ? 60 : 400;
+  const host = new URL(url).host, gap = /musicbrainz|comics\.org/.test(host) ? 1100 : /wiki|anilist/.test(host) ? 900 : /themoviedb|thetvdb|omdbapi/.test(host) ? 60 : 400;
   const run = (askAt.get(host) || Promise.resolve()).then(async () => {
     for (let go = 0; ; go++) {
       try { const r = JSON.parse(await Store.fetchText(url, auth, body)); await new Promise(ok => setTimeout(ok, gap)); return r; }
       catch (e) {
-        if (go >= 3 || !/^(Error: )?(429|5\d\d)/.test(String(e.message || e))) throw e;      // busy: wait, then ask again
-        await new Promise(ok => setTimeout(ok, [4000, 12000, 30000][go]));
+        const waits = host === "www.comics.org" ? [] : host === "musicbrainz.org" ? [1500, 2000, 3000, 4000, 6000, 8000] : [4000, 12000, 30000];       // MusicBrainz often says it's busy, for a moment
+        if (go >= waits.length || !/^(Error: )?(429|5\d\d)/.test(String(e.message || e))) throw e;      // busy: wait, then ask again
+        await new Promise(ok => setTimeout(ok, waits[go]));
       }
     }
   });
@@ -2878,6 +3046,128 @@ async function findBooks(item) {
   const top = list.filter(r => r.score === 1 && r.image).sort((a, b) => b.known - a.known);
   return { list: top.length ? [top[0], ...list.filter(r => r !== top[0])] : list, sure: known1 || top.length === 1 || (top.length > 1 && (!!item.author || !!by || top[0].known >= 4 * top[1].known)) };
 }
+/* Music: MusicBrainz, with covers from the Cover Art Archive. A title is first an album (artist, year, cover, genre); with
+   a format or a catalogue number its pressings are offered too, and a barcode names the pressing itself. */
+const mb = path => ask("https://musicbrainz.org/ws/2/" + path.replace("?", "?fmt=json&"));
+const quoted = t => `"${String(t).replace(/["\\]/g, " ").trim()}"`;
+const DISC = [[/cassette/i, "Cassette"], [/sacd/i, "SACD"], [/minidisc/i, "MiniDisc"], [/8-track/i, "8-track"], [/shellac/i, "78 rpm"], [/vinyl/i, "Vinyl"], [/blu-?ray/i, "Blu-ray"], [/dvd/i, "DVD"], [/cd/i, "CD"]];
+const discKind = t => DISC.find(([re]) => re.test(t || ""))?.[1] || "";
+const GENRES = /\b(rock|pop|jazz|metal|punk|folk|blues|soul|funk|electronic|techno|house|ambient|classical|hip[- ]hop|rap|reggae|dub|disco|country|soundtrack|indie|industrial|new wave|r&b|trip[- ]hop|drum and bass|idm|shoegaze|grunge|latin|world|rebetiko|laiko)\b/i;
+const genresOf = tags => (tags || []).filter(t => GENRES.test(t.name)).sort((a, b) => b.count - a.count).slice(0, 2).map(t => t.name[0].toUpperCase() + t.name.slice(1)).join(", ");
+const creditOf = r => (r["artist-credit"] || []).map(a => typeof a === "string" ? a : a.name + (a.joinphrase || "")).join("").trim();
+function countryName(c) { if (c === "XE") return "Europe"; if (c === "XW") return "Worldwide"; try { return c ? new Intl.DisplayNames(["en"], { type: "region" }).of(c) : ""; } catch (e) { return ""; } }
+const artOf = (kind, id, size) => `https://coverartarchive.org/${kind}/${id}/front-${size}`;
+function pressing(r) {                           // one release: what's printed on this very copy
+  const media = r.media || [], format = discKind(media[0]?.format), l = r["label-info"]?.find(x => x.label?.name || x["catalog-number"]), year = Number((r.date || "").slice(0, 4)) || undefined, artist = creditOf(r), country = countryName(r.country);
+  const inch = /^(7|10|12)"/.exec(media[0]?.format || "")?.[1], catno = l?.["catalog-number"] && !/^\[none\]$/i.test(l["catalog-number"]) ? l["catalog-number"] : undefined, group = r["release-group"]?.id;
+  return { title: r.title, year, detail: [artist, format, year, country, l?.label?.name, catno, r.disambiguation].filter(Boolean).join(" · "), thumb: artOf("release", r.id, 250), image: artOf("release", r.id, 500), spare: group && artOf("release-group", group, 500),
+    fields: { artist, format, year, country, label: l?.label?.name, catno, barcode: r.barcode || undefined, discs: media.length || undefined, edition: r.disambiguation || undefined, size: format === "Vinyl" && inch === "10" ? "10\"" : undefined, genre: genresOf(r.tags) }, from: "MusicBrainz" };
+}
+function albumAsk(item) {                        // "Artist - Album" and "Album by Artist", as people write them; → the ways to read it
+  const t = String(item.title || "").replace(/\s*[([](vinyl|cd|lp|cassette|2lp|sacd)[)\]]\s*$/i, "").trim(), out = [{ title: t, artist: item.artist || "" }];
+  if (!item.artist) { const a = t.match(/^(.+?)\s+[-–—]\s+(.+)$/), b = t.match(/^(.+)\s+by\s+(.+)$/i); if (a) out.unshift({ title: a[2], artist: a[1] }); if (b) out.unshift({ title: b[1], artist: b[2] }); }
+  return out;
+}
+async function findMusic(item) {
+  const code = cleanCode(item.barcode); let list = [];
+  if (code.length >= 8) { list = ((await mb(`release?limit=10&query=barcode:${code}`)).releases || []).map(pressing); for (const r of list) r.score = 1; if (list.length === 1) return { list, sure: true }; }
+  const byCode = list.length > 0, ways = albumAsk(item), sure1 = !!item.artist;      // every way to read it, in one question
+  const got = (await mb(`release-group?limit=${sure1 ? 15 : 100}&query=${enc(ways.map(a => `(releasegroup:${quoted(a.title)}${a.artist ? ` AND artist:${quoted(a.artist)}` : ""})`).join(" OR "))}`))["release-groups"] || [];
+  const rank = a => got.map(g => { const artist = creditOf(g), year = Number((g["first-release-date"] || "").slice(0, 4)) || undefined, extra = g["secondary-types"] || [], kind = g["primary-type"] || "";
+    return { title: g.title, year, known: g.count || 0, score: likeness(a.title, g.title) - (a.artist ? (1 - likeness(a.artist, artist)) / 2 : 0) - (extra.length ? .03 : 0) - (kind === "Album" ? 0 : kind === "EP" ? .01 : .02), exact: likeness(a.title, g.title) === 1,
+      detail: [artist, year, [...extra, kind && (kind !== "Album" || extra.length) ? kind.toLowerCase() : ""].filter(Boolean).join(" ")].filter(Boolean).join(" · "), thumb: artOf("release-group", g.id, 250), image: artOf("release-group", g.id, 500), fields: { artist, year, genre: genresOf(g.tags) }, from: "MusicBrainz" }; })
+    .filter(r => r.score >= .4).sort((x, y) => y.score - x.score || y.known - x.known);
+  const best = ways.map(a => ({ a, l: rank(a) })).filter(x => x.l.length).sort((x, y) => y.l[0].score - x.l[0].score || y.l[0].known - x.l[0].known)[0];
+  if (!best) return { list, sure: false };
+  const top = best.l.filter(r => r.score === best.l[0].score && r.exact); let more = [];
+  if (!byCode && (item.format || item.catno) && top.length) {
+    const f = { Vinyl: "*Vinyl", CD: "CD", Cassette: "Cassette", SACD: "*SACD", MiniDisc: "MiniDisc" }[item.format], by = top[0].fields.artist;
+    more = ((await mb(`release?limit=100&query=${enc(`release:${quoted(top[0].title)} AND artist:${quoted(by)}${item.catno ? ` AND catno:${quoted(item.catno)}` : f ? ` AND format:${f}` : ""}`)}`).catch(() => ({}))).releases || []).map(pressing).filter(r => r.fields.format);
+    if (item.country) { const there = more.filter(r => fold(r.fields.country) === fold(item.country)); if (there.length) more = there; } more = more.slice(0, 20);
+  }
+  // sure of the album: one by that name and artist, or one far better known than the rest
+  const sure = !byCode && top.length > 0 && (top.length === 1 || !!best.a.artist && top[0].known > top[1].known || top[0].known >= 4 * Math.max(1, top[1].known));
+  return { list: byCode ? list : [...best.l.slice(0, more.length ? 1 : 10), ...more], sure };
+}
+function albumName(raw, fields = {}) {           // a shop's name for a record: "Pink Floyd - Animals [Vinyl LP]" → artist, title, format
+  const format = /\b(vinyl|\d?\s?x?\s?lp)\b/i.test(raw) ? "Vinyl" : discKind(raw), t = raw.replace(/\s*[([][^()[\]]*[)\]]/g, " ").replace(/\b(vinyl|\d?\s?x?\s?lps?|audio cd|cds?|cassette|record|180\s?g(ram)?)\b/ig, " ").replace(/\s+/g, " ").replace(/^[\s\-–:,]+|[\s\-–:,]+$/g, ""), m = t.match(/^(.+?)\s+[-–]\s+(.+)$/);
+  return { title: m ? m[2] : t || raw, fields: { ...fields, ...(m ? { artist: m[1] } : {}), ...(format ? { format } : {}) } };
+}
+/* Comics: a volume or an issue is a title and a number. Books with an ISBN, manga volumes and collected editions come from
+   Open Library, single issues from the Grand Comics Database, and a manga's author, or the series itself, from AniList. */
+const COUNT = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+function volumeOf(item) {                        // "Berserk, Vol. 3", "Saga #1", "One Piece 12" → { name, num, issue }
+  const t = String(item.title || "").replace(/\s+/g, " ").trim(), m = t.match(/^(.+?)(?:[\s,:(–-]+|(?=#))(?:(#|issue|no\.?|nr\.?)|vol(?:ume)?s?\.?|book|tome|band|τόμος)\s*(\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i) || t.match(/^(.+?\D)()\s(\d{1,3})$/);
+  const num = String(item.number ?? "").trim() || String(COUNT.indexOf(m?.[3]?.toLowerCase()) + 1 || m?.[3] || ""), issue = item.kind === "Single issue" || !!m?.[2] && (!item.kind || item.kind === "Single issue");
+  return { name: (m ? m[1] : t).replace(/[\s,:(–-]+$/, ""), num: num.replace(/^#|^0+(?=\d)/g, ""), issue };
+}
+const latin = t => /\p{Script=Latin}/u.test(t || "");
+/* The comics database answers a limited number of questions an hour. What it said is kept while the app is open, and once
+   it says stop, it's left alone for half an hour. */
+const gcdSaid = new Map(); let gcdFrom = 0;
+async function gcd(url) {
+  if (gcdSaid.has(url)) return gcdSaid.get(url);
+  const stop = () => Object.assign(new Error("The Grand Comics Database only takes so many lookups an hour. Try this one again later."), { plain: true });
+  if (Date.now() < gcdFrom) throw stop();
+  try { const r = await ask(url); gcdSaid.set(url, r); return r; } catch (e) { if (!/^(Error: )?429/.test(String(e.message || e))) throw e; gcdFrom = Date.now() + 18e5; throw stop(); }
+}
+const lookupTrouble = (e, start = "The lookup didn't work: ") => e.plain ? e.message : start + String(e.message || e).slice(0, 80);
+async function findGcd(v, item) {                // the list of every series with that word in its name is in order of name: go to the right page
+  const at = `https://www.comics.org/api/series/name/${enc(v.name.replace(/\//g, " "))}/issue/${enc(v.num)}/${item.year ? `year/${item.year}/` : ""}`, base = t => t.replace(/ \(\d{4} series\)$/, ""), key = t => fold(base(t)).replace(/^(the|a|an) /, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim(), want = key(v.name);
+  const page = n => gcd(`${at}?format=json${n > 1 ? `&page=${n}` : ""}`), first = await page(1); let rows = first.results || [];
+  if (first.count > rows.length && rows.length) {
+    let lo = 1, hi = Math.ceil(first.count / rows.length), got = rows;
+    for (let go = 0; go < 6 && lo <= hi; go++) {
+      const guess = Math.ceil(hi * Math.max(0, want.charCodeAt(0) - 97) / 26), mid = !go ? 1 : go === 1 && guess > lo && guess < hi ? guess : (lo + hi) >> 1; if (go) got = (await page(mid)).results || []; if (!got.length) break;
+      const a = key(got[0].series_name), z = key(got.at(-1).series_name); rows = got;
+      if (a > want) hi = mid - 1; else if (z < want) lo = mid + 1; else { if (a === want && mid > 1) rows = [...((await page(mid - 1)).results || []), ...rows]; if (z === want && mid < Math.ceil(first.count / first.results.length)) rows = [...rows, ...((await page(mid + 1)).results || [])]; break; }
+    }
+  }
+  return rows.map(x => {
+    const name = base(x.series_name), from = Number(/\((\d{4}) series\)$/.exec(x.series_name)?.[1]) || undefined, year = Number(/\d{4}/.exec(x.publication_date || "")?.[0]) || undefined, variant = !!x.variant_of, what = /\[(.+)\]/.exec(x.descriptor || "")?.[1];
+    const r = { title: v.issue ? `${name} #${v.num}` : `${name}, Vol. ${v.num}`, year, variant, later: true, score: likeness(v.name, name) - (variant ? .04 : 0) - (/USD|GBP/.test(x.price || "") ? 0 : .02), detail: [x.publication_date, from && `series of ${from}`, what].filter(Boolean).join(" · "),
+      fields: { series: name, number: v.num, kind: v.issue ? "Single issue" : item.kind || undefined, year, pages: Math.round(Number(x.page_count)) || undefined, edition: what }, from: "the Grand Comics Database" };
+    r.more = async () => {
+      const d = await gcd(x.api_url), names = k => { const got = (d.story_set || []).filter(s => /story/i.test(s.type)).flatMap(s => String(s[k] || "").split(/\s*;\s*/)).map(n => n.replace(/\s*[([].*$/, "").trim()).filter(n => n && !/^(\?|none|typeset)$/i.test(n)); return [...new Set(got)].slice(0, 2).join(", "); };
+      r.image = /^https:\/\/files1\.comics\.org\//.test(d.cover || "") ? d.cover : ""; Object.assign(r.fields, { publisher: String(d.indicia_publisher || "").split(";")[0].trim() || undefined, barcode: /^\d{12,18}$/.test(d.barcode || "") ? d.barcode : undefined, isbn: cleanCode(String(d.isbn || "").split(";")[0]) || undefined, author: names("script"), artist: names("pencils") });
+    };
+    return r;
+  }).filter(r => r.score >= .5).sort((a, b) => b.score - a.score || (b.year || 0) - (a.year || 0));
+}
+async function findManga(name) {                 // AniList: the series, not a volume of it
+  const query = "query($q:String){Page(perPage:6){media(search:$q,type:MANGA,format_not:NOVEL,isAdult:false){title{romaji english native}synonyms startDate{year}coverImage{extraLarge medium}popularity staff(perPage:6){edges{role node{name{full}}}}}}}";
+  const got = (await ask("https://graphql.anilist.co", { body: JSON.stringify({ query, variables: { q: name } }) })).data?.Page?.media || [];
+  return got.map(m => { const by = re => (m.staff?.edges || []).find(e => re.test(e.role))?.node.name.full, all = [m.title.english, m.title.romaji, ...(m.synonyms || [])].filter(Boolean), title = all[0] || m.title.native;
+    return { title, native: m.title.native || "", year: m.startDate?.year, known: m.popularity || 0, score: Math.max(...all.map(t => likeness(name, t)), 0), author: by(/^(story|original (creator|story))/i), artist: by(/\bart\b/i), cover: m.coverImage?.extraLarge, thumb: m.coverImage?.medium }; }).sort((a, b) => b.score - a.score || b.known - a.known);
+}
+async function findComics(item) {
+  const v = volumeOf(item), isbn = cleanCode(item.isbn), list = [], western = v.issue, trouble = [];
+  const what = "&fields=key,title,author_name,first_publish_year,number_of_pages_median,cover_i,series,edition_count&limit=12", docs = async p => (await ask("https://openlibrary.org/search.json?" + p + what)).docs || [];
+  const manga = !western && (!item.kind || item.kind === "Manga volume") ? findManga(v.name).catch(() => []) : Promise.resolve([]);
+  const book = (b, score, title = b.title) => { const names = (b.author_name || []).filter(latin), r = { title, year: b.first_publish_year, score, known: b.edition_count || 0, detail: [title === b.title ? "" : b.title, names.slice(0, 2).join(", "), b.first_publish_year].filter(Boolean).join(" · "),
+    thumb: b.cover_i && `https://covers.openlibrary.org/b/id/${b.cover_i}-M.jpg`, image: b.cover_i && `https://covers.openlibrary.org/b/id/${b.cover_i}-L.jpg`, fields: { author: names[0], artist: names[1], pages: b.number_of_pages_median, series: v.num ? v.name : b.series?.[0], number: v.num || undefined, year: b.first_publish_year, kind: item.kind || undefined }, from: "Open Library" };
+    r.more = async () => { const m = (await manga)[0]; const word = t => nameWords(t || ""), same = !r.fields.author || word(r.fields.author).some(w => w.length > 2 && word(m?.author).includes(w));      // Kirkman's Invincible isn't the manga of that name
+      if (m?.score === 1 && same) { if (!r.fields.kind) r.fields.kind = v.num ? "Manga volume" : undefined; r.fields.author ||= m.author; if (m.artist && m.artist !== r.fields.author) r.fields.artist ||= m.artist; } }; return r; };
+  if (isbn.length >= 10) { const d = await docs("isbn=" + isbn); if (d.length === 1) { const x = volumeOf({ title: d[0].title }), r = book(d[0], 1); if (!v.num && x.num) Object.assign(r.fields, { number: x.num, series: x.name }); return { list: [r], sure: true }; } }
+  if (v.num && western) try { list.push(...await findGcd(v, item)); } catch (e) { trouble.push(e); }
+  if (!western) try {
+    const own = v.num ? `${v.name}, Vol. ${v.num}` : v.name;
+    const series = (await manga)[0], native = series?.score === 1 ? fold(series.native).replace(/\s/g, "") : "";      // ベルセルク 3 is Berserk 3
+    const take = all => { for (const b of all) {
+      const x = volumeOf({ title: b.title.replace(/\s*\(.*$/, "") }), known = latin(b.title) || !latin(item.title), same = (known ? likeness(v.name, x.name) : native && fold(x.name).replace(/\s/g, "") === native ? 1 : 0) - (b.cover_i ? 0 : .03), num = v.num === x.num; if (same < .5 || list.some(o => o.key === b.key)) continue;
+      const r = book(b, num ? same : !v.num ? Math.min(same, .9) : x.num ? Math.min(same, .45) : Math.min(same, .7), known ? b.title : own); if (v.num && num && same > .95) r.title = own; r.key = b.key; list.push(r);
+    } };
+    take(await docs("q=" + enc([v.name, v.num && `Volume ${v.num}`, item.author].filter(Boolean).join(" "))));
+    if (!list.some(r => r.score >= .9)) { take(await docs("q=" + enc(`title:${quoted(v.name)}${item.author ? ` author:${quoted(item.author)}` : ""}`))); if (v.num && series?.score !== 1 && !list.some(r => r.score >= .9)) list.push(...(await findGcd(v, item)).filter(r => r.fields.pages >= 60)); }      // collected editions are there too
+  } catch (e) { trouble.push(e); }
+  for (const m of (await manga).slice(0, 4)) if (m.score >= .6) list.push({ title: v.num ? `${m.title}, Vol. ${v.num}` : m.title, year: m.year, score: m.score - (v.num ? .06 : .02), known: m.known / 5000, detail: ["Manga series", m.author, m.year].filter(Boolean).join(" · "), thumb: v.num ? "" : m.thumb, image: v.num ? "" : m.cover,
+    fields: { series: m.title, number: v.num || undefined, kind: v.num ? "Manga volume" : undefined, author: m.author, artist: m.artist !== m.author ? m.artist : undefined, year: v.num ? undefined : m.year }, from: "AniList" });
+  if (!list.length && trouble.length) throw trouble[0];
+  list.sort((a, b) => b.score - a.score || !!b.image - !!a.image || b.known - a.known);
+  // an issue's number is in every series of that name, so only one series, or a year, makes it certain
+  const top = list.filter(r => r.score >= .98 && r.score === list[0].score), books = top.filter(r => r.image);
+  return { list: list.filter(r => r.score >= .4).slice(0, 14), sure: top.length === 1 || books.length === top.length && top.length > 1 && top[0].known >= 4 * Math.max(1, top[1].known) };
+}
 /* Movies and series, with the user's own keys (Settings): TMDB, and TheTVDB, which is asked first for a series. Without
    keys, or when they don't know the title, Wikipedia. Ratings of IMDb and Rotten Tomatoes come from OMDb, by IMDb number. */
 const enc = encodeURIComponent;
@@ -3009,13 +3299,13 @@ async function tryKey(name) {
 }
 for (const b of document.querySelectorAll("[data-get-key]")) b.addEventListener("click", async () => { try { if (T) await T.core.invoke("open_search", { site: "key-" + b.dataset.getKey, query: "key" }); } catch (e) { toast("Couldn't open the browser: " + e, true); } });
 
-const findFor = (colKey, item, ahead) => colKey === "games" ? findGames(item) : colKey === "books" ? findBooks(item) : colKey === "movies" ? findMovies(item, ahead) : findWiki(item, colKey, ahead);
+const findFor = (colKey, item, ahead) => colKey === "games" ? findGames(item) : colKey === "books" ? findBooks(item) : colKey === "movies" ? findMovies(item, ahead) : colKey === "music" ? findMusic(item) : colKey === "comics" ? findComics(item) : findWiki(item, colKey, ahead);
 
 // the core of every lookup: fills the item's empty fields (and those an earlier lookup filled), brings the cover
 // item.filled remembers what a lookup put in, so the next one may replace it but never something typed
 async function fillFrom(item, r, colKey, picked) {
   if (r.qid && !r.rich) await enrichWiki([r], colKey).catch(() => {});
-  if (r.more && !r.rich) await r.more().then(() => { r.rich = true; }, () => {});
+  if (r.more && !r.rich) await r.more().then(() => { r.rich = true; }, e => { r.busy = !!e.plain; });
   const before = item.filled || {}, now = {}, auto = k => k in before && item[k] === before[k];
   if (colKey === "movies") {
     if (before.imdbId && r.fields.imdbId !== before.imdbId) for (const k of ["imdb", "rt", "imdbId"]) if (auto(k)) delete item[k];       // another film's ratings
@@ -3023,7 +3313,7 @@ async function fillFrom(item, r, colKey, picked) {
     if (g) r = { ...r, fields: { ...r.fields, ...g } };
   }
   let filled = 0, cover = "";
-  if (r.title && (picked || likeness(colKey === "movies" ? wikiSaid(item).q : item.title, r.title) === 1)) item.title = r.title;
+  if (r.title && (picked || r.exact || likeness(colKey === "movies" ? wikiSaid(item).q : item.title, r.title) === 1)) item.title = r.title;
   for (const [k, v] of Object.entries(r.fields)) {
     if (v == null || v === "" || !COLLECTIONS[colKey].fields.some(f => f.k === k)) continue;
     if (item[k] == null || item[k] === "" || auto(k)) { if (item[k] !== v) filled++; item[k] = v; now[k] = v; }
@@ -3039,8 +3329,8 @@ async function fillFrom(item, r, colKey, picked) {
     try {
       let bytes; for (let go = 0; ; go++) try { bytes = await Store.fetchImage(r.image); break; } catch (e) { if (r.spare) { r.image = r.spare; r.spare = ""; continue; } if (go >= 3 || /40[34]/.test(String(e.message || e))) throw e; await new Promise(ok => setTimeout(ok, [2000, 6000, 15000][go])); }
       await setCover(item, await shrink(new Blob([bytes]))); item.foundCover = true; cover = "new";
-    } catch (e) { cover = "failed"; }
-  } else if (r.image) cover = "kept";
+    } catch (e) { if (/40[34]/.test(String(e.message || e))) { r.image = ""; cover = "none"; } else cover = "failed"; }      // none: the service has no picture of this one
+  } else if (r.image) cover = "kept"; else if (r.busy) cover = "busy";
   if (cover !== "new") await redrawPoster(item);
   return { filled, cover };
 }
@@ -3050,8 +3340,8 @@ function refreshPanel(item) {
   const col = COLLECTIONS[ui.col];
   $("fields").replaceChildren(...panelFields(item));
   $("got-it").hidden = !item.wish || ui.isNew; $("sell").hidden = !isOwned(item) || ui.isNew; $("unsell").hidden = !item.sold || ui.isNew; queueButton(item);
-  $("cover-preview").replaceWith(Object.assign(coverEl(item, true), { id: "cover-preview", className: "cover big" }));
-  $("photo-clear").hidden = !item.cover;
+  drawCover(item);
+  $("photo-clear").hidden = !item.cover; Photos.draw();
   $("panel-title").textContent = item.title || (ui.isNew ? `New ${col.one}` : "Untitled"); drawTwin();
 }
 const thumbEl = url => h("span", { className: "th" }, url && h("img", { src: url, alt: "", loading: "lazy", decoding: "async", onerror: e => e.target.remove() }));
@@ -3076,12 +3366,12 @@ async function applyLookup(r, item = current(), colKey = ui.col, picked = true, 
     if (x) { if (x.more) await x.more().catch(() => {}); else await enrichWiki([x], "movies").catch(() => {}); x.rich = true; r = { ...r, image: x.image, fields: { ...x.fields, ...Object.fromEntries(Object.entries(r.fields).filter(e => e[1] != null && e[1] !== "")) } }; }
   }
   const { filled, cover } = await fillFrom(item, r, colKey, picked);
-  if (!here() && !Object.keys(COLLECTIONS).some(c => lib[c].includes(item))) { if (item.cover) { Store.delCover(item.cover).catch(() => {}); dropCopies(item.cover); } return; }   // deleted or never added meanwhile
+  if (!here() && !Object.keys(COLLECTIONS).some(c => lib[c].includes(item))) { dropFiles(picturesOf(item)); return; }   // deleted or never added meanwhile
   if (lib[colKey].includes(item)) { await persist(); render(); }
   if (!here()) return;
   refreshPanel(item); $("lookup-note").textContent = "";
   if (rest?.length) $("lookup-note").replaceChildren(`Filled in from ${r.from || "the lookup"}: ${[r.title, r.detail].filter(Boolean).join(" · ")}. `, h("button", { type: "button", className: "link", textContent: "Not this one?", onclick: () => { $("lookup-note").textContent = "Pick the right one:"; showMatches(rest, item, colKey); } }));
-  toast(`Filled ${filled} field${filled === 1 ? "" : "s"}${{ new: " and the cover", kept: " (kept your own cover)", failed: " (the cover couldn't be downloaded)" }[cover] || (r.image ? "" : " (no cover there)")}`, cover === "failed");
+  toast(`Filled ${filled} field${filled === 1 ? "" : "s"}${{ new: " and the cover", kept: " (kept your own cover)", failed: " (the cover couldn't be downloaded)", none: " (no cover there)", busy: " (no cover: the comics database takes only so many lookups an hour, so try again later)" }[cover] || (r.image ? "" : " (no cover there)")}`, cover === "failed");
 }
 // nothing found: the item may have been started in the wrong tab. Say which tab was searched, offer the others
 async function offerTabs(item, colKey, why) {
@@ -3114,7 +3404,7 @@ async function lookupItem(item, colKey, auto) {
     note(list.length ? (auto ? "Which one is it? Pick one to fill in the cover and details." : `${list.length} found; pick one to fill the empty fields.`) : `${why || `Nothing found for “${item.title}”`}.${why ? "" : " Try a shorter title."}`);
     if (here()) showMatches(list, item, colKey);
     if (here() && !list.length) await offerTabs(item, colKey, why);
-  } catch (e) { note("The lookup didn't work (offline?): " + (e.message || e)); }
+  } catch (e) { note(lookupTrouble(e, "The lookup didn't work (offline?): ")); }
   finally { btn.disabled = false; }
 }
 $("lookup-btn").addEventListener("click", () => {
@@ -3162,7 +3452,7 @@ const Batch = (() => {
     mode = "add"; open(); const colKey = ui.col, col = COLLECTIONS[colKey];
     if (ui.sel || ui.isNew) closePanel();
     head.textContent = `Add many ${col.many || col.label.toLowerCase()}`;
-    const eg = { games: "Bloodborne\nKingdom Hearts (PS2)\nMetroid Prime, GameCube", consoles: "PlayStation 2\nGame Boy Advance", movies: "Akira\nHeat (1995)\nTwin Peaks", books: "Dune by Frank Herbert\nNeuromancer" }[colKey];
+    const eg = { games: "Bloodborne\nKingdom Hearts (PS2)\nMetroid Prime, GameCube", consoles: "PlayStation 2\nGame Boy Advance", movies: "Akira\nHeat (1995)\nTwin Peaks", music: "Pink Floyd - Animals\nHomogenic by Björk", comics: "Berserk, Vol. 3\nSaga #1\nWatchmen", books: "Dune by Frank Herbert\nNeuromancer" }[colKey];
     const area = h("textarea", { id: "batch-text", rows: 12, placeholder: eg, spellcheck: false, ariaLabel: "Titles, one on each line" });
     const plat = h("select", { id: "batch-platform" }, h("option", { value: "", textContent: "Different ones" }), ...PLATFORMS.map(p => h("option", { value: p, textContent: p })));
     const go = btn("Look them up", "primary", () => {
@@ -3171,7 +3461,7 @@ const Batch = (() => {
       search(lines.map(l => { const d = readLine(l, colKey); if (colKey === "games" && !d.platform && plat.value) d.platform = plat.value;
         const item = { id: uid(), added: today(), ...d, ...(ui.shelf === "wish" ? { wish: true } : putIn({}, intoList())) }, k = dupKey(colKey, item), dup = here.has(k); here.add(k); return { colKey, item, dup }; }));
     });
-    body.replaceChildren(h("p", { className: "hint", textContent: `One title on each line.${colKey === "games" ? " A platform can follow it, such as (PS2); the others get the one chosen here." : colKey === "movies" ? " A year in brackets helps with remakes." : ""} They go to ${ui.shelf === "wish" ? "the wishlist" : listName(intoList())}, after you've seen what was found.` }),
+    body.replaceChildren(h("p", { className: "hint", textContent: `One title on each line.${colKey === "games" ? " A platform can follow it, such as (PS2); the others get the one chosen here." : colKey === "movies" ? " A year in brackets helps with remakes." : colKey === "music" ? " With the artist it finds the right one more often." : colKey === "comics" ? " # marks a single issue, Vol. a volume." : ""} They go to ${ui.shelf === "wish" ? "the wishlist" : listName(intoList())}, after you've seen what was found.` }),
       area, ...(colKey === "games" ? [h("label", { className: "check" }, "Platform ", plat)] : []));
     foots(btn("Cancel", "quiet", () => dlg.close()), go); area.focus();
   }
@@ -3179,7 +3469,7 @@ const Batch = (() => {
     if (!entries.length) { toast("Every item has a cover already"); return; }
     mode = "fill"; open(); head.textContent = "Covers and details";
     const per = Object.keys(COLLECTIONS).map(c => [c, entries.filter(e => e.colKey === c).length]).filter(x => x[1]).map(([c, n]) => plural(n, c)).join(", ");
-    body.replaceChildren(h("p", { className: "hint", textContent: `${why || `Looks up ${per}.`} You see what was found before anything changes, and nothing you typed is overwritten. Games are matched on this computer; other titles are looked up on Wikipedia, TVmaze and Open Library, about one a second.` }));
+    body.replaceChildren(h("p", { className: "hint", textContent: `${why || `Looks up ${per}.`} You see what was found before anything changes, and nothing you typed is overwritten. Games are matched on this computer; other titles are looked up online, about one a second.` }));
     foots(btn("Not now", "quiet", () => dlg.close()), btn(`Look up ${entries.length}`, "primary", () => search(entries.map(e => ({ ...e })))));
   }
 
@@ -3192,7 +3482,7 @@ const Batch = (() => {
     const box = h("input", { type: "checkbox", checked: r.on, disabled: !r.done || busy, ariaLabel: `Include ${r.item.title}` });
     box.addEventListener("change", () => { r.on = box.checked; drawRow(r); count(); });
     const el = h("div", { className: "batch-row" + (r.on ? "" : " off") }, box, thumbEl(pick?.thumb), h("div", { className: "batch-t" }, h("b", { textContent: pick ? pick.title : r.item.title }),
-      h("small", { textContent: pick ? pick.detail + (pick.thumb || pick.series ? "" : " · no cover there") : [r.item.platform || r.item.year, r.done && r.list.length ? `${r.list.length} possible` : r.why].filter(Boolean).join(" · ") }), sel), h("span", { className: "tag" + (state === "Check" || state === "Didn't work" ? " paid" : " key"), textContent: state, hidden: !state }));
+      h("small", { textContent: pick ? pick.detail + (pick.thumb || pick.series || pick.later ? "" : " · no cover there") : [r.item.platform || r.item.year, r.done && r.list.length ? `${r.list.length} possible` : r.why].filter(Boolean).join(" · ") }), sel), h("span", { className: "tag" + (state === "Check" || state === "Didn't work" ? " paid" : " key"), textContent: state, hidden: !state }));
     if (r.el) r.el.replaceWith(el); r.el = el; return el;
   }
   function count() {
@@ -3214,7 +3504,7 @@ const Batch = (() => {
     const wiki = rows.filter(r => (r.colKey === "movies" && !ui.keys.tmdb && !ui.keys.tvdb) || r.colKey === "consoles"); if (wiki.length > 1) ahead = await wikiAhead(wiki).catch(() => undefined);
     for (const r of rows) {
       try { const f = await findFor(r.colKey, r.item, wiki.includes(r) ? ahead : undefined); r.list = f.list.slice(0, 12); r.sure = f.sure; trouble ||= f.trouble; r.why = f.why || (f.list.length ? "" : "Nothing by that name"); if (f.sure) { r.at = 0; r.on = !r.dup; } else if (f.list[0]?.score >= .7) r.at = 0; }
-      catch (e) { r.error = true; r.why = "The lookup didn't work: " + String(e.message || e).slice(0, 80); }
+      catch (e) { r.error = true; r.why = lookupTrouble(e); }
       if (run !== me) return;
       r.done = true; drawRow(r); count();
       if (r.colKey === "games" && ++n % 5 === 0) await new Promise(ok => setTimeout(ok));      // let the window draw
@@ -3244,11 +3534,11 @@ const Batch = (() => {
 
   /* Scan many: every code gets a row the moment it's scanned and is looked up in the background, so scanning never waits.
      The codes are kept until they're added or cleared: closing the window loses nothing. */
-  const FILM = /\b(blu-?\s?ray|dvd|4k ultra hd|ultra hd|uhd|vhs|laserdisc)\b/i;
+  const ALBUM = /\b(vinyl|\d?\s?lp|audio cd|music cd|cassette)\b/i, FILM = /\b(blu-?\s?ray|dvd|4k ultra hd|ultra hd|uhd|vhs|laserdisc)\b/i;
   function kindOf(r, code, tab) {
     const t = r?.raw || r?.title || "";
-    if (isIsbn(code)) return "books"; if (!r) return tab;
-    return r.fields.platform && !/\bconsole\b/i.test(t) ? "games" : /\bconsole\b/i.test(t) ? "consoles" : FILM.test(t) ? "movies" : tab;
+    if (isIsbn(code)) return tab === "comics" ? "comics" : "books"; if (!r || tab === "music") return tab;
+    return r.fields.platform && !/\bconsole\b/i.test(t) ? "games" : /\bconsole\b/i.test(t) ? "consoles" : FILM.test(t) ? "movies" : ALBUM.test(t) ? "music" : tab;
   }
   function filmName(raw) {                        // "Heat [Blu-ray] [1995]" → title, year, format
     const uhd = /4k|ultra hd|uhd/i.test(raw), bd = /blu-?\s?ray/i.test(raw), out = {}, y = raw.match(/[([]((?:19|20)\d\d)[)\]]/);
@@ -3262,7 +3552,7 @@ const Batch = (() => {
     const rest = raw.replace(new RegExp(p.replace(/[|]/g, "\\|"), "i"), " ").replace(/\b(sony|microsoft|nintendo|sega|video ?game|gaming|console|system|playstation)\b/ig, " ").replace(/\s+/g, " ").replace(/^[\s\-–:,]+|[\s\-–:,]+$/g, "");
     return { title: p, ...(rest && rest.length < 40 ? { edition: rest } : {}) };
   }
-  const KIND = { games: "Game", consoles: "Console", movies: "Movie or series", books: "Book" };
+  const KIND = { games: "Game", consoles: "Console", movies: "Movie or series", music: "Music", books: "Book", comics: "Comic or manga" };
   let scans = [], tab = "games", working = false, cam = null, camSeen = new Map(), audio;
   const keepScans = () => { try { localStorage.setItem("ma-scan", JSON.stringify(scans.map(r => ({ code: r.code, colKey: r.colKey, fixed: r.fixed, typed: r.typed, copy: r.copy, wish: r.wish, list: r.list })))); } catch (e) {} };
   const showing = () => mode === "scan" && dlg.open;
@@ -3272,9 +3562,9 @@ const Batch = (() => {
       for (const [f, at] of good ? [[1250, 0]] : [[330, 0], [250, .13]]) { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at; o.frequency.value = f; g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .11); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .12); } } catch (e) {}
   }
   function freshItem(r) {
-    const item = { id: uid(), added: today(), title: r.typed || "", [r.colKey === "books" ? "isbn" : "barcode"]: r.code, ...(r.wish ? { wish: true } : putIn({}, r.list)) };
+    const item = { id: uid(), added: today(), title: r.typed || "", [r.colKey === "books" || r.colKey === "comics" && isIsbn(r.code) ? "isbn" : "barcode"]: r.code, ...(r.wish ? { wish: true } : putIn({}, r.list)) };
     const f = r.named && !r.typed ? r.named : null;
-    if (f) { Object.assign(item, r.colKey === "movies" ? filmName(f.raw || f.title) : r.colKey === "consoles" ? consoleName(f) : { title: r.colKey === "games" ? f.title : f.raw || f.title });
+    if (f) { Object.assign(item, r.colKey === "movies" ? filmName(f.raw || f.title) : r.colKey === "music" && f.raw ? (({ title, fields }) => ({ title, ...(fields.artist ? { artist: fields.artist } : {}), ...(fields.format ? { format: fields.format } : {}) }))(albumName(f.raw)) : r.colKey === "consoles" ? consoleName(f) : { title: r.colKey === "games" ? f.title : f.raw || f.title });
       for (const [k, v] of Object.entries(f.fields)) if (k !== "barcode" && k !== "isbn" && COLLECTIONS[r.colKey].fields.some(x => x.k === k) || ["pcId", "valueAuto", "valueCur", "valueOn"].includes(k)) item[k] = v; }
     if (!item.region && r.colKey === "games" && ui.scan.region) item.region = ui.scan.region;
     return item;
@@ -3282,13 +3572,13 @@ const Batch = (() => {
   const owns = r => Object.keys(COLLECTIONS).some(c => lib[c].some(i => !i.sold && sameCode(i.barcode || i.isbn) === sameCode(r.code)));
   async function details(r) {                     // the code has a name: find the cover and the rest by it
     r.item = freshItem(r); r.matches = []; r.at = NONE; r.sure = false; r.why = "";
-    if (r.colKey === "books" && r.named?.image && !r.typed) { r.matches = [{ ...r.named, detail: [r.named.fields.author, r.named.service].filter(Boolean).join(" · "), thumb: r.named.thumb }]; r.at = 0; r.sure = true; }
+    if (["books", "music", "comics"].includes(r.colKey) && r.named?.image && !r.typed) { r.matches = [{ ...r.named, detail: r.named.detail || [r.named.fields.author, r.named.service].filter(Boolean).join(" · "), thumb: r.named.thumb }]; r.at = 0; r.sure = true; }
     else if (r.item.title) {
       if (r.colKey === "games" && !await GameList.isReady()) { r.waits = true; askList(); }
       else { r.waits = false;
         try { const f = await findFor(r.colKey, r.item); r.matches = f.list.slice(0, 12); r.sure = f.sure; if (f.sure || f.list[0]?.score >= .7) r.at = 0; if (!f.list.length) r.why = "no cover or details by that name"; if (f.trouble) toast(f.trouble, true);
           if (r.colKey === "consoles" && r.at !== NONE) await enrichWiki([r.matches[r.at]], "consoles").catch(() => {}); }
-        catch (e) { r.why = "the details couldn't be looked up: " + String(e.message || e).slice(0, 60); } }
+        catch (e) { r.why = lookupTrouble(e, "the details couldn't be looked up: "); } }
     }
     const k = dupKey(r.colKey, { ...r.item, ...(r.at !== NONE ? { title: r.matches[r.at].title, platform: r.item.platform || r.matches[r.at].fields.platform } : {}) });
     r.dup = !r.copy && (owns(r) || !!r.item.title && lib[r.colKey].some(i => !i.sold && dupKey(r.colKey, i) === k)); r.on = !!r.item.title && !r.dup;
@@ -3301,7 +3591,7 @@ const Batch = (() => {
     if (working) return; working = true;
     for (let r; showing() && (r = scans.find(x => !x.done)); ) {
       const alive = () => showing() && scans.includes(r);
-      if (!r.typed && !r.named) { const a = await askBarcode(r.code, r.fixed ? r.colKey === "books" : isIsbn(r.code) || r.colKey === "books", t => { if (alive()) { r.step = t; tally(t); } }, alive);
+      if (!r.typed && !r.named) { const a = await askBarcode(r.code, askKind(r.colKey, r.code, r.fixed), t => { if (alive()) { r.step = t; tally(t); } }, alive);
         if (!alive()) continue;
         if (a.r) { r.named = a.r; if (!r.fixed) r.colKey = kindOf(a.r, r.code, r.colKey); } else { r.none = notFound(r.code, a); } }
       await details(r); if (!scans.includes(r)) continue;
@@ -3340,7 +3630,7 @@ const Batch = (() => {
     if (!goodCode(code)) { note.textContent = code.length < 8 ? `${code}: too short for a barcode` : `${code}: misread or mistyped, the last digit doesn't fit. Scan it again.`; note.classList.add("warn"); beep(false); return; }
     note.classList.remove("warn"); const twin = !copy && scans.find(r => sameCode(r.code) === sameCode(code));
     if (twin) { twin.twice = true; note.textContent = `${code} was scanned already. Two copies? Press “Add a second copy” in its row.`; drawScan(twin); twin.el.scrollIntoView({ block: "nearest" }); beep(false); return; }
-    const r = { code, colKey: isIsbn(code) ? "books" : tab, copy: !!copy, wish: ui.shelf === "wish", list: intoList(), matches: [], at: -1, done: false };
+    const r = { code, colKey: isIsbn(code) ? (tab === "comics" ? "comics" : "books") : tab, copy: !!copy, wish: ui.shelf === "wish", list: intoList(), matches: [], at: -1, done: false };
     scans.unshift(r); note.textContent = `${code} scanned`; body.querySelector(".batch-list").prepend(drawScan(r)); keepScans(); tally(); pump();
   }
   function camOff() { try { cam?.reset(); } catch (e) {} cam = null; camSeen.clear(); const v = $("many-video"); if (v) v.hidden = true; const b = $("many-cam"); if (b) b.textContent = "Use the camera"; }
