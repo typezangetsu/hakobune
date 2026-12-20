@@ -1,4 +1,4 @@
-//! Reading other collection apps' exports, so a library can move into Memory Archive. The page reads plain CSV files
+//! Reading other collection apps' exports, so a library can move into Aizo. The page reads plain CSV files
 //! itself; this opens what a web page can't: a zip around the CSV (PriceCharting's "collection.zip") and a GAMEYE
 //! restore point (.ged), which is a zip holding the app's SQLite database. Everything is read-only and returned as
 //! JSON for the page to map onto its own fields.
@@ -45,7 +45,7 @@ fn gameye(db: Vec<u8>) -> Result<String, String> {
         return Err("The GAMEYE backup's database isn't readable".into());
     }
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    let tmp = std::env::temp_dir().join(format!("memory-archive-import-{}-{now}.db", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("aizo-import-{}-{now}.db", std::process::id()));
     // create_new: the temp folder can be shared, so never write through a file or link that's already there
     std::fs::File::create_new(&tmp)
         .and_then(|mut f| f.write_all(&db))

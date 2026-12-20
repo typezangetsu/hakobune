@@ -83,12 +83,38 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   const wide = [];
   for (const theme of ["light", "dark", "vhs", "crystal"]) for (const width of [420, 640, 840, 1100, 1600]) {
     await p.setViewportSize({ width, height: 800 });
-    for (const col of ["games", "consoles", "movies", "books"]) for (const view of ["wall", "grid", "list", "stats"]) for (const shelf of ["owned", "wish", "sold"]) {
+    for (const col of ["games", "consoles", "movies", "books"]) for (const view of ["wall", "grid", "list", "board", "stats"]) for (const shelf of ["owned", "wish", "sold"]) {
       const over = await ev(([theme, col, view, shelf]) => { Object.assign(ui, { theme: ["light", "dark"].includes(theme) ? "standard" : theme, mode: theme === "light" ? "light" : "dark", col, view, shelf }); applyTheme(); render(); return document.documentElement.scrollWidth - innerWidth; }, [theme, col, view, shelf]);
       if (over > 0) wide.push([theme, width, col, view, shelf, over].join(" "));
     }
   }
   ok("fits in every look and width", !wide.length, wide.slice(0, 8));
+
+  // filters: ticks widen a field, fields narrow each other
+  await p.setViewportSize({ width: 1400, height: 900 });
+  await ev(() => { closePanel(); ui.picked.clear(); ui.show = {}; Object.assign(ui, { theme: "standard", mode: "dark", col: "games", shelf: "owned", view: "board", list: "", q: "" }); if ($("q")) $("q").value = "";
+    const g = (id, title, platform, status, rating, year) => ({ id, title, platform, status, rating, year, added: today() });
+    lib.games = [g("g1", "One", "PlayStation 2", "Backlog", 5, 2001), g("g2", "Two", "PlayStation 2", "Finished", 4, 2003), g("g3", "Three", "PlayStation 3", "Backlog", 2, 2008), g("g4", "Four", "Wii", "Backlog", 0, 2009), g("g5", "Five", "Wii", "Playing", 4, 2010), g("g6", "Six", "Wii", "", 0, 0)]; applyTheme(); render(); });
+  const fl = await ev(() => { const t = (k, v) => { filterNow().ticks[k] = v; return visible().map(i => i.id).sort().join(); }, r = [t("platform", ["PlayStation 2", "PlayStation 3"]), t("status", ["Backlog"])]; filterNow().rating = 4; r.push(visible().map(i => i.id).join()); ui.show = {}; filterNow().from = 2009; r.push(visible().map(i => i.id).sort().join()); ui.show = {}; r.push(t("status", [""])); ui.show = {}; render(); return r; });
+  ok("filters combine", JSON.stringify(fl) === JSON.stringify(["g1,g2,g3", "g1,g3", "g1", "g4,g5", "g6"]), fl);
+  await p.click("#show"); await p.click('#filter-menu [data-key="platform|Wii"]'); ok("the Filter button counts", await ev(() => $("show-t").textContent === "Filter (1)" && visible().length === 3)); await p.click('#filter-menu [data-key="clear"]'); await p.keyboard.press("Escape");
+  ok("Clear all clears", await ev(() => !filterCount() && $("filter-menu").hidden && visible().length === 6));
+
+  // Up next: added, dragged, moved with keys, started, finished, undone in bulk
+  const line = () => ev(() => queue().map(i => i.id).join()), lanes = () => ev(() => ["now", "next", "wait"].map(k => [...$("lane-" + k).children].map(e => e.dataset.id).join("+")).join("|"));
+  ok("the Backlog view has its three lists", await lanes() === "g5||g4+g1+g3", await lanes());
+  for (const id of ["g1", "g3", "g4"]) { await p.click(`#lane-wait [data-id="${id}"] [data-do="add"]`); await wait(40); } ok("added to Up next in order", await line() === "g1,g3,g4", await line());
+  const c1 = await p.locator('#lane-next [data-id="g4"] .grip').boundingBox(), c2 = await p.locator('#lane-next [data-id="g1"]').boundingBox();
+  await p.mouse.move(c1.x + 8, c1.y + 8); await p.mouse.down(); await p.mouse.move(c1.x + 8, c2.y + 30, { steps: 5 }); await p.mouse.move(c1.x + 8, c2.y + 4, { steps: 5 }); await p.mouse.up(); await wait(80); ok("dragged to the top", await line() === "g4,g1,g3", await line());
+  await p.focus('#lane-next [data-id="g4"] .grip'); await p.keyboard.press("ArrowDown"); await wait(60); ok("moved with the arrow keys", await line() === "g1,g4,g3", await line());
+  await p.click('#lane-next [data-id="g1"] [data-do="start"]'); await wait(60); ok("Start moves it to Playing", await ev(() => lib.games[0].status === "Playing" && !lib.games[0].next) && await line() === "g4,g3", await line());
+  await p.click('#lane-now [data-id="g1"] [data-do="finish"]'); await wait(60); ok("Finished sets the date", await ev(() => lib.games[0].status === "Finished" && lib.games[0].finishedOn === today()));
+  ok("the order is kept on disk", await ev(() => JSON.parse(localStorage.getItem("ma-library")).games.filter(i => i.next).sort((a, b) => a.next - b.next).map(i => i.id).join() === "g4,g3"));
+  ok("Up next is in the CSV", await ev(() => { const t = toCSV(["games"], lib.games.map(item => ({ colKey: "games", item }))); return /Up next/.test(t.split("\n")[0]); }));
+  await p.click("#pick-btn"); const picks = new Set(); for (let k = 0; k < 2; k++) { picks.add(await p.textContent("#pick-name")); await p.click("#pick-again"); } ok("Pick for me only picks what waits, each once", [...picks].sort().join() === "Four,Three", [...picks]); await p.keyboard.press("Escape");
+  await ev(() => { ui.view = "list"; render(); for (const i of lib.games) ui.picked.add(i.id); renderBulk(); $("bulk-queue").click(); }); await wait(80);
+  ok("bulk leaves started and finished ones alone", await line() === "g4,g3,g6" && await ev(() => lib.games[1].status === "Finished" && lib.games[4].status === "Playing"), await line()); await ev(() => { ui.picked.clear(); renderBulk(); });
+  ok("no Backlog view where nothing has a status", await ev(() => { ui.view = "board"; ui.col = "consoles"; render(); const r = viewNow() === "grid" && document.querySelector('.seg [data-view="board"]').hidden; ui.col = "games"; render(); return r; }));
 
   // speed with a big library
   await p.setViewportSize({ width: 1400, height: 900 });

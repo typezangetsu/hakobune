@@ -6,6 +6,20 @@ the git tag `vX.Y.Z`. (Builds up to 0.4.0 were handed out under their dates, sho
 
 ## Unreleased
 
+## 0.10.0 pre-alpha (2026-12-20)
+
+### Changed
+- The app is now called **Aizo**, from 愛蔵, "to treasure something you own". New icon: 蔵. Your library, covers, keys and
+  settings stay where they are and are used as before, also in a portable copy's "Memory Archive Data" folder.
+- The old status filter is now a Filter button: tick any mix of status, platform, genre, region, condition and more, with a
+  lowest rating and a range of years. Each choice shows how many it would leave. Every tab keeps its own until you close the app.
+
+### Added
+- A Backlog view for games, movies and books: what you're playing now, what's up next, and everything still waiting. Drag
+  Up next into order, or use the arrow keys. Start, Finish and Resume change the status; Finish also fills in the date.
+- "Pick for me" picks something at random from what's waiting, within your search and filters.
+- "Add to Up next" in an item's panel and for several at once. The place in line is in the CSV export too.
+
 ## 0.9.0 pre-alpha (2026-12-20)
 
 ### Added

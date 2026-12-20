@@ -1,7 +1,7 @@
 {
-  "name": "memory-archive",
+  "name": "aizo",
   "private": true,
-  "description": "Memory Archive: a portable catalogue for physical game and book collections",
+  "description": "Aizo: a portable catalogue for physical game and book collections",
   "scripts": {
     "tauri": "tauri"
   },

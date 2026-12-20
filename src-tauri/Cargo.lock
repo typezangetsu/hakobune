@@ -1681,8 +1681,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "memory-archive"
-version = "0.9.0"
+name = "aizo"
+version = "0.10.0"
 dependencies = [
  "quick-xml",
  "rusqlite",

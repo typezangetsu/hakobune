@@ -1,19 +1,22 @@
 # Pacman package made from the Linux .deb that the GitHub build produces.
 # The version is the app's (tools/version.py).
-# Build: put memory-archive-linux.deb next to this file, then: makepkg -f
-# Install: sudo pacman -U memory-archive-*.pkg.tar.zst
-pkgname=memory-archive
+# Build: put aizo-linux.deb next to this file, then: makepkg -f
+# Install: sudo pacman -U aizo-*.pkg.tar.zst
+pkgname=aizo
 pkgver=0.9.0
 pkgrel=1
 pkgdesc="Catalogue for games, consoles, films and books"
 arch=(x86_64)
 license=(custom)
 depends=(webkit2gtk-4.1 gtk3)
+replaces=(memory-archive)
+conflicts=(memory-archive)
+provides=(memory-archive)
 options=(!strip !debug)
-source=(memory-archive-linux.deb)
-noextract=(memory-archive-linux.deb)
+source=(aizo-linux.deb)
+noextract=(aizo-linux.deb)
 sha256sums=(e8da6782a334e64483fa17f533cb6cd91ea499b0ada0fec1f6088524b8dfe3b1)
 
 package() {
-  bsdtar -xOf memory-archive-linux.deb 'data.tar*' | bsdtar -xf - -C "$pkgdir"
+  bsdtar -xOf aizo-linux.deb 'data.tar*' | bsdtar -xf - -C "$pkgdir"
 }

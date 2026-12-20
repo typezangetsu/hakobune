@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
   <key>NSCameraUsageDescription</key>
-  <string>Memory Archive uses the camera only to read barcodes when you choose Scan a barcode.</string>
+  <string>Aizo uses the camera only to read barcodes when you choose Scan a barcode.</string>
 </dict>
 </plist>

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Memory Archive",
+  "productName": "Aizo",
   "identifier": "space.zangetsu.memoryarchive",
   "build": {
     "frontendDist": "../ui"
@@ -9,7 +9,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Memory Archive",
+        "title": "Aizo",
         "width": 1280,
         "height": 800,
         "minWidth": 360,

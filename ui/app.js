@@ -1,4 +1,4 @@
-/* Memory Archive: one app, four collections (Games, Consoles, Movies & TV, Books). All saving goes through Store: in the desktop app that is
+/* Aizo: one app, four collections (Games, Consoles, Movies & TV, Books). All saving goes through Store: in the desktop app that is
    the Rust side (library.json and covers/ in the data folder next to the app); opened as a plain page (layout work) it
    is the browser's own storage. Every edit saves by itself; nothing to remember to press. */
 "use strict";
@@ -254,6 +254,7 @@ function persist() {
   // one save at a time; whatever changes while one runs goes out together in the next, so the newest state ends up on disk
   return queued ||= saving = saving.then(async () => {
     queued = null;
+    for (const c of Object.keys(FLOW)) for (const i of lib[c]) if (i.next && !waiting(i, c)) delete i.next;      // started, finished or sold: no longer in line
     if (unread) { toast("Not saved: the library couldn't be opened, and saving would replace it. " + unread, true); return; }
     try {
       const other = await Store.save(lib); $("saved").textContent = "Saved";
@@ -397,7 +398,7 @@ function coverEl(item, now) {                    // now: load the cover at once 
 }
 // A card or a list row is made once per item and kept, its loaded picture with it, so changing view, tab or order only
 // puts the same elements back in place. It's made again when something it shows has changed (sig).
-const kept = { card: new Map(), row: new Map() };
+const kept = { card: new Map(), row: new Map(), line: new Map() };
 function keep(kind, item, sig, make) {
   const had = kept[kind].get(item.id); if (had?.sig === sig) return had.el;
   if (had) { const c = had.el.querySelector(".cover"); if (c) near.unobserve(c); }
@@ -433,17 +434,28 @@ async function shrink(file) {
 }
 
 /* ---------- list of what's shown ---------- */
-const NO_STATUS = "No status", statusField = colKey => COLLECTIONS[colKey].fields.find(f => f.k === "status");
-const showing = () => ui.shelf === "owned" && statusField(ui.col) ? ui.show[ui.col] || "" : "";      // the status filter
+const statusField = colKey => COLLECTIONS[colKey].fields.find(f => f.k === "status");
+/* Filters: per tab, what's ticked for each field, the lowest rating and the years. Ticks in one field widen it (PS2 or PS3),
+   fields narrow each other (and Backlog). Kept until the app closes. */
+const FACETS = ["status", "platform", "manufacturer", "kind", "format", "genre", "series", "language", "region", "condition", "completeness", "edition", "modded"];
+const facetsOf = colKey => COLLECTIONS[colKey].fields.filter(f => FACETS.includes(f.k) && (ui.shelf === "owned" || !f.owned)).sort((a, b) => FACETS.indexOf(a.k) - FACETS.indexOf(b.k));
+const filterNow = () => ui.show[ui.col] ||= { ticks: {}, rating: 0, from: "", to: "" };
+const facetValues = (i, k) => { const v = k === "genre" ? String(i.genre || "").split(/\s*[,;/|]\s*/).filter(Boolean) : i[k] ? [String(i[k])] : []; return v.length ? v : [""]; };   // "": not set
+function filterCount() { const f = filterNow(); return facetsOf(ui.col).filter(x => f.ticks[x.k]?.length).length + (f.rating && ui.shelf === "owned" && statusField(ui.col) ? 1 : 0) + (f.from || f.to ? 1 : 0); }
+function passes(i, skip) {                       // skip: the field whose own ticks don't count, for the numbers next to its values
+  const f = filterNow();
+  if (f.rating && skip !== "rating" && ui.shelf === "owned" && !(i.rating >= f.rating)) return false;
+  if ((f.from && !(i.year >= f.from)) || (f.to && !(i.year <= f.to))) return false;
+  return facetsOf(ui.col).every(({ k }) => k === skip || !f.ticks[k]?.length || facetValues(i, k).some(v => f.ticks[k].includes(v)));
+}
+const matchesSearch = i => { const q = ui.q.trim().toLowerCase(); return !q || COLLECTIONS[ui.col].fields.some(f => String(i[f.k] ?? "").toLowerCase().includes(q)); };
 const sortId = () => ui.col + (ui.shelf === "sold" ? "-sold" : ""), sortKey = () => ui.sort[sortId()] || (ui.shelf === "sold" ? "soldOn" : "title");   // sold: the latest sale first
 const dirOf = k => ui.dir[sortId()] || (["added", "soldOn", "soldFor", "made", "rating", "hours", "imdb", "rt"].includes(k) ? -1 : 1);          // newest and best first
 const publicRatings = i => [known(i.imdb) && `IMDb ${Number(i.imdb).toFixed(1)}`, known(i.rt) && `RT ${i.rt}%`].filter(Boolean).join(" · ");
 const starsText = n => known(n) ? `★ ${n}` : "";
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true }), byName = (a, b) => collator.compare(a, b);      // one for all: localeCompare sets itself up again on every call
 function visible() {
-  const q = ui.q.trim().toLowerCase(), col = COLLECTIONS[ui.col];
-  let out = items().filter(i => !q || col.fields.some(f => String(i[f.k] ?? "").toLowerCase().includes(q)));
-  const show = showing(); if (show) out = out.filter(i => (i.status || NO_STATUS) === show);
+  const some = filterCount() > 0, out = items().filter(i => matchesSearch(i) && (!some || passes(i)));
   const k = sortKey(), dir = dirOf(k), vals = new Map(out.map(i => [i, valueOf(i, k)]));
   out.sort((a, b) => {
     const x = vals.get(a), y = vals.get(b);
@@ -454,14 +466,29 @@ function visible() {
   return out;
 }
 
+/* The road through a collection: waiting, under way, done. Only tabs with a status have one, and only for what's owned. */
+const FLOW = {
+  games: { wait: "Backlog", now: "Playing", paused: "Paused", done: "Finished", start: "Start playing", nowT: "Playing now" },
+  movies: { wait: "To watch", now: "Watching", done: "Watched", start: "Start watching", nowT: "Watching now" },
+  books: { wait: "To read", now: "Reading", done: "Read", start: "Start reading", nowT: "Reading now" },
+};
+const hasBoard = () => ui.shelf === "owned" && !!FLOW[ui.col], viewNow = () => ui.view === "board" && !hasBoard() ? "grid" : ui.view;
+const waiting = (i, c = ui.col) => isOwned(i) && !!FLOW[c] && i.status === FLOW[c].wait;
+// Up next: the waiting items with a place in line (item.next: 1 is first)
+const queue = (c = ui.col) => lib[c].filter(i => i.next && waiting(i, c)).sort((a, b) => a.next - b.next);
+const renumber = l => l.forEach((i, k) => { i.next = k + 1; });
+function enqueue(list, c = ui.col) { const l = queue(c); for (const i of list) { i.status = FLOW[c].wait; if (!l.includes(i)) l.push(i); } renumber(l); }
+function setStatus(i, status, c = ui.col) { i.status = status; delete i.next; if (status === FLOW[c].done) i.finishedOn = today(); }
+
 const STAGE = "pre-alpha";                    // shown with the version; see tools/version.py
 
 /* ---------- render ---------- */
 function render() {
-  const col = COLLECTIONS[ui.col], list = visible(), shown = columnsNow(col);
+  const col = COLLECTIONS[ui.col], list = visible(), shown = columnsNow(col), view = viewNow();
   document.body.className = ui.col + (ui.sel || ui.isNew ? " panel-open" : "");
   for (const b of document.querySelectorAll(".tabs button")) { b.setAttribute("aria-selected", String(b.dataset.col === ui.col)); b.hidden = ui.hiddenCols.includes(b.dataset.col); }
-  for (const b of document.querySelectorAll(".seg button[data-view]")) b.setAttribute("aria-checked", String(b.dataset.view === ui.view));
+  for (const b of document.querySelectorAll(".seg button[data-view]")) b.setAttribute("aria-checked", String(b.dataset.view === view));
+  document.querySelector('.seg [data-view="board"]').hidden = !hasBoard();
   for (const c of Object.keys(COLLECTIONS)) $("n-" + c).textContent = owned(c).length || "";
   for (const b of document.querySelectorAll(".shelf [data-shelf]")) b.setAttribute("aria-checked", String(b.dataset.shelf === (ui.shelf || "owned")));
   $("list-name").textContent = listName(ui.list);
@@ -469,23 +496,18 @@ function render() {
   $("n-wish").textContent = wishN ? (hits ? `${wishN} · ${hits} ✓` : wishN) : "";
   // Sold shows once something has been sold, in any tab
   const soldN = lib[ui.col].filter(isSold).length; $("n-sold").textContent = soldN || ""; $("shelf-sold").hidden = ui.shelf !== "sold" && !Object.keys(COLLECTIONS).some(c => lib[c].some(isSold));
-  $("stats").hidden = ui.view !== "stats";
+  $("stats").hidden = view !== "stats";
   $("q").placeholder = "Search " + (col.many || col.label.toLowerCase());
 
   const sortKeys = ["title", ...shown.filter(k => k !== "title"), "added"];
   $("sort").replaceChildren(...sortKeys.map(k => h("option", { value: k, textContent: label(ui.col, k), selected: sortKey() === k })));
 
-  const sf = ui.shelf === "owned" && statusField(ui.col); $("show").hidden = !sf;
-  if (sf) {
-    const n = new Map(); for (const i of items()) n.set(i.status || NO_STATUS, (n.get(i.status || NO_STATUS) || 0) + 1);
-    $("show").replaceChildren(h("option", { value: "", textContent: "Status" }), ...[...sf.options.filter(Boolean), NO_STATUS].map(o => h("option", { value: o, textContent: n.get(o) ? `${o} (${n.get(o)})` : o, selected: showing() === o })));
-    $("show").classList.toggle("on", !!showing());
-  }
+  const on = filterCount(); $("show").classList.toggle("on", on > 0); $("show-t").textContent = on ? `Filter (${on})` : "Filter";
   const empty = !items().length, none = !empty && !list.length;
   $("empty").hidden = !(empty || none);
   const wishing = ui.shelf === "wish";
   $("empty-title").textContent = empty ? (wishing ? "Your wishlist is empty" : `No ${col.many || col.label.toLowerCase()} yet`) : "Nothing matches";
-  $("empty-text").textContent = empty ? (wishing ? `Add a ${col.one} you're looking for, with the price you'd pay for it. When its current value drops to that price, it's marked ✓.` : `Add your first ${col.one}: a ${col.fields[0].label.toLowerCase()} is enough, the rest can wait.`) : `No ${col.many || col.label.toLowerCase()}${ui.q ? ` match “${ui.q}”` : ""}${showing() ? ` with the status “${showing()}”` : ""}.`;
+  $("empty-text").textContent = empty ? (wishing ? `Add a ${col.one} you're looking for, with the price you'd pay for it. When its current value drops to that price, it's marked ✓.` : `Add your first ${col.one}: a ${col.fields[0].label.toLowerCase()} is enough, the rest can wait.`) : `No ${col.many || col.label.toLowerCase()}${ui.q ? ` match “${ui.q}”` : ""}${on ? " with these filters" : ""}.`;
   if (empty && ui.shelf === "sold") {
     $("empty-title").textContent = `No ${col.many || col.label.toLowerCase()} sold yet`;
     $("empty-text").textContent = `Open a ${col.one} in Collection and press “Mark as sold”. It moves here with its price and date. A ${col.one} sold earlier can be added here directly.`;
@@ -495,14 +517,15 @@ function render() {
   }
   $("empty-add").textContent = empty ? `Add a ${col.one}` : "Show all"; $("empty-add").dataset.act = empty ? "add" : "clear";
 
-  const grid = ui.view === "grid", wall = ui.view === "wall", stats = ui.view === "stats";
+  const grid = view === "grid", wall = view === "wall", stats = view === "stats";
   if (stats) { $("empty").hidden = true; renderStats(); }
-  $("grid").hidden = !grid || !list.length; $("list").hidden = ui.view !== "list" || !list.length; $("wall").hidden = !wall || !list.length;
+  $("grid").hidden = !grid || !list.length; $("list").hidden = view !== "list" || !list.length; $("wall").hidden = !wall || !list.length; $("board").hidden = view !== "board"; if (view === "board") $("empty").hidden = !empty;
   // the Wall fills the page edge to edge, but only when it's showing: an empty collection keeps the normal page, so
   // the "No games yet" message sits in the same place in every view
   document.body.classList.toggle("view-wall", !$("wall").hidden);
   bakeAhead(list, vhsLook());
   if (wall) Wall.set(list);
+  else if (view === "board") Board.draw(list);
   else if (grid) {
     place($("grid"), list.map(i => {
       const t = i.title || "Untitled", sub = (i.check ? "⚠ " : "") + (reached(i) ? "✓ Target reached · " : "") + (col.sub(i) || ""), pub = publicRatings(i), stars = known(i.rating) ? starsText(i.rating) : "";
@@ -511,7 +534,7 @@ function render() {
         h("span", { className: "stand" }, coverAgain(i, old)), h("span", { className: "t", textContent: t }), h("span", { className: "s", textContent: sub, title: i.check ? CHECK_TEXT[i.check] : "" }),
         sold && h("span", { className: "s r", textContent: sold }), !i.sold && (i.status || stars) && h("span", { className: "s r" }, stars && h("i", { textContent: stars }), i.status && ` ${i.status}`), pub && h("span", { className: "s r", textContent: pub })));
     }));
-  } else if (ui.view === "list") {
+  } else if (view === "list") {
     const k = sortKey(), dir = dirOf(k);
     const allOn = list.length && list.every(i => ui.picked.has(i.id));
     $("list-head").replaceChildren(h("th", { className: "pick" }, h("input", { type: "checkbox", className: "pick-all", checked: !!allOn, ariaLabel: "Select all shown" })), h("th", { className: "thumb" }), ...shown.map(c => h("th", {
@@ -925,7 +948,7 @@ function openPanel(id, isNew) {
   if (!item) return closePanel();
   $("panel-title").textContent = isNew ? `New ${col.one}` : item.title || "Untitled";
   $("fields").replaceChildren(...panelFields(item));
-  $("got-it").hidden = !item.wish || ui.isNew; $("sell").hidden = !isOwned(item) || ui.isNew; $("unsell").hidden = !item.sold || ui.isNew;
+  $("got-it").hidden = !item.wish || ui.isNew; $("sell").hidden = !isOwned(item) || ui.isNew; $("unsell").hidden = !item.sold || ui.isNew; queueButton(item);
   $("cover-preview").replaceWith(Object.assign(coverEl(item, true), { id: "cover-preview", className: "cover big" }));
   $("photo-clear").hidden = !item.cover;
   $("add-many").hidden = $("scan-many-btn").hidden = !isNew;
@@ -940,6 +963,9 @@ function openPanel(id, isNew) {
   if (isNew) setTimeout(() => $("form").elements.title.focus(), 60);
   else if (ui.view === "wall") Wall.focus(id);
   else document.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+function queueButton(item) {
+  $("queue").hidden = ui.isNew || !isOwned(item) || !FLOW[ui.col] || !!item.status && !waiting(item); $("queue").textContent = item.next ? "Remove from Up next" : "Add to Up next";
 }
 function dropDraft() {                            // a new item that was never added: its picture goes too
   const name = ui.isNew && ui.draft?.cover; if (name) { Store.delCover(name).catch(() => {}); dropCopies(name); }
@@ -986,7 +1012,7 @@ $("form").addEventListener("input", e => {
   if (!item.title) { $("saved").textContent = "A title is needed"; return; }
   $("saved").textContent = "Saving…";
   clearTimeout(editTimer); const title = f.k === "title" || editNow?.title;
-  editNow = async () => { persist(); if (title && hasPoster(item)) { await redrawPoster(item); persist(); } render(); }; editNow.title = title;
+  editNow = async () => { persist(); queueButton(item); if (title && hasPoster(item)) { await redrawPoster(item); persist(); } render(); }; editNow.title = title;
   editTimer = setTimeout(flushEdit, 350);
 });
 
@@ -1037,7 +1063,7 @@ $("close").addEventListener("click", closePanel);
 /* ---------- bar, collection and keys ---------- */
 const startAdd = () => openPanel(null, true);
 $("add").addEventListener("click", startAdd);
-$("empty-add").addEventListener("click", e => { if (e.currentTarget.dataset.act === "clear") { $("q").value = ui.q = ""; ui.show[ui.col] = ""; render(); } else startAdd(); });
+$("empty-add").addEventListener("click", e => { if (e.currentTarget.dataset.act === "clear") { $("q").value = ui.q = ""; delete ui.show[ui.col]; render(); } else startAdd(); });
 for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("click", () => {
   if (ui.col === b.dataset.col) return;
   if (ui.sel || ui.isNew) closePanel();
@@ -1050,7 +1076,6 @@ for (const b of document.querySelectorAll(".seg button[data-view]")) b.addEventL
   ui.view = b.dataset.view; keepUi(); render();
 });
 $("q").addEventListener("input", e => { ui.q = e.target.value; render(); });
-$("show").addEventListener("change", e => { ui.show[ui.col] = e.target.value; Wall.reset(); render(); });
 $("sort").addEventListener("change", e => { ui.sort[sortId()] = e.target.value; delete ui.dir[sortId()]; keepUi(); render(); });
 $("list-head").addEventListener("click", e => {
   const k = e.target.closest("th")?.dataset.k; if (!k) return;
@@ -1064,7 +1089,7 @@ document.addEventListener("keydown", e => {
   const mod = e.ctrlKey || e.metaKey;
   if (document.querySelector("dialog[open]")) return;   // an open window handles its own keys (Esc closes it, not the panel behind)
   if (e.key === "Escape") {
-    if (ListMenu.close() || Themes.close(true) || Themes.cancel()) e.preventDefault();
+    if (ListMenu.close() || Filter.close(true) || Themes.close(true) || Themes.cancel()) e.preventDefault();
     else if (ui.sel || ui.isNew) { e.preventDefault(); closePanel(); }
     else if (!$("bulk").hidden) { e.preventDefault(); endBulk(); }
     else if (document.activeElement === $("q") && ui.q) { $("q").value = ui.q = ""; render(); }
@@ -1201,7 +1226,7 @@ const Themes = (() => {
     if (k < 0) ui.themes.push(t); else ui.themes[k] = t; self.pick(t.id); toast("Theme saved"); btn.focus();
   });
   $("sheet-cancel").addEventListener("click", self.cancel); $("sheet-close").addEventListener("click", self.cancel);
-  const PROMPT = `Write a custom theme for Memory Archive, a desktop app that catalogues a collection of games, consoles, movies and books. Ask me how it should look if I haven't said. Then return the theme as one CSS text in one code block, with nothing else in the block.
+  const PROMPT = `Write a custom theme for Aizo, a desktop app that catalogues a collection of games, consoles, movies and books. Ask me how it should look if I haven't said. Then return the theme as one CSS text in one code block, with nothing else in the block.
 
 1. Start with a comment: /* @name: <Theme name> */
 2. Then a :root block for light mode and a .dark block for dark mode, setting these tokens. Any CSS colour works; a token left out keeps its default.
@@ -1343,7 +1368,7 @@ $("col-toggles").addEventListener("change", e => {
   } catch (e) { unread = String(e.message || e); toast("Couldn't open the library, so nothing will be saved until it can be: " + unread, true); }
   try { $("where").textContent = "Saved in " + await Store.where(); } catch (e) {}
   const version = (T ? await T.app.getVersion().catch(() => "") : "browser preview") + " " + STAGE; $("version").textContent = version;
-  try { $("about").textContent = `Memory Archive ${version}. Your library and covers live in the data folder${T ? "" : " of this browser"}: ${$("where").textContent.replace(/^Saved in /, "")}`; } catch (e) {}
+  try { $("about").textContent = `Version ${version}. Your library and covers live in the data folder${T ? "" : " of this browser"}: ${$("where").textContent.replace(/^Saved in /, "")}`; } catch (e) {}
   if (ui.money.ratesOn !== today()) refreshRates().then(ok => ok && render());   // once a day, for the conversions
   PriceUpdates.start(); setTimeout(announceTargets, 1500);
   if (ui.hiddenCols.includes(ui.col)) ui.col = Object.keys(COLLECTIONS).find(c => !ui.hiddenCols.includes(c)) || "games";
@@ -1470,6 +1495,7 @@ async function addExamples() {
         btn.textContent = `Adding examples… ${made}/400`;
       }
     }
+    for (const c of Object.keys(COLLECTIONS)) if (FLOW[c] && !queue(c).length) enqueue(lib[c].filter(i => waiting(i, c)).slice(0, 5), c);
     await persist(); render(); toast("Added 100 examples to every tab, 12 of each on the wishlist and 8 sold");
   } catch (err) { await persist(); render(); toast("Couldn't add all the examples: " + err, true); }
   finally { btn.disabled = false; btn.textContent = "Add 100 examples to every tab"; }
@@ -1499,7 +1525,7 @@ const csvCell = v => { let t = v == null ? "" : String(v); if (typeof v === "str
 function csvColumns(colKeys) {
   const cols = [];
   for (const c of colKeys) for (const f of COLLECTIONS[c].fields) if (!cols.includes(f.label)) cols.push(f.label);
-  return ["Section", "Collection", ...cols, "Added", "Wishlist", "Sold"];
+  return ["Section", "Collection", ...cols, "Added", "Wishlist", "Sold", ...(colKeys.some(c => FLOW[c]) ? ["Up next"] : [])];
 }
 function toCSV(colKeys, entries, covers) {    // entries: [{ colKey, item }]
   colKeys = [].concat(colKeys);
@@ -1511,6 +1537,7 @@ function toCSV(colKeys, entries, covers) {    // entries: [{ colKey, item }]
     if (h0 === "Added") return i.added;
     if (h0 === "Wishlist") return i.wish ? "Yes" : "";
     if (h0 === "Sold") return i.sold ? "Yes" : "";
+    if (h0 === "Up next") return waiting(i, colKey) ? i.next : "";
     const f = COLLECTIONS[colKey].fields.find(x => x.label === h0); if (!f || f.sold && !i.sold) return "";
     return MONEY.has(f.k) ? amountIn(i, f.k, shownCur(i)) : i[f.k];
   };
@@ -1561,7 +1588,7 @@ async function exportZip() {
       const buf = await Store.getCover(item.cover).catch(() => null);
       if (buf) files.push({ name: "covers/" + item.cover, bytes: new Uint8Array(buf) }); else missing++;
     }
-    const where = await Store.exportBytes(`memory-archive-${today()}.zip`, makeZip(files));
+    const where = await Store.exportBytes(`aizo-${today()}.zip`, makeZip(files));
     toast(`Exported ${entries.length} with ${files.length - 1} covers to ${where}${missing ? ` (${missing} covers couldn't be read)` : ""}`, missing > 0);
   } catch (e) { toast("Couldn't export: " + (e.message || e), true); }
 }
@@ -1597,7 +1624,7 @@ async function exportCSV(all) {
   const keys = all ? Object.keys(COLLECTIONS) : [ui.col];
   const entries = keys.flatMap(colKey => lib[colKey].filter(i => !i.example).map(item => ({ colKey, item })));
   if (!entries.length) { toast(all ? "Nothing to export: no items of your own yet" : `Nothing to export: ${COLLECTIONS[ui.col].label} has no items of your own yet`); return; }
-  const name = all ? `memory-archive-all-${today()}.csv` : csvName(ui.col, "memory-archive");
+  const name = all ? `aizo-all-${today()}.csv` : csvName(ui.col, "aizo");
   try { const where = await Store.exportFile(name, toCSV(keys, entries)); toast(`Exported ${entries.length} to ${where}`); }
   catch (e) { toast("Couldn't export: " + e, true); }
 }
@@ -1635,7 +1662,7 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
   const maps = {};
   const fieldMap = colKey => maps[colKey] ||= (() => {
     const m = new Map(); for (const f of COLLECTIONS[colKey].fields) { m.set(norm(f.label), f); m.set(norm(f.k), f); }
-    m.set("added", { k: "added" }); m.set("dateadded", { k: "added" }); m.set("name", COLLECTIONS[colKey].fields[0]); return m;
+    m.set("added", { k: "added" }); m.set("dateadded", { k: "added" }); if (FLOW[colKey]) m.set("upnext", { k: "next", type: "number" }); m.set("name", COLLECTIONS[colKey].fields[0]); return m;
   })();
   const used = new Set(), counts = {}, seen = {}, fresh = [];
   let dup = 0, untitled = 0, covers = 0;
@@ -1892,6 +1919,118 @@ const ListMenu = (() => {
   });
   return { toggle: () => box.hidden ? open() : close(), close: () => { if (box.hidden) return false; if (mode) draw(""); else { close(); btn.focus(); } return true; } };
 })();
+$("queue").addEventListener("click", async () => {
+  const item = current(); if (!item) return; flushEdit();
+  if (item.next) { delete item.next; renumber(queue()); } else enqueue([item]);
+  await persist(); openPanel(item.id); toast(item.next ? `${item.title} is number ${item.next} in Up next` : `${item.title} is out of Up next`);
+});
+/* ---------- the filter menu ---------- */
+const Filter = (() => {
+  const box = $("filter-menu"), btn = $("show"), openGroups = new Set(["status", "platform", "manufacturer", "format"]);
+  const changed = () => { Wall.reset(); $("main").scrollTop = 0; render(); draw(); };
+  function draw() {
+    const f = filterNow(), pool = items().filter(matchesSearch), at = document.activeElement?.dataset?.key, top = box.scrollTop, kids = [];
+    kids.push(h("div", { className: "filter-head" }, h("span", { className: "menu-head", textContent: "Filter " + (COLLECTIONS[ui.col].many || COLLECTIONS[ui.col].label.toLowerCase()) }),
+      h("button", { type: "button", className: "link", textContent: "Clear all", hidden: !filterCount(), dataset: { key: "clear" }, onclick: () => { delete ui.show[ui.col]; changed(); } })));
+    for (const x of facetsOf(ui.col)) {
+      const n = new Map(), on = f.ticks[x.k] || []; for (const i of pool) if (passes(i, x.k)) for (const v of facetValues(i, x.k)) n.set(v, (n.get(v) || 0) + 1);
+      for (const v of on) if (!n.has(v)) n.set(v, 0);
+      const named = [...n.keys()].filter(Boolean); if (!named.length) continue;
+      named.sort((a, b) => x.options ? x.options.indexOf(a) - x.options.indexOf(b) : byName(a, b)); if (n.has("")) named.push("");
+      const d = h("details", { className: "facet", open: openGroups.has(x.k) || on.length > 0 }, h("summary", { dataset: { key: "g-" + x.k } }, x.label, on.length ? h("i", { textContent: on.length }) : ""),
+        h("div", { className: "facet-list" }, ...named.map(v => h("label", { className: "check" }, h("input", { type: "checkbox", checked: on.includes(v), dataset: { key: x.k + "|" + v }, onchange: e => {
+          const l = f.ticks[x.k] || []; f.ticks[x.k] = e.target.checked ? [...l, v] : l.filter(y => y !== v); changed();
+        } }), h("span", { textContent: v || "Not set" }), h("i", { className: "n", textContent: n.get(v) })))));
+      d.addEventListener("toggle", () => d.open ? openGroups.add(x.k) : openGroups.delete(x.k)); kids.push(d);
+    }
+    if (ui.shelf === "owned" && statusField(ui.col)) kids.push(h("label", { className: "facet-row" }, h("span", { textContent: "My rating" }),
+      h("select", { dataset: { key: "rating" }, onchange: e => { f.rating = Number(e.target.value); changed(); } }, ...[0, 5, 4, 3, 2, 1].map(v => h("option", { value: v, textContent: v ? (v === 5 ? "★ 5" : `★ ${v} or more`) : "Any", selected: f.rating === v })))));
+    const year = (k, ph) => h("input", { type: "number", min: 0, max: 9999, placeholder: ph, ariaLabel: `Year, ${ph}`, value: f[k], dataset: { key: k }, onchange: e => { f[k] = Number(e.target.value) || ""; changed(); } });
+    kids.push(h("div", { className: "facet-row" }, h("span", { textContent: "Year" }), year("from", "from"), year("to", "to")));
+    box.replaceChildren(...kids); box.scrollTop = top;
+    if (at) [...box.querySelectorAll("[data-key]")].find(e => e.dataset.key === at)?.focus({ preventScroll: true });
+  }
+  function open() {
+    draw(); box.hidden = false; btn.setAttribute("aria-expanded", "true"); const r = btn.getBoundingClientRect();
+    box.style.top = r.bottom + 6 + "px"; box.style.left = Math.max(8, Math.min(innerWidth - box.offsetWidth - 8, r.left)) + "px"; box.style.maxHeight = innerHeight - r.bottom - 16 + "px";
+    box.querySelector("input, summary")?.focus({ preventScroll: true });
+  }
+  function close(back) { if (box.hidden) return false; box.hidden = true; btn.setAttribute("aria-expanded", "false"); if (back) btn.focus(); return true; }
+  btn.addEventListener("click", () => box.hidden ? open() : close());
+  document.addEventListener("pointerdown", e => { if (!e.target.closest("#filter-menu, #show")) close(); }); addEventListener("resize", () => close());
+  return { close };
+})();
+/* ---------- the Backlog view: what's under way, what's up next in the order you drag it into, and everything waiting. ---------- */
+const Board = (() => {
+  const board = $("board"), DO = { start: "Start", finish: "Finish", resume: "Resume", add: "Add to Up next", drop: "Remove from Up next" };
+  const act = (k, ic) => { const b = h("button", { type: "button", className: ic ? "icon" : "btn small", dataset: { do: k } }); if (ic) { b.title = b.ariaLabel = DO[k]; b.append(icon(ic)); } else b.textContent = DO[k]; return b; };
+  function line(i, zone) {
+    const col = COLLECTIONS[ui.col], F = FLOW[ui.col], paused = i.status === F.paused, sub = [paused && "Paused", col.sub(i), zone === "now" && known(i.hours) && `${i.hours} h played`].filter(Boolean).join(" · ");
+    return keep("line", i, [zone, zone === "next" ? i.next : "", i.title, sub, i.cover].join("\n"), old => h("div", { className: "line" + (paused ? " paused" : ""), dataset: { id: i.id } },
+      zone === "next" && Object.assign(h("button", { type: "button", className: "grip", title: "Drag to change the order, or use the arrow keys", ariaLabel: `${i.title}, number ${i.next}. Move with the arrow keys` }), { innerHTML: '<svg class="i" aria-hidden="true"><use href="#i-grip"/></svg>' }),
+      zone === "next" && h("span", { className: "nr", textContent: i.next }), coverAgain(i, old),
+      h("button", { type: "button", className: "line-t" }, h("b", { textContent: i.title || "Untitled" }), h("span", { textContent: sub })),
+      ...(zone === "now" ? [act(paused ? "resume" : "finish")] : zone === "next" ? [act("start"), act("drop", "close")] : [act("add", "plus")])));
+  }
+  function draw(list) {
+    const F = FLOW[ui.col], shown = new Set(list), now = list.filter(i => i.status === F.now).concat(F.paused ? list.filter(i => i.status === F.paused) : []), next = queue().filter(i => shown.has(i)), wait = list.filter(i => waiting(i) && !i.next);
+    $("lane-now-t").textContent = F.nowT; $("lane-wait-t").textContent = F.wait;
+    for (const [k, l] of [["now", now], ["next", next], ["wait", wait]]) { $("lane-" + k + "-n").textContent = l.length || ""; place($("lane-" + k), l.map(i => line(i, k))); $("lane-" + k + "-none").hidden = l.length > 0; }
+    const un = list.filter(i => !i.status).length, narrowed = filterCount() > 0 || ui.q.trim();
+    $("lane-now-none").textContent = narrowed ? "Nothing here with these filters." : `Press Start in Up next, or set the status to ${F.now}.`;
+    $("lane-next-none").textContent = narrowed ? "Nothing here with these filters." : "Press + on the right to line something up, then drag it into order.";
+    $("lane-wait-none").textContent = narrowed ? "Nothing here with these filters." : un ? `${un} ${un === 1 ? COLLECTIONS[ui.col].one + " has" : (COLLECTIONS[ui.col].many || COLLECTIONS[ui.col].label.toLowerCase()) + " have"} no status. Set it to ${F.wait} in the panel, or for many at once in the List.` : "Nothing waiting.";
+    $("pick-btn").disabled = !list.some(i => waiting(i));
+  }
+  async function done(msg) { await persist(); render(); if (msg) toast(msg); }
+  board.addEventListener("click", e => {
+    const b = e.target.closest("[data-do], .grip"); if (!b) return; e.stopPropagation(); if (b.matches(".grip")) return;
+    const row = b.closest(".line"), i = lib[ui.col].find(x => x.id === row.dataset.id), F = FLOW[ui.col], lane = row.parentElement, at = [...lane.children].indexOf(row); if (!i) return;
+    const what = b.dataset.do; let msg = "";
+    if (what === "add") enqueue([i]); else if (what === "drop") delete i.next; else if (what === "finish") { setStatus(i, F.done); msg = `${i.title} is finished`; } else setStatus(i, F.now);
+    renumber(queue()); done(msg).then(() => { if (ui.sel === i.id) openPanel(i.id); (lane.children[Math.min(at, lane.children.length - 1)]?.querySelector(`[data-do="${what}"]`) || $("pick-btn")).focus({ preventScroll: true }); });
+  });
+  // order: the line follows the pointer between the others; with a filter on, it goes next to the ones that show
+  function reorder(id, before) { const l = queue(), i = l.find(x => x.id === id); l.splice(l.indexOf(i), 1); const k = before ? l.findIndex(x => x.id === before) : -1; l.splice(k < 0 ? l.length : k, 0, i); renumber(l); }
+  const lane = $("lane-next");
+  lane.addEventListener("pointerdown", e => {
+    const grip = e.target.closest(".grip"); if (!grip || e.button) return; e.preventDefault();
+    const row = grip.closest(".line"), id = row.dataset.id; let y = e.clientY, raf = 0; row.classList.add("drag"); document.body.classList.add("dragging");
+    const put = () => {
+      const after = [...lane.children].filter(x => x !== row).find(x => { const r = x.getBoundingClientRect(); return y < r.top + r.height / 2; });
+      if (after ? row.nextElementSibling !== after : row !== lane.lastElementChild) lane.insertBefore(row, after || null);
+    };
+    const run = () => { const box = lane.parentElement, r = box.getBoundingClientRect(), by = y < r.top + 60 ? -8 : y > r.bottom - 40 ? 8 : 0; if (by) { box.scrollTop += by; put(); } raf = requestAnimationFrame(run); };
+    const move = ev => { if (ev.pointerId === e.pointerId) { y = ev.clientY; put(); } };
+    const end = ev => {
+      if (ev.pointerId !== e.pointerId) return;
+      for (const [t, f] of [["pointermove", move], ["pointerup", end], ["pointercancel", end]]) document.removeEventListener(t, f); cancelAnimationFrame(raf);
+      row.classList.remove("drag"); document.body.classList.remove("dragging"); if (ev.type === "pointerup") { reorder(id, row.nextElementSibling?.dataset.id); done(); } else render();
+    };
+    for (const [t, f] of [["pointermove", move], ["pointerup", end], ["pointercancel", end]]) document.addEventListener(t, f); raf = requestAnimationFrame(run);
+  });
+  lane.addEventListener("keydown", e => {
+    const grip = e.target.closest(".grip"), by = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (!grip || !by) return; e.preventDefault(); e.stopPropagation();
+    const row = grip.closest(".line"), id = row.dataset.id, to = by < 0 ? row.previousElementSibling : row.nextElementSibling; if (!to) return;
+    reorder(id, by < 0 ? to.dataset.id : to.nextElementSibling?.dataset.id); done().then(() => lane.querySelector(`[data-id="${CSS.escape(id)}"] .grip`)?.focus());
+  });
+  return { draw };
+})();
+/* ---------- Pick for me: one at random from what's waiting, within the search and filters ---------- */
+const Pick = (() => {
+  const dlg = $("pick"); let item = null; const had = new Set();
+  function next() {
+    const all = visible().filter(i => waiting(i)); if (!all.length) { dlg.close(); return; }
+    let l = all.filter(i => !had.has(i.id)); if (!l.length) { had.clear(); l = all.filter(i => i !== item); if (!l.length) l = all; }      // everything once before anything twice
+    item = l[Math.floor(Math.random() * l.length)]; had.add(item.id); const col = COLLECTIONS[ui.col];
+    $("pick-cover").replaceWith(Object.assign(coverEl(item, true), { id: "pick-cover" })); $("pick-name").textContent = item.title; $("pick-sub").textContent = [col.sub(item), item.genre].filter(Boolean).join(" · ");
+    $("pick-from").textContent = `From ${all.length} in ${FLOW[ui.col].wait}${filterCount() || ui.q.trim() ? ", with your search and filters" : ""}`; $("pick-again").disabled = all.length < 2; $("pick-queue").hidden = !!item.next; $("pick-start").textContent = FLOW[ui.col].start;
+  }
+  $("pick-btn").addEventListener("click", () => { had.clear(); next(); if (item) { dlg.showModal(); $("pick-again").focus(); } });
+  $("pick-again").addEventListener("click", next);
+  $("pick-queue").addEventListener("click", async () => { enqueue([item]); dlg.close(); await persist(); render(); toast(`${item.title} is number ${item.next} in Up next`); });
+  $("pick-start").addEventListener("click", async () => { setStatus(item, FLOW[ui.col].now); renumber(queue()); dlg.close(); await persist(); render(); toast(`${item.title} is in ${FLOW[ui.col].nowT}`); });
+})();
 $("got-it").addEventListener("click", async () => {
   const item = current(); if (!item?.wish) return;
   delete item.wish; item.boughtOn = today(); putIn(item, "");
@@ -2144,7 +2283,7 @@ function renderBulk() {
   $("bulk-apply").textContent = `Apply to ${n}`;
   $("bulk-undo").hidden = !bulkUndo;
   $("bulk-delete").textContent = $("bulk-delete").classList.contains("armed") ? `Click again to delete ${n}` : `Delete ${n}`;
-  $("bulk-list-wrap").hidden = !lib.lists.length || ui.shelf !== "owned"; $("bulk-sell").hidden = ui.shelf !== "owned"; $("bulk-unsell").hidden = ui.shelf !== "sold";
+  $("bulk-list-wrap").hidden = !lib.lists.length || ui.shelf !== "owned"; $("bulk-sell").hidden = ui.shelf !== "owned"; $("bulk-queue").hidden = !hasBoard(); $("bulk-unsell").hidden = ui.shelf !== "sold";
   const sig = lib.lists.map(l => l.id + l.name).join("|");
   if ($("bulk-list").dataset.sig !== sig) { $("bulk-list").replaceChildren(h("option", { value: "", textContent: "Leave as it is" }), ...lib.lists.map(l => h("option", { value: l.id, textContent: l.name })), h("option", { value: "none", textContent: "None" })); $("bulk-list").dataset.sig = sig; }
 }
@@ -2172,7 +2311,7 @@ $("bulk-apply").addEventListener("click", async () => {
   const status = $("bulk-status-wrap").hidden ? "\u0000keep" : $("bulk-status").value;
   if (region === "\u0000keep" && status === "\u0000keep" && !edition && !clearEd && !to) { toast("Choose what to change first", true); return; }
   const picked = items().filter(i => ui.picked.has(i.id));
-  bulkUndo = picked.map(i => ({ i, region: i.region, edition: i.edition, list: i.list, status: i.status }));
+  bulkUndo = picked.map(i => ({ i, region: i.region, edition: i.edition, list: i.list, status: i.status, next: i.next }));
   for (const i of picked) {
     if (region !== "\u0000keep") { if (region) i.region = region; else delete i.region; }
     if (edition) i.edition = edition; else if (clearEd) delete i.edition;
@@ -2187,7 +2326,8 @@ $("bulk-apply").addEventListener("click", async () => {
 });
 $("bulk-undo").addEventListener("click", async () => {
   if (!bulkUndo) return;
-  for (const { i, region, edition, list, status } of bulkUndo) {
+  for (const { i, region, edition, list, status, next } of bulkUndo) {
+    if (next === undefined) delete i.next; else i.next = next;
     if (status === undefined) delete i.status; else i.status = status;
     if (list === undefined) delete i.list; else i.list = list;
     if (region === undefined) delete i.region; else i.region = region;
@@ -2197,6 +2337,11 @@ $("bulk-undo").addEventListener("click", async () => {
 });
 function endBulk() { ui.picked.clear(); bulkUndo = null; $("bulk-edition").value = ""; $("bulk-edition-clear").checked = false; $("bulk-delete").classList.remove("armed"); render(); }
 $("bulk-done").addEventListener("click", endBulk);
+$("bulk-queue").addEventListener("click", async () => {
+  const all = visible().filter(i => ui.picked.has(i.id)), l = all.filter(i => !i.status || waiting(i)), left = all.length - l.length;      // started or finished ones keep their status
+  if (!l.length) { if (left) toast("Nothing added: these are already started or finished"); return; } bulkUndo = l.map(i => ({ i, region: i.region, edition: i.edition, list: i.list, status: i.status, next: i.next }));
+  enqueue(l); await persist(); render(); toast(`Added ${l.length} to Up next${left ? `, left out ${left} already started or finished` : ""}`);
+});
 // like Delete in the panel: the first click arms it, the second within 3 s deletes
 $("bulk-delete").addEventListener("click", async () => {
   const b = $("bulk-delete"), gone = items().filter(i => ui.picked.has(i.id)); if (!gone.length) return;
@@ -2789,7 +2934,7 @@ async function fillFrom(item, r, colKey, picked) {
 function refreshPanel(item) {
   const col = COLLECTIONS[ui.col];
   $("fields").replaceChildren(...panelFields(item));
-  $("got-it").hidden = !item.wish || ui.isNew; $("sell").hidden = !isOwned(item) || ui.isNew; $("unsell").hidden = !item.sold || ui.isNew;
+  $("got-it").hidden = !item.wish || ui.isNew; $("sell").hidden = !isOwned(item) || ui.isNew; $("unsell").hidden = !item.sold || ui.isNew; queueButton(item);
   $("cover-preview").replaceWith(Object.assign(coverEl(item, true), { id: "cover-preview", className: "cover big" }));
   $("photo-clear").hidden = !item.cover;
   $("panel-title").textContent = item.title || (ui.isNew ? `New ${col.one}` : "Untitled");
