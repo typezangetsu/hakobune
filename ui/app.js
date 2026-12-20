@@ -1008,7 +1008,7 @@ function twinsOf(colKey, item) {
   const name = plainTitle(item.title), code = i => cleanCode(i.barcode || i.isbn || ""), mine = code(item), k = { games: "platform", consoles: "manufacturer", movies: "format", books: "author" }[colKey];
   const agree = (a, b) => !a || !b || fold(a) === fold(b);
   return lib[colKey].flatMap(i => {
-    if (i === item || i.sold || i.example) return [];
+    if (i === item || i.sold) return [];
     if (mine && code(i) === mine) return [{ i, same: true }];
     if (!name || plainTitle(i.title) !== name) return [];
     if ((colKey === "consoles" || colKey === "books") && !agree(i[k], item[k])) return [];                         // another book by that name
