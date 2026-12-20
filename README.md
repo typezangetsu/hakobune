@@ -44,7 +44,11 @@ Download the newest version from the [Releases page](../../releases). It's pre-a
   More info → Run anyway.
 - **macOS:** open the `.dmg` and drag Hakobune into Applications (one app for Intel and Apple silicon). It isn't notarized yet:
   the first time, System Settings → Privacy & Security → Open Anyway.
-- **Linux:** the `.AppImage` runs as is; the `.deb` and `.rpm` install it; on Arch, `packaging/arch/PKGBUILD` makes a pacman package.
+- **Linux:**
+  - Ubuntu, Debian, Linux Mint, Pop!_OS: the `.deb`.
+  - Fedora, openSUSE: the `.rpm`.
+  - Arch, CachyOS, EndeavourOS, Manjaro: the `.pkg.tar.zst` from the release (`sudo pacman -U` it), or build it with `packaging/arch/PKGBUILD`.
+  - Anything else: the `.AppImage` runs as is.
 
 ## Contributing
 
