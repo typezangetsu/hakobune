@@ -3,7 +3,7 @@
 # Build: put hako-linux.deb next to this file, then: makepkg -f
 # Install: sudo pacman -U hako-*.pkg.tar.zst
 pkgname=hako
-pkgver=0.10.0
+pkgver=0.11.0
 pkgrel=1
 pkgdesc="Catalogue for games, consoles, films and books"
 arch=(x86_64)
@@ -15,7 +15,7 @@ provides=(memory-archive)
 options=(!strip !debug)
 source=(hako-linux.deb)
 noextract=(hako-linux.deb)
-sha256sums=(9522ec6cf237e8d610443f16f0ceb0d998ec510a6d59dd85a469e13692cebbd7)
+sha256sums=(1ec773d9399eaf9a0a232720dd21b472df8b1acd8f7b4c948f63d80c4135da14)
 
 package() {
   bsdtar -xOf hako-linux.deb 'data.tar*' | bsdtar -xf - -C "$pkgdir"
