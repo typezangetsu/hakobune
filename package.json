@@ -1,7 +1,7 @@
 {
-  "name": "hako",
+  "name": "hakobune",
   "private": true,
-  "description": "Hako: a portable catalogue for physical game and book collections",
+  "description": "Hakobune: a portable catalogue for physical game and book collections",
   "scripts": {
     "tauri": "tauri"
   },

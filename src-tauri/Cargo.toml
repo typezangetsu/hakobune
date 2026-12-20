@@ -1,13 +1,13 @@
 [package]
-name = "hako"
+name = "hakobune"
 version = "0.13.0"
-description = "Hako: a portable catalogue for physical collections"
+description = "Hakobune: a portable catalogue for physical collections"
 edition = "2021"
 publish = false
 
 [lib]
 # The _lib suffix keeps the library name apart from the binary's (a Cargo limitation on Windows)
-name = "hako_lib"
+name = "hakobune_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

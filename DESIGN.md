@@ -1,6 +1,6 @@
-# Hako (箱, "box"; until 0.9.0 named Memory Archive)
+# Hakobune (箱舟, "ark", written "box boat"; Hako until 0.13.0, Memory Archive until 0.9.0)
 
-One portable desktop app, **Hako**, for physical collections: Games, Consoles, Movies & TV, Music, Books and Graphic novels, each its own
+One portable desktop app, **Hakobune**, for physical collections: Games, Consoles, Movies & TV, Music, Books and Graphic novels, each its own
 collection inside the app, switched with a tab at the top. Name from Kingdom Hearts (Castle Oblivion / Re:coded).
 Changed 2026-11-06 (evening): one app instead of two (Games and Books apps), so there is one thing to install, move and
 back up.

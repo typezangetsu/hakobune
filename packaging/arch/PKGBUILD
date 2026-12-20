@@ -1,22 +1,23 @@
 # Pacman package made from the Linux .deb that the GitHub build produces.
 # The version is the app's (tools/version.py).
-# Build: put hako-linux.deb next to this file, then: makepkg -f
-# Install: sudo pacman -U hako-*.pkg.tar.zst
-pkgname=hako
+# Build: put hakobune-linux.deb next to this file, then: makepkg -f
+# Install: sudo pacman -U hakobune-*.pkg.tar.zst
+pkgname=hakobune
 pkgver=0.13.0
 pkgrel=1
 pkgdesc="Catalogue for games, consoles, films, music, books and graphic novels"
 arch=(x86_64)
 license=(custom)
 depends=(webkit2gtk-4.1 gtk3)
-replaces=(memory-archive)
-conflicts=(memory-archive)
-provides=(memory-archive)
+replaces=(hako memory-archive)
+conflicts=(hako memory-archive)
+provides=(hako memory-archive)
 options=(!strip !debug)
-source=(hako-linux.deb)
-noextract=(hako-linux.deb)
+source=(hakobune-linux.deb)
+noextract=(hakobune-linux.deb)
 sha256sums=('f780f0b71f4d764d6ffe79f0a82f5fa6bccfd5ea8c22512791465d9224b73ead')
 
 package() {
-  bsdtar -xOf hako-linux.deb 'data.tar*' | bsdtar -xf - -C "$pkgdir"
+  bsdtar -xOf hakobune-linux.deb 'data.tar*' | bsdtar -xf - -C "$pkgdir"
+  ln -s hakobune "$pkgdir/usr/bin/hako"   # the short name still starts it
 }
