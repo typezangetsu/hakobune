@@ -7,6 +7,9 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ## Unreleased
 
+### Changed
+- Licensed under GPL-3.0.
+
 ## 0.14.1 pre-alpha (2026-12-20)
 
 ### Added

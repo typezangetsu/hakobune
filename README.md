@@ -50,3 +50,8 @@ Titles, covers and details come from services that are free to ask, each with it
 [MusicBrainz](https://musicbrainz.org) and the Cover Art Archive, Deezer, [Open Library](https://openlibrary.org), the
 [Grand Comics Database](https://www.comics.org) (CC BY-SA 4.0), AniList and the LaunchBox Games Database; with keys of your own
 also TMDB, TheTVDB, OMDb and PriceCharting.
+
+## License
+
+Hakobune is free software under the [GNU General Public License v3.0](LICENSE): you may use, study, change and share it,
+and anything you build from it and hand out must stay under the same license. The fonts in `ui/fonts` keep their own licenses.

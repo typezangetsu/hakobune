@@ -4,6 +4,7 @@ version = "0.14.1"
 description = "Hakobune: a portable catalogue for physical collections"
 edition = "2021"
 publish = false
+license = "GPL-3.0-only"
 
 [lib]
 # The _lib suffix keeps the library name apart from the binary's (a Cargo limitation on Windows)
