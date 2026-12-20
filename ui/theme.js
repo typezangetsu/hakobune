@@ -31,9 +31,10 @@ const Look = (() => {
       try {
         const sheet = new CSSStyleSheet(); sheet.replaceSync(css);
         for (const r of sheet.cssRules) {
-          const at = r.selectorText === ":root" ? out.light : r.selectorText === ".dark" ? out.dark : null;
-          if (!at) { if (!/^@(import|charset|namespace)/i.test(r.cssText)) out.rules += r.cssText + "\n"; continue; }
-          for (const p of r.style) if (p.startsWith("--")) at[p.slice(2)] = r.style.getPropertyValue(p).trim();
+          // ":root" is light, ".dark" is dark; one block may be both (":root, .dark")
+          const sel = (r.selectorText || "").split(",").map(x => x.trim()), at = [sel.includes(":root") && out.light, sel.includes(".dark") && out.dark].filter(Boolean);
+          if (!at.length || sel.some(x => x !== ":root" && x !== ".dark")) { if (!/^@(import|charset|namespace)/i.test(r.cssText)) out.rules += r.cssText + "\n"; if (!at.length) continue; }
+          for (const p of r.style) if (p.startsWith("--")) for (const o of at) o[p.slice(2)] = r.style.getPropertyValue(p).trim();
         }
       } catch (e) { out.problem = "This CSS can't be read."; }
       if (!out.problem && !Object.keys(out.light).length && !Object.keys(out.dark).length) out.problem = "No tokens found yet: add a :root block, such as :root { --background: #ffffff; }";

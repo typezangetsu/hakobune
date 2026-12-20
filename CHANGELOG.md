@@ -9,6 +9,7 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ### Added
 - Six more themes: Cyberpunk, and Nightwalker, Kanagawa Wave, Midnight Magenta (qui's The Kyle), Meridian and Napster from qui.
+- A theme of your own can set light and dark in one block: `:root, .dark { … }`.
 
 ### Changed
 - Crystal is the theme a new install starts with. System, Light and Dark stay at the top of the theme menu; picking one
