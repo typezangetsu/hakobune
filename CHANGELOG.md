@@ -7,6 +7,8 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ## Unreleased
 
+## 0.14.1 pre-alpha (2026-12-20)
+
 ### Added
 - A Windows `.msi` next to the `setup.exe`, for installing for everyone on a PC or on managed PCs. Both use the same library.
 
