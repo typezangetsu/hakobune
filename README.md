@@ -10,6 +10,16 @@ For Windows, macOS and Linux.
 	<img src="docs/screenshots/grid.png" width="32%" alt="Grid with an item open">
 	<img src="docs/screenshots/stats.png" width="32%" alt="Stats">
 </p>
+<p>
+	<img src="docs/screenshots/movies-wall.png" width="32%" alt="Movies: Wall">
+	<img src="docs/screenshots/movies-grid.png" width="32%" alt="Movies: Grid with Blade Runner open">
+	<img src="docs/screenshots/movies-stats.png" width="32%" alt="Movies: Stats">
+</p>
+<p>
+	<img src="docs/screenshots/books-wall.png" width="32%" alt="Books: Wall">
+	<img src="docs/screenshots/books-grid.png" width="32%" alt="Books: Grid with The King in Yellow open">
+	<img src="docs/screenshots/books-stats.png" width="32%" alt="Books: Stats">
+</p>
 
 ## Features
 
