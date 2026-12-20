@@ -8,7 +8,7 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 ## Unreleased
 
 ### Added
-- Six more themes: Cyberpunk, and autobrr, Nightwalker, Kanagawa Wave, Swizzin and Napster from qui.
+- Six more themes: Cyberpunk, and Nightwalker, Kanagawa Wave, The Kyle, Meridian and Napster from qui.
 
 ### Changed
 - Crystal is the theme a new install starts with. System, Light and Dark stay at the top of the theme menu; picking one

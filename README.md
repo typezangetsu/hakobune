@@ -67,7 +67,7 @@ also TMDB, TheTVDB, OMDb and PriceCharting.
 
 ## Credits
 
-The autobrr, Nightwalker, Kanagawa Wave, Swizzin and Napster themes are the colour tokens of [qui](https://github.com/autobrr/qui)'s free themes, by autobrr.
+The Nightwalker, Kanagawa Wave, The Kyle, Meridian and Napster themes are the colour tokens of [qui](https://github.com/autobrr/qui)'s free themes, by autobrr.
 
 ## License
 
