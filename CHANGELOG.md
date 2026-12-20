@@ -6,6 +6,22 @@ the git tag `vX.Y.Z`. (Builds up to 0.4.0 were handed out under their dates, sho
 
 ## Unreleased
 
+## 0.11.0 pre-alpha (2026-12-20)
+
+### Added
+- HowLongToBeat, next to the shops in a game's panel: opens the site with that game searched for.
+- Undo after a delete, for one item or many: a button in the message, or Ctrl+Z. It works until you delete something else or
+  close the app, and brings the cover back too.
+- Hako says so when you add something you already have, or that's on your wishlist, with a link to it. Another version (a
+  different platform, edition or region) is mentioned separately. You can always add it anyway.
+- Tags, as many per item as you like, on every tab. Search and filter by them, add them to several items at once, and they
+  go into the exports and back.
+- A note by the version number when a new version is out. Once a day Hako reads the newest version number from zangetsu.space;
+  nothing about you or your library is sent, and nothing installs by itself. Settings, About turns it off.
+
+### Fixed
+- Messages no longer cover the bar for editing several items when it takes two rows.
+
 ## 0.10.0 pre-alpha (2026-12-20)
 
 ### Changed

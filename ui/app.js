@@ -19,6 +19,7 @@ const PLATFORMS = ["PlayStation 5", "PlayStation 4", "PlayStation 3", "PlayStati
   "Game Boy Advance", "Game Boy Color", "Game Boy", "Xbox Series X|S", "Xbox One", "Xbox 360", "Xbox", "PC",
   "Mega Drive", "Dreamcast", "Saturn", "Master System"];
 const KEEP_CUR = { k: "keepCur", label: "Currency", options: ["", "EUR", "USD", "JPY"], labels: { "": "As in Settings", EUR: "Always euro (€)", USD: "Always US dollar ($)", JPY: "Always yen (¥)" } };
+const TAGS = { k: "tags", label: "Tags", type: "tags", wide: true };      // kept as one text, "co-op, signed"
 const COLLECTIONS = {
   games: {
     label: "Games", one: "game", sub: i => i.platform,
@@ -43,6 +44,7 @@ const COLLECTIONS = {
       { k: "target", label: "Target price", type: "number", wish: true },
       KEEP_CUR,
       { k: "value", label: "Current value", type: "number" },
+      TAGS,
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
     columns: ["title", "platform", "status", "rating", "edition", "region", "condition", "completeness", "price", "value", "profit"],
@@ -68,6 +70,7 @@ const COLLECTIONS = {
       { k: "target", label: "Target price", type: "number", wish: true },
       KEEP_CUR,
       { k: "value", label: "Current value", type: "number" },
+      TAGS,
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
     columns: ["title", "manufacturer", "model", "edition", "region", "condition", "completeness", "price", "value", "profit"],
@@ -99,6 +102,7 @@ const COLLECTIONS = {
       { k: "price", label: "Price", type: "number", owned: true },
       { k: "target", label: "Target price", type: "number", wish: true },
       KEEP_CUR,
+      TAGS,
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
     columns: ["title", "status", "rating", "imdb", "rt", "kind", "year", "format", "edition", "region", "condition", "price"],
@@ -124,6 +128,7 @@ const COLLECTIONS = {
       { k: "price", label: "Price", type: "number", owned: true },
       { k: "target", label: "Target price", type: "number", wish: true },
       KEEP_CUR,
+      TAGS,
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
     columns: ["title", "author", "status", "rating", "series", "format", "language", "condition", "price"],
@@ -210,8 +215,9 @@ const ui = { shelf: ["wish", "sold"].includes(pref.shelf) ? pref.shelf : "owned"
              sources: { openlibrary: true, googlebooks: true, upcitemdb: true, upcdatabase: true, pricecharting: true, goupc: true, barcodelookup: true, ...(pref.sources || {}) },
              vhs: { fx: "full", noise: true, hs: true, scan: true, stamp: false, ...(pref.vhs || {}) }, hiddenCols: pref.hiddenCols || [],
              wallLabel: pref.wallLabel !== false, auto: pref.auto !== false, show: {}, q: "", sel: null, isNew: false, draft: null };
+ui.updates = { on: true, checkedOn: "", latest: "", note: "", said: "", ...(pref.updates || {}) };
 ui.picked = new Set(); ui.list = "all";
-const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, mode: ui.mode, themes: ui.themes, tab: ui.tab, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan })); } catch (e) {} };
+const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, mode: ui.mode, themes: ui.themes, tab: ui.tab, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan, updates: ui.updates })); } catch (e) {} };
 // the open collection's items: the ones owned, the wishlist (items marked wish: true) or the ones sold (sold: true)
 const isWish = i => !!i.wish, isSold = i => !!i.sold, isOwned = i => !i.wish && !i.sold;
 const items = () => lib[ui.col].filter(i => ui.shelf === "wish" ? isWish(i) : ui.shelf === "sold" ? isSold(i) : isOwned(i) && inList(i));
@@ -244,9 +250,9 @@ const SOLD_COLS = ["title", "platform", "manufacturer", "author", "format", "edi
 const columnsNow = col => (ui.shelf === "sold" ? [...col.columns.filter(c => SOLD_COLS.includes(c)), "price", "soldFor", "soldCosts", "made", "soldOn", "soldTo"] : ui.shelf === "wish" ? [...col.columns.filter(c => !["price", "profit", "status", "rating"].includes(c)), "target", "reached"] : col.columns).filter(c => (c !== "imdb" && c !== "rt") || lib[ui.col].some(i => known(i[c])));
 const reached = i => { if (!i.wish) return false; const cur = ui.money.cur, v = amountIn(i, "value", cur), t = amountIn(i, "target", cur); return v !== undefined && t !== undefined && v <= t; };
 
-function toast(msg, err) {
-  const t = $("toast"); t.textContent = msg; t.className = "toast" + (err ? " err" : ""); t.hidden = false;
-  clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), Math.max(err ? 6000 : 2200, msg.length * 60));
+function toast(msg, err, act) {                   // act: { label, run }, a button in the message
+  const t = $("toast"); t.replaceChildren(msg, ...(act ? [h("button", { type: "button", textContent: act.label, onclick: () => { t.hidden = true; act.run(); } })] : [])); t.className = "toast" + (err ? " err" : ""); t.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), Math.max(act ? 10000 : err ? 6000 : 2200, msg.length * 60));
 }
 
 let saving = Promise.resolve(), queued = null, unread = "";      // unread: why the library couldn't be opened; nothing is saved over it then
@@ -420,6 +426,32 @@ function place(parent, els) {
 const initials = t => (t || "").trim() ? t.trim().split(/\s+/).slice(0, 3).map(w => w[0]).join("").toUpperCase() : "?";
 
 // photos are scaled down to 900 px on the long side and stored as JPEG, so the folder stays small and quick to copy
+/* Delete can be undone (the button in the message, or Ctrl+Z) until something else is deleted or the app closes. The covers
+   stay on disk for as long; their names are noted, so the next start clears them if this one didn't get to it. */
+const Trash = (() => {
+  let last = null;
+  const covers = l => l.map(([, i]) => i.cover).filter(Boolean);
+  const note = names => { try { if (names.length) localStorage.setItem("ma-trash", JSON.stringify(names)); else localStorage.removeItem("ma-trash"); } catch (e) {} };
+  function empty(names) {
+    const used = new Set([ui.draft?.cover, ...Object.keys(COLLECTIONS).flatMap(c => lib[c].map(i => i.cover))]);
+    for (const n of names) if (typeof n === "string" && !used.has(n)) { Store.delCover(n).catch(() => {}); dropCopies(n); }
+    note([]);
+  }
+  function take(col, gone) {                      // out of the library, into the one place Undo looks
+    if (last) empty(covers(last.items));
+    const at = new Map(lib[col].map((i, k) => [i, k])), out = new Set(gone);
+    last = { col, items: gone.map(i => [at.get(i), i]).sort((a, b) => a[0] - b[0]) };
+    lib[col] = lib[col].filter(i => !out.has(i)); note(covers(last.items));
+  }
+  async function undo() {
+    if (!last) return; const { col, items: back } = last; last = null;
+    for (const [k, i] of back) lib[col].splice(k, 0, i);
+    if (FLOW[col]) renumber(queue(col)); note([]);
+    await persist(); render(); toast(back.length === 1 ? `${back[0][1].title || "Item"} is back` : `${back.length} items are back`);
+  }
+  const said = msg => toast(msg, false, { label: "Undo", run: undo });
+  return { take, undo, said, get full() { return !!last; }, start() { try { const l = JSON.parse(localStorage.getItem("ma-trash") || "[]"); if (Array.isArray(l) && l.length) empty(l); } catch (e) {} } };
+})();
 async function shrink(file) {
   const bmp = await createImageBitmap(file);
   const s = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
@@ -437,10 +469,10 @@ async function shrink(file) {
 const statusField = colKey => COLLECTIONS[colKey].fields.find(f => f.k === "status");
 /* Filters: per tab, what's ticked for each field, the lowest rating and the years. Ticks in one field widen it (PS2 or PS3),
    fields narrow each other (and Backlog). Kept until the app closes. */
-const FACETS = ["status", "platform", "manufacturer", "kind", "format", "genre", "series", "language", "region", "condition", "completeness", "edition", "modded"];
+const FACETS = ["status", "platform", "manufacturer", "kind", "format", "genre", "tags", "series", "language", "region", "condition", "completeness", "edition", "modded"];
 const facetsOf = colKey => COLLECTIONS[colKey].fields.filter(f => FACETS.includes(f.k) && (ui.shelf === "owned" || !f.owned)).sort((a, b) => FACETS.indexOf(a.k) - FACETS.indexOf(b.k));
 const filterNow = () => ui.show[ui.col] ||= { ticks: {}, rating: 0, from: "", to: "" };
-const facetValues = (i, k) => { const v = k === "genre" ? String(i.genre || "").split(/\s*[,;/|]\s*/).filter(Boolean) : i[k] ? [String(i[k])] : []; return v.length ? v : [""]; };   // "": not set
+const facetValues = (i, k) => { const v = k === "genre" ? String(i.genre || "").split(/\s*[,;/|]\s*/).filter(Boolean) : k === "tags" ? tagsOf(i) : i[k] ? [String(i[k])] : []; return v.length ? v : [""]; };   // "": not set
 function filterCount() { const f = filterNow(); return facetsOf(ui.col).filter(x => f.ticks[x.k]?.length).length + (f.rating && ui.shelf === "owned" && statusField(ui.col) ? 1 : 0) + (f.from || f.to ? 1 : 0); }
 function passes(i, skip) {                       // skip: the field whose own ticks don't count, for the numbers next to its values
   const f = filterNow();
@@ -914,11 +946,40 @@ function starsEl(item, f) {
   });
   show(); return el;
 }
+/* Tags: the same word in another case is the same tag, written the way it was first. */
+const tagsOf = i => String(i.tags || "").split(/\s*[,;]\s*/).filter(Boolean);
+const allTags = () => [...new Set(Object.keys(COLLECTIONS).flatMap(c => lib[c].flatMap(tagsOf)))].sort(byName);
+function setTags(item, list, known = allTags()) {
+  const was = new Map(known.map(t => [t.toLowerCase(), t])), out = new Map();
+  for (const t of list.flatMap(t => String(t).split(/[,;\n]/)).map(t => t.trim().replace(/\s+/g, " ").slice(0, 40)).filter(Boolean)) { const k = t.toLowerCase(); if (!out.has(k)) out.set(k, was.get(k) || t); }
+  if (out.size) item.tags = [...out.values()].join(", "); else delete item.tags;
+}
+const drawTagList = () => $("tag-list").replaceChildren(...allTags().map(t => h("option", { value: t })));
+// Enter or a comma adds what's typed, Backspace in the empty box takes the last one off
+function tagsEl(item, f) {
+  const box = h("div", { className: "tags" }), input = h("input", { placeholder: "Add a tag", maxLength: 200, autocomplete: "off" });
+  input.setAttribute("aria-label", "Add a tag"); input.setAttribute("list", "tag-list"); drawTagList();
+  const change = list => { setTags(item, list); draw(); drawTagList(); if (lib[ui.col].includes(item)) { persist(); render(); } };
+  const draw = () => { for (const e of box.querySelectorAll(".tag-chip")) e.remove(); box.prepend(...tagsOf(item).map(t => {
+    const x = h("button", { type: "button", textContent: "×", onclick: () => { change(tagsOf(item).filter(o => o !== t)); input.focus(); } }); x.setAttribute("aria-label", `Remove the tag ${t}`);
+    return h("span", { className: "tag-chip" }, h("span", { textContent: t }), x); })); };
+  const add = () => { const v = input.value; if (!v.trim()) { input.value = ""; return; } input.value = ""; change([...tagsOf(item), v]); };
+  input.addEventListener("keydown", e => {
+    if (e.isComposing) return;
+    if (e.key === "Enter" && input.value.trim()) { e.preventDefault(); add(); }
+    else if (e.key === "Backspace" && !input.value && tagsOf(item).length) { e.preventDefault(); change(tagsOf(item).slice(0, -1)); }
+  });
+  input.addEventListener("input", () => { if (/[,;]/.test(input.value)) add(); });
+  input.addEventListener("blur", add);
+  box.append(input); draw();
+  return h("div", { className: "field wide" }, h("span", { textContent: f.label }), box);
+}
 function fieldEl(f, item) {
   const cur = shownCur(item), v = (MONEY.has(f.k) ? amountIn(item, f.k, cur) : item[f.k]) ?? (known(item[f.k]) ? item[f.k] : "") ?? "";
   let input;
   if (f.options) input = h("select", { name: f.k }, ...[...f.options, ...(v && !f.options.includes(v) ? [v] : [])].map(o => h("option", { value: o, textContent: f.labels?.[o] ?? (o || "—"), selected: o === v })));
   else if (f.type === "stars") return h("div", { className: "field" }, h("span", { textContent: f.label }), starsEl(item, f));
+  else if (f.type === "tags") return tagsEl(item, f);
   else if (f.type === "textarea") input = h("textarea", { name: f.k, value: v, rows: 4 });
   else input = h("input", { name: f.k, value: v, type: f.type || "text", max: f.max, step: f.step ? f.step : MONEY.has(f.k) ? (cur === "JPY" ? "1" : "0.01") : undefined, min: f.type === "number" ? "0" : undefined });
   if (f.list) input.setAttribute("list", f.list);
@@ -937,7 +998,34 @@ function panelFields(item) {
   const out = fieldsFor(item).map(f => fieldEl(f, item));
   if (lib.lists.length && isOwned(item)) out.splice(1, 0, h("label", { className: "field wide" }, h("span", { textContent: "Collection" }),
     h("select", { name: "in-list" }, h("option", { value: "", textContent: "None" }), ...lib.lists.map(l => h("option", { value: l.id, textContent: l.name, selected: l.id === listOf(item) })))));
+  if (ui.isNew) out.splice(1, 0, h("div", { id: "twin", className: "twin", hidden: true, role: "status" }));
   return out;
+}
+/* While something new is typed in: what's here already by that name (or barcode). same: as far as both say, the very same
+   copy; otherwise another version of it. Adding it anyway is fine, so this only says so. */
+const plainTitle = t => fold(t).replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").filter(w => w && w !== "version").map(w => ROMAN[w] || w).join("");
+function twinsOf(colKey, item) {
+  const name = plainTitle(item.title), code = i => cleanCode(i.barcode || i.isbn || ""), mine = code(item), k = { games: "platform", consoles: "manufacturer", movies: "format", books: "author" }[colKey];
+  const agree = (a, b) => !a || !b || fold(a) === fold(b);
+  return lib[colKey].flatMap(i => {
+    if (i === item || i.sold || i.example) return [];
+    if (mine && code(i) === mine) return [{ i, same: true }];
+    if (!name || plainTitle(i.title) !== name) return [];
+    if ((colKey === "consoles" || colKey === "books") && !agree(i[k], item[k])) return [];                         // another book by that name
+    if (colKey === "movies" && i.year && item.year && Math.abs(i.year - item.year) > 1) return [];                 // a remake
+    return [{ i, same: agree(i[k], item[k]) && agree(i.season, item.season) && sameEdition(i, item) && sameRegion(i, item) }];
+  }).sort((a, b) => b.same - a.same);
+}
+function drawTwin() {
+  const box = $("twin"), item = ui.draft; if (!ui.isNew || !item) return;
+  const all = twinsOf(ui.col, item), same = all.filter(t => t.same), l = same.length ? same : all, wish = l.length && l.every(t => t.i.wish), one = COLLECTIONS[ui.col].one;
+  const plainAdd = item.wish ? "Add to wishlist" : item.sold ? "Add to Sold" : `Add ${one}`;
+  $("create").textContent = same.length ? (item.wish ? "Add to wishlist anyway" : item.sold ? plainAdd : wish ? `Add ${one} anyway` : "Add another copy") : plainAdd;
+  if (!box) return; box.hidden = !l.length; if (!l.length) { box.replaceChildren(); return; }
+  const what = i => [i.platform || i.format || i.manufacturer || i.author, i.season && `season ${i.season}`, i.edition, i.region, i.condition].filter(Boolean).join(" · ") || i.title;
+  const say = wish ? (same.length ? "On your wishlist already" : "Another version is on your wishlist") : same.length ? "You already have this" : "You have another version of this";
+  box.replaceChildren(h("span", { textContent: say + ":" }), ...l.slice(0, 3).map(({ i }) => h("button", { type: "button", className: "link", textContent: what(i), title: "Open it", onclick: () => { const shelf = i.wish ? "wish" : "owned"; if (ui.shelf !== shelf || !inList(i)) showShelf(shelf, "all"); openPanel(i.id); } })),
+    l.length > 3 ? `and ${l.length - 3} more` : "", wish && !item.wish && same.length ? h("small", { textContent: "“I bought it” moves it to your collection." }) : "");
 }
 function openPanel(id, isNew) {
   if (Themes.draft !== undefined) return;      // the theme sheet has that side of the window
@@ -952,9 +1040,9 @@ function openPanel(id, isNew) {
   $("cover-preview").replaceWith(Object.assign(coverEl(item, true), { id: "cover-preview", className: "cover big" }));
   $("photo-clear").hidden = !item.cover;
   $("add-many").hidden = $("scan-many-btn").hidden = !isNew;
-  $("search-on").querySelector('[data-site="bluray"]').hidden = ui.col !== "movies"; $("search-on").querySelector('[data-site="pricecharting"]').hidden = ui.col === "movies" || ui.col === "books";
+  $("search-on").querySelector('[data-site="bluray"]').hidden = ui.col !== "movies"; $("search-on").querySelector('[data-site="hltb"]').hidden = ui.col !== "games"; $("search-on").querySelector('[data-site="pricecharting"]').hidden = ui.col === "movies" || ui.col === "books";
   $("delete").hidden = isNew; $("delete").classList.remove("armed"); $("delete").textContent = "Delete";
-  $("create").hidden = !isNew; $("create").textContent = item.wish ? "Add to wishlist" : item.sold ? "Add to Sold" : `Add ${col.one}`;
+  $("create").hidden = !isNew; drawTwin();
   $("saved").textContent = "";
   if (isNew || id !== openPanel.last) { $("panel-body").scrollTop = 0; $("lookup-results").replaceChildren(); $("lookup-note").textContent = ""; }   // each item starts at the top (title first)
   openPanel.last = isNew ? null : id;
@@ -1008,7 +1096,7 @@ $("form").addEventListener("input", e => {
   if (f.k === item.check && v && v !== "Unknown") { delete item.check; e.target.classList.remove("check"); e.target.closest(".field").querySelector(".warn")?.remove(); }
   e.target.closest(".field").classList.toggle("invalid", f.required && !v);
   if (f.k === "title") $("panel-title").textContent = v || (ui.isNew ? `New ${COLLECTIONS[ui.col].one}` : "Untitled");
-  if (ui.isNew) return;                      // a new item is kept only once it's added
+  if (ui.isNew) { drawTwin(); return; }      // a new item is kept only once it's added
   if (!item.title) { $("saved").textContent = "A title is needed"; return; }
   $("saved").textContent = "Saving…";
   clearTimeout(editTimer); const title = f.k === "title" || editNow?.title;
@@ -1053,10 +1141,9 @@ $("delete").addEventListener("click", async () => {
   }
   const shown = visible(), at = shown.findIndex(i => i.id === item.id);
   Wall.stayAt((shown[at + 1] || shown[at - 1])?.id);
-  lib[ui.col] = lib[ui.col].filter(i => i.id !== item.id);
+  flushEdit(); Trash.take(ui.col, [item]);
   closePanel(); await persist();
-  if (item.cover) { Store.delCover(item.cover).catch(() => {}); dropCopies(item.cover); }
-  toast(`Deleted ${item.title || "item"}`);
+  Trash.said(`Deleted ${item.title || "item"}`);
 });
 $("close").addEventListener("click", closePanel);
 
@@ -1098,6 +1185,7 @@ document.addEventListener("keydown", e => {
   if (mod && e.key.toLowerCase() === "n") { e.preventDefault(); startAdd(); return; }
   if (mod && e.key.toLowerCase() === "f") { e.preventDefault(); $("q").focus(); $("q").select(); return; }
   if (typing(document.activeElement)) return;
+  if (mod && !e.shiftKey && e.key.toLowerCase() === "z" && Trash.full) { e.preventDefault(); $("toast").hidden = true; Trash.undo(); return; }
   if (e.key === "/") { e.preventDefault(); $("q").focus(); return; }
   // arrow keys step through the collection while the panel is open
   if (ui.sel && ["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"].includes(e.key)) {
@@ -1321,6 +1409,32 @@ $("settings-nav").addEventListener("keydown", e => {
   if (at >= 0 && to !== undefined) { e.preventDefault(); showTab(navTabs[(to + navTabs.length) % navTabs.length].dataset.tab, true); }
 });
 $("settings-btn").addEventListener("click", () => { Themes.cancel(); openSettings(); });
+/* New versions: once a day the app reads one small public file with the newest version number and a line about it. Nothing
+   is sent along, and nothing is downloaded or installed. */
+const Updates = (() => {
+  const FILE = "https://zangetsu.space/hako/latest.json"; let have = "";
+  const parts = v => v.split(".").map(Number), newer = (a, b) => { const x = parts(a), y = parts(b); for (let k = 0; k < 3; k++) if (x[k] !== y[k]) return x[k] > y[k]; return false; };
+  const out = () => have && ui.updates.latest && newer(ui.updates.latest, have);
+  function draw(say) {
+    const show = out() && ui.updates.on; $("version-new").hidden = !show; $("version-new").textContent = show ? `${ui.updates.latest} is out` : "";
+    $("updates-on").checked = ui.updates.on; $("update-now").disabled = !have;
+    $("update-note").textContent = say || (out() ? `Version ${ui.updates.latest} is out.${ui.updates.note ? " " + ui.updates.note : ""}` : "");
+  }
+  async function check(asked) {
+    if (!have || !asked && (!ui.updates.on || ui.updates.checkedOn === today())) return;
+    try {
+      const r = JSON.parse(await Store.fetchText(FILE)), v = String(r?.version || "");
+      if (!/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v)) throw new Error("no version in the answer");
+      Object.assign(ui.updates, { checkedOn: today(), latest: v, note: typeof r.note === "string" ? r.note.slice(0, 200) : "" });
+    } catch (e) { if (asked) draw("Couldn't check: " + (e.message || e)); return; }      // on its own it tries again in an hour
+    if (out() && !asked && ui.updates.said !== ui.updates.latest) { ui.updates.said = ui.updates.latest; toast(`Hako ${ui.updates.latest} is out`, false, { label: "About", run: () => openSettings("about") }); }
+    keepUi(); draw(out() ? "" : "This is the newest version.");
+  }
+  $("updates-on").addEventListener("change", e => { ui.updates.on = e.target.checked; keepUi(); draw(); check(); });
+  $("update-now").addEventListener("click", () => check(true));
+  $("version-new").addEventListener("click", () => openSettings("about"));
+  return { check, start(v) { have = /^\d+\.\d+\.\d+$/.test(v) ? v : ""; draw(); setTimeout(check, 4000); setInterval(check, 36e5); } };
+})();
 for (const b of document.querySelectorAll("dialog [data-close]")) b.addEventListener("click", () => b.closest("dialog").close());
 settings.addEventListener("click", e => { if (e.target === settings) settings.close(); });   // click outside the card
 $("settings-btn").addEventListener("keydown", e => e.stopPropagation());
@@ -1367,7 +1481,7 @@ $("col-toggles").addEventListener("change", e => {
     }
   } catch (e) { unread = String(e.message || e); toast("Couldn't open the library, so nothing will be saved until it can be: " + unread, true); }
   try { $("where").textContent = "Saved in " + await Store.where(); } catch (e) {}
-  const version = (T ? await T.app.getVersion().catch(() => "") : "browser preview") + " " + STAGE; $("version").textContent = version;
+  const number = T ? await T.app.getVersion().catch(() => "") : "browser preview", version = number + " " + STAGE; Updates.start(number); if (!unread) Trash.start(); $("version-t").textContent = version;
   try { $("about").textContent = `Version ${version}. Your library and covers live in the data folder${T ? "" : " of this browser"}: ${$("where").textContent.replace(/^Saved in /, "")}`; } catch (e) {}
   if (ui.money.ratesOn !== today()) refreshRates().then(ok => ok && render());   // once a day, for the conversions
   PriceUpdates.start(); setTimeout(announceTargets, 1500);
@@ -1430,6 +1544,7 @@ async function redrawPoster(item) {
 // 100 examples in every collection, with every field filled the way a real collection would be: prices and current
 // values (some bought in yen or dollars), purchase dates over the last years, regions, conditions, editions,
 // barcodes, notes, and 12 wishlist items each with target prices (some already reached).
+const EX_TAGS = ["Favourite", "Gift", "Signed", "Import", "Childhood", "Co-op", "For the shelf", "To replace"];
 const EX_SHOPS = ["Flea market", "eBay", "Local game shop", "Amazon", "Gift", "Car boot sale", "Retro fair", "Facebook Marketplace", "Vinted", "Charity shop"];
 const EX_NOTES = ["Small crease on the cover", "Bought with the strategy guide", "Manual has a coffee stain", "Still smells like the shop", "Spine faded", "Signed by a friend", "Disc like new", "Price sticker on the back"];
 const EX_EDITIONS = { games: ["Platinum", "Collector's Edition", "Limited Edition", "Greatest Hits", "Game of the Year", "Steelbook"], consoles: ["Black", "White", "Crystal", "Limited colour", "Bundle"],
@@ -1462,6 +1577,7 @@ async function addExamples() {
           else if (f.k === "isbn") item.isbn = "978" + digits(10);
           else if (f.k === "boughtFrom") item.boughtFrom = pick(EX_SHOPS);
           else if (f.k === "boughtOn") item.boughtOn = dateBack(9);
+          else if (f.k === "tags") { if (rnd() < .45) setTags(item, [pick(EX_TAGS), pick(EX_TAGS)], EX_TAGS); }
           else if (f.k === "notes") { if (rnd() < .3) item.notes = pick(EX_NOTES); }
           else if (f.k === "author" || f.k === "director") item[f.k] = pick(EX_PEOPLE);
           else if (f.k === "studio") item.studio = pick(["Criterion", "Arrow Video", "Warner Bros.", "Studio Ghibli", "Second Sight", "Eureka"]);
@@ -1664,7 +1780,7 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
     const m = new Map(); for (const f of COLLECTIONS[colKey].fields) { m.set(norm(f.label), f); m.set(norm(f.k), f); }
     m.set("added", { k: "added" }); m.set("dateadded", { k: "added" }); if (FLOW[colKey]) m.set("upnext", { k: "next", type: "number" }); m.set("name", COLLECTIONS[colKey].fields[0]); return m;
   })();
-  const used = new Set(), counts = {}, seen = {}, fresh = [];
+  const used = new Set(), counts = {}, seen = {}, fresh = [], knownTags = allTags();
   let dup = 0, untitled = 0, covers = 0;
   // a cover from the zip, for a new item or one already here without its own
   const bringCover = async (item, r) => {
@@ -1679,6 +1795,7 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
       const f = m.get(norm(h0)); if (!f) return; used.add(i);
       const raw = String(r[i] ?? "").trim().replace(/^'(?='*[=+\-@\t])/, ""); if (!raw) return;
       if (f.type === "number" || f.type === "stars") { const n = readNumber(raw, MONEY.has(f.k)); if (n !== undefined) item[f.k] = f.type === "stars" ? Math.max(.5, Math.min(5, Math.round(n * 2) / 2)) : n; }
+      else if (f.type === "tags") setTags(item, [raw], knownTags);
       else if (f.options) item[f.k] = f.options.find(o => o.toLowerCase() === raw.toLowerCase()) || raw;
       else item[f.k] = raw;
     });
@@ -2265,6 +2382,9 @@ $("stats").addEventListener("pointerleave", () => { const tip = $("st-tip"); if 
 /* ---------- bulk edit: in the List view, tick items (shift-click ticks a run), then set region and edition on all
    of them at once. Undo puts back exactly what each item had. ---------- */
 let bulkUndo = null, lastPick = -1;
+// a message shows above the bar, however many rows it has (measured when it changes: asking for it in render() is slow with a long list)
+new ResizeObserver(([e]) => { if (e.contentRect.height) $("toast").style.setProperty("--bulk-h", e.target.offsetHeight + "px"); }).observe($("bulk"));
+const remember = i => ({ i, was: Object.fromEntries(["region", "edition", "list", "status", "next", "tags"].map(k => [k, i[k]])) });      // for Undo in the bulk bar
 function renderBulk() {
   const col = COLLECTIONS[ui.col], n = items().filter(i => ui.picked.has(i.id)).length;
   $("bulk").hidden = ui.view !== "list" || !n;
@@ -2280,7 +2400,7 @@ function renderBulk() {
   $("bulk-editions").replaceChildren(...[...eds].sort().map(e => h("option", { value: e })));
   const st = ui.shelf === "owned" && statusField(ui.col); $("bulk-status-wrap").hidden = !st;
   if (st && $("bulk-status").dataset.col !== ui.col) { $("bulk-status").replaceChildren(h("option", { value: "\u0000keep", textContent: "Leave as it is" }), ...st.options.map(o => h("option", { value: o, textContent: o || "None" }))); $("bulk-status").dataset.col = ui.col; }
-  $("bulk-apply").textContent = `Apply to ${n}`;
+  drawTagList(); $("bulk-apply").textContent = `Apply to ${n}`;
   $("bulk-undo").hidden = !bulkUndo;
   $("bulk-delete").textContent = $("bulk-delete").classList.contains("armed") ? `Click again to delete ${n}` : `Delete ${n}`;
   $("bulk-list-wrap").hidden = !lib.lists.length || ui.shelf !== "owned"; $("bulk-sell").hidden = ui.shelf !== "owned"; $("bulk-queue").hidden = !hasBoard(); $("bulk-unsell").hidden = ui.shelf !== "sold";
@@ -2307,39 +2427,35 @@ $("bulk-edition-clear").addEventListener("change", e => { if (e.target.checked) 
 $("bulk-apply").addEventListener("click", async () => {
   const col = COLLECTIONS[ui.col], region = $("bulk-region-wrap").hidden ? "\u0000keep" : $("bulk-region").value;
   const edition = $("bulk-edition").value.trim(), clearEd = $("bulk-edition-clear").checked;
-  const to = $("bulk-list-wrap").hidden ? "" : $("bulk-list").value;
+  const to = $("bulk-list-wrap").hidden ? "" : $("bulk-list").value, tags = $("bulk-tags").value.split(/[,;]/).map(t => t.trim()).filter(Boolean), knownTags = allTags();
   const status = $("bulk-status-wrap").hidden ? "\u0000keep" : $("bulk-status").value;
-  if (region === "\u0000keep" && status === "\u0000keep" && !edition && !clearEd && !to) { toast("Choose what to change first", true); return; }
+  if (region === "\u0000keep" && status === "\u0000keep" && !edition && !clearEd && !to && !tags.length) { toast("Choose what to change first", true); return; }
   const picked = items().filter(i => ui.picked.has(i.id));
-  bulkUndo = picked.map(i => ({ i, region: i.region, edition: i.edition, list: i.list, status: i.status, next: i.next }));
+  bulkUndo = picked.map(i => remember(i));
   for (const i of picked) {
     if (region !== "\u0000keep") { if (region) i.region = region; else delete i.region; }
     if (edition) i.edition = edition; else if (clearEd) delete i.edition;
     if (status !== "\u0000keep") { if (status) i.status = status; else delete i.status; }
     if (to) putIn(i, to === "none" ? "" : to);
+    if (tags.length) setTags(i, [...tagsOf(i), ...tags], knownTags);
   }
+  $("bulk-tags").value = "";
   $("bulk-list").value = ""; if (status !== "\u0000keep") $("bulk-status").value = "\u0000keep";
   await persist(); render();
-  const what = [region !== "\u0000keep" && (region ? `region ${region}` : "no region"), status !== "\u0000keep" && (status ? `status “${status}”` : "no status"), edition ? `edition “${edition}”` : clearEd && "no edition"].filter(Boolean).join(" and ");
+  const what = [region !== "\u0000keep" && (region ? `region ${region}` : "no region"), status !== "\u0000keep" && (status ? `status “${status}”` : "no status"), edition ? `edition “${edition}”` : clearEd && "no edition", tags.length && `${tags.length === 1 ? "tag" : "tags"} “${tags.join(", ")}”`].filter(Boolean).join(" and ");
   const n = `${picked.length} ${picked.length === 1 ? col.one : col.many || col.label.toLowerCase()}`;
   toast([what && `Set ${what} on ${n}`, to && (to === "none" ? `${what ? "took them" : `Took ${n}`} out of their collections` : `${what ? "put them" : `Put ${n}`} in ${listName(to)}`)].filter(Boolean).join(" and "));
 });
 $("bulk-undo").addEventListener("click", async () => {
   if (!bulkUndo) return;
-  for (const { i, region, edition, list, status, next } of bulkUndo) {
-    if (next === undefined) delete i.next; else i.next = next;
-    if (status === undefined) delete i.status; else i.status = status;
-    if (list === undefined) delete i.list; else i.list = list;
-    if (region === undefined) delete i.region; else i.region = region;
-    if (edition === undefined) delete i.edition; else i.edition = edition;
-  }
+  for (const { i, was } of bulkUndo) for (const [k, v] of Object.entries(was)) if (v === undefined) delete i[k]; else i[k] = v;
   bulkUndo = null; await persist(); render(); toast("Undone");
 });
-function endBulk() { ui.picked.clear(); bulkUndo = null; $("bulk-edition").value = ""; $("bulk-edition-clear").checked = false; $("bulk-delete").classList.remove("armed"); render(); }
+function endBulk() { ui.picked.clear(); bulkUndo = null; $("bulk-edition").value = $("bulk-tags").value = ""; $("bulk-edition-clear").checked = false; $("bulk-delete").classList.remove("armed"); render(); }
 $("bulk-done").addEventListener("click", endBulk);
 $("bulk-queue").addEventListener("click", async () => {
   const all = visible().filter(i => ui.picked.has(i.id)), l = all.filter(i => !i.status || waiting(i)), left = all.length - l.length;      // started or finished ones keep their status
-  if (!l.length) { if (left) toast("Nothing added: these are already started or finished"); return; } bulkUndo = l.map(i => ({ i, region: i.region, edition: i.edition, list: i.list, status: i.status, next: i.next }));
+  if (!l.length) { if (left) toast("Nothing added: these are already started or finished"); return; } bulkUndo = l.map(i => remember(i));
   enqueue(l); await persist(); render(); toast(`Added ${l.length} to Up next${left ? `, left out ${left} already started or finished` : ""}`);
 });
 // like Delete in the panel: the first click arms it, the second within 3 s deletes
@@ -2347,11 +2463,10 @@ $("bulk-delete").addEventListener("click", async () => {
   const b = $("bulk-delete"), gone = items().filter(i => ui.picked.has(i.id)); if (!gone.length) return;
   if (!b.classList.contains("armed")) { b.classList.add("armed"); renderBulk(); clearTimeout(b.t); b.t = setTimeout(() => { b.classList.remove("armed"); renderBulk(); }, 3000); return; }
   clearTimeout(b.t); const ids = new Set(gone.map(i => i.id)), col = COLLECTIONS[ui.col];
-  lib[ui.col] = lib[ui.col].filter(i => !ids.has(i.id));
+  flushEdit(); Trash.take(ui.col, gone);
   if (ids.has(ui.sel)) closePanel();
   endBulk(); await persist();
-  for (const i of gone) if (i.cover) { Store.delCover(i.cover).catch(() => {}); dropCopies(i.cover); }
-  toast(`Deleted ${gone.length} ${gone.length === 1 ? col.one : col.many || col.label.toLowerCase()}`);
+  Trash.said(`Deleted ${gone.length} ${gone.length === 1 ? col.one : col.many || col.label.toLowerCase()}`);
 });
 
 /* ---------- keeping current values current. With a PriceCharting API token (paid subscription, Settings → Prices)
@@ -2560,14 +2675,14 @@ $("search-on").addEventListener("click", async e => {
   const b = e.target.closest("[data-site]"), item = current(); if (!b || !item) return;
   if (!(item.title || "").trim()) { $("lookup-note").textContent = "Type a title first."; return; }
   const cur = ui.money.cur, base = b.dataset.site;
-  const site = base === "pricecharting" || base === "bluray" ? base : base === "amazon" ? (cur === "EUR" ? "amazon-de" : cur === "JPY" ? "amazon-jp" : "amazon-com") : `${base}-${cur === "EUR" ? "de" : "com"}`;
-  const q = base === "bluray" ? item.imdbId || plainEdition(item.title) || item.title : searchWords(item);
+  const site = ["pricecharting", "bluray", "hltb"].includes(base) ? base : base === "amazon" ? (cur === "EUR" ? "amazon-de" : cur === "JPY" ? "amazon-jp" : "amazon-com") : `${base}-${cur === "EUR" ? "de" : "com"}`;
+  const q = base === "bluray" ? item.imdbId || plainEdition(item.title) || item.title : base === "hltb" ? (plainEdition(item.title) || item.title).replace(/[™®©]|\s[-–—](?=\s)/g, "").replace(/\s+/g, " ") : searchWords(item);
   b.disabled = true; setTimeout(() => { b.disabled = false; }, 2500);      // one click, one tab
   if (T) { try { await T.core.invoke("open_search", { site, query: q }); toast(`Opened ${b.textContent} in your browser`); } catch (err) { toast("Couldn't open the browser: " + err, true); } }
   else {
     const enc = encodeURIComponent(q).replace(/%20/g, "+"), urls = { "ebay-sold-de": `https://www.ebay.de/sch/i.html?_nkw=${enc}&LH_Sold=1&LH_Complete=1`, "ebay-sold-com": `https://www.ebay.com/sch/i.html?_nkw=${enc}&LH_Sold=1&LH_Complete=1`,
       "ebay-de": `https://www.ebay.de/sch/i.html?_nkw=${enc}`, "ebay-com": `https://www.ebay.com/sch/i.html?_nkw=${enc}`, "amazon-de": `https://www.amazon.de/s?k=${enc}`,
-      "amazon-com": `https://www.amazon.com/s?k=${enc}`, "amazon-jp": `https://www.amazon.co.jp/s?k=${enc}`, pricecharting: `https://www.pricecharting.com/search-products?q=${enc}&type=prices`, bluray: `https://www.blu-ray.com/search/?quicksearch=1&quicksearch_keyword=${enc}&section=theatrical` };
+      "amazon-com": `https://www.amazon.com/s?k=${enc}`, "amazon-jp": `https://www.amazon.co.jp/s?k=${enc}`, pricecharting: `https://www.pricecharting.com/search-products?q=${enc}&type=prices`, bluray: `https://www.blu-ray.com/search/?quicksearch=1&quicksearch_keyword=${enc}&section=theatrical`, hltb: `https://howlongtobeat.com/?q=${enc}` };
     window.open(urls[site], "_blank", "noopener");
   }
 });
@@ -2937,7 +3052,7 @@ function refreshPanel(item) {
   $("got-it").hidden = !item.wish || ui.isNew; $("sell").hidden = !isOwned(item) || ui.isNew; $("unsell").hidden = !item.sold || ui.isNew; queueButton(item);
   $("cover-preview").replaceWith(Object.assign(coverEl(item, true), { id: "cover-preview", className: "cover big" }));
   $("photo-clear").hidden = !item.cover;
-  $("panel-title").textContent = item.title || (ui.isNew ? `New ${col.one}` : "Untitled");
+  $("panel-title").textContent = item.title || (ui.isNew ? `New ${col.one}` : "Untitled"); drawTwin();
 }
 const thumbEl = url => h("span", { className: "th" }, url && h("img", { src: url, alt: "", loading: "lazy", decoding: "async", onerror: e => e.target.remove() }));
 function showMatches(list, item, colKey) {

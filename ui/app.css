@@ -483,7 +483,7 @@ body.view-wall.panel-open main { padding-right: 0; }
 .th:has(img) { background: none; }
 .lookup-results b { display: block; font-size: .8125rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lookup-results small { display: block; font-size: .75rem; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bulk:not([hidden]) ~ .toast { bottom: calc(var(--status-h) + 4.5rem); }   /* the toast sits above the bulk bar, not on it */
+.bulk:not([hidden]) ~ .toast { bottom: calc(var(--status-h) + var(--bulk-h, 3rem) + 1.25rem); }   /* the toast sits above the bulk bar, not on it */
 
 /* ---- reminder about current values, barcode scan window, barcode sources ---- */
 .remind { position: fixed; z-index: 5; right: 1rem; bottom: calc(var(--status-h) + .75rem); width: min(26rem, calc(100vw - 2rem)); padding: .875rem 1rem;
@@ -895,3 +895,19 @@ body.view-wall.panel-open main { padding-right: 0; }
 :root[data-theme="crystal"] .lane { background: var(--corners), var(--surface); background-repeat: no-repeat; } :root[data-theme="crystal"] .lane h2 { font: 400 .75rem/1.3 var(--caps); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
 :root[data-theme="crystal"] .facet summary { font: 400 .75rem/1.3 var(--caps); letter-spacing: .08em; text-transform: uppercase; }
 :root[data-theme="crystal"] .about img { content: url("mark-bars.png"); }
+
+/* ---- tags, already owned, undo, new version ---- */
+.tags { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; min-height: 2.125rem; padding: .25rem .375rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.tags:focus-within { border-color: var(--accent); }
+.field .tags input, :root[data-theme] .field .tags input { flex: 1; min-width: 6rem; width: auto; height: 1.5rem; padding: 0 .25rem; border: 0; background: none; box-shadow: none; outline: none !important; }
+.tag-chip { display: inline-flex; align-items: center; max-width: 100%; height: 1.5rem; border-radius: calc(var(--radius) * .75); background: var(--fill); color: var(--ink); font-size: .75rem; padding-left: .5rem; }
+.tag-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-chip button { flex: none; width: 1.5rem; height: 1.5rem; border: 0; padding: 0; background: none; color: var(--ink2); font-size: .9375rem; line-height: 1; cursor: pointer; } .tag-chip button:hover { color: var(--ink); }
+:root[data-theme="vhs"] .tags { border: 0; border-radius: 0; background: #fff; box-shadow: var(--in); } :root[data-theme="vhs"] .tag-chip { border-radius: 0; background: var(--face); }
+.twin { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .125rem .5rem; font-size: .75rem; line-height: 1.45; color: #b26a00; } .twin[hidden] { display: none; }
+:root[data-theme="vhs"] .twin { color: #7a3d00; }
+.twin .link { color: inherit; text-align: left; } .twin small { flex: 1 0 100%; font-size: inherit; color: var(--ink2); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not([data-theme="vhs"]) .twin { color: #e0a030; } } :root:is([data-theme="dark"], [data-theme="crystal"]) .twin { color: #e0a030; }
+.toast button { margin-left: .75rem; border: 0; padding: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.status .version .link { margin-left: .375rem; font: inherit; letter-spacing: inherit; text-transform: inherit; }
+#update-note { margin: 0; align-self: center; }

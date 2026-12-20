@@ -116,6 +116,44 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   ok("bulk leaves started and finished ones alone", await line() === "g4,g3,g6" && await ev(() => lib.games[1].status === "Finished" && lib.games[4].status === "Playing"), await line()); await ev(() => { ui.picked.clear(); renderBulk(); });
   ok("no Backlog view where nothing has a status", await ev(() => { ui.view = "board"; ui.col = "consoles"; render(); const r = viewNow() === "grid" && document.querySelector('.seg [data-view="board"]').hidden; ui.col = "games"; render(); return r; }));
 
+  // undo after a delete, for one and for several; the covers wait for it
+  await ev(async () => { $("toast").hidden = true; Store.getCover = async () => null; for (const n of ["u1.jpg", "u2.jpg"]) await Store.putCover(n, new Uint8Array([1])); lib.games = ["a", "b", "c"].map((id, k) => ({ id, title: "Game " + id, platform: "Wii", added: today(), ...(k < 2 ? { cover: `u${k + 1}.jpg` } : {}), ...(k === 1 ? { status: "Backlog", next: 1 } : {}) })); Object.assign(ui, { col: "games", view: "list", shelf: "owned", list: "all" }); render(); openPanel("b"); });
+  const games = () => ev(() => lib.games.map(i => i.id).join()), disk = n => ev(n => !!localStorage.getItem("ma-cover-" + n), n);
+  await p.click("#delete"); await p.click("#delete"); await wait(80); ok("deleted, its cover still there", await games() === "a,c" && await disk("u2.jpg"), await games());
+  await p.click("#toast button"); await wait(80); ok("Undo puts it back in its place", await games() === "a,b,c" && await ev(() => lib.games[1].next === 1 && !localStorage.getItem("ma-trash") && JSON.parse(localStorage.getItem("ma-library")).games.length === 3), await games());
+  await ev(() => { ui.picked.add("a"); ui.picked.add("b"); render(); }); await p.click("#bulk-delete"); await p.click("#bulk-delete"); await wait(80); const left = await games(); await p.evaluate(() => document.activeElement.blur()); await p.keyboard.press("Control+z"); await wait(80);
+  ok("Ctrl+Z brings several back", left === "c" && await games() === "a,b,c", [left, await games()]);
+  await ev(() => openPanel("a")); await p.click("#delete"); await p.click("#delete"); await wait(60); await ev(() => openPanel("b")); await p.click("#delete"); await p.click("#delete"); await wait(60);
+  ok("the next delete lets go of the one before", !await disk("u1.jpg") && await disk("u2.jpg")); await p.reload(); await wait(400); ok("and the next start clears the last", !await disk("u2.jpg") && await games() === "c" && await ev(() => !localStorage.getItem("ma-trash")));
+
+  // already owned: said while typing, and never in the way
+  await ev(() => { ui.auto = false; lib.games = [{ id: "a", title: "Pokémon: Version II", platform: "Wii", region: "PAL", added: today() }, { id: "w", title: "Wanted", platform: "Wii", wish: true, added: today() }, { id: "s", title: "Gone", sold: true, added: today() }]; lib.books = [{ id: "k", title: "It", author: "King", added: today() }]; Object.assign(ui, { col: "games", view: "list", shelf: "owned" }); render(); startAdd(); });
+  const twin = () => ev(() => $("twin").hidden ? "" : $("twin").textContent), put = (k, v) => p.fill(`#fields [name="${k}"]`, v), button = () => p.textContent("#create");
+  await put("title", "pokemon 2"); ok("already owned", /already have this.*Wii · PAL/.test(await twin()) && await button() === "Add another copy", [await twin(), await button()]);
+  await put("platform", "PlayStation 2"); ok("another version", /another version/.test(await twin()) && await button() === "Add game", await twin());
+  await put("title", "Wanted"); await put("platform", ""); ok("on the wishlist", /On your wishlist already/.test(await twin()), await twin()); await p.click("#twin .link"); ok("and opens from there", await ev(() => ui.shelf === "wish" && ui.sel === "w" && !ui.isNew));
+  await ev(() => { closePanel(); showShelf("owned", "all"); startAdd(); }); await put("title", "Gone"); ok("a sold one doesn't count", !await twin());
+  ok("a book by someone else doesn't count", await ev(() => twinsOf("books", { title: "It", author: "Other" }).length === 0 && twinsOf("books", { title: "it" }).length === 1 && twinsOf("games", { title: "箱" }).length === 0));
+
+  // tags: typed, taken off, one spelling, filtered, in bulk, in a CSV and back
+  await put("title", "Tagged"); await p.fill(".tags input", "Co-op"); await p.keyboard.press("Enter"); await p.locator(".tags input").pressSequentially("signed, co-OP,"); ok("Enter and commas add tags, once each", await ev(() => ui.isNew && ui.draft.tags === "Co-op, signed"), await ev(() => ui.draft?.tags));
+  await p.keyboard.press("Backspace"); await p.fill(".tags input", "Left <b>over"); await p.click("#create"); await wait(60); ok("what's still typed is kept", await ev(() => current()?.tags === "Co-op, Left <b>over"), await ev(() => current()?.tags));
+  await p.click('.tag-chip button[aria-label*="Left"]'); ok("× takes one off, and it's saved", await ev(() => JSON.parse(localStorage.getItem("ma-library")).games.at(-1).tags === "Co-op"));
+  await ev(() => { closePanel(); ui.picked.add("a"); render(); }); await p.fill("#bulk-tags", "CO-OP, gift"); await p.click("#bulk-apply"); await wait(60); ok("tags for several at once", await ev(() => lib.games[0].tags === "Co-op, gift"), await ev(() => lib.games[0].tags));
+  ok("filter by tag", await ev(() => { filterNow().ticks.tags = ["gift"]; const r = visible().map(i => i.id).join(); ui.show = {}; return r === "a"; })); await p.click("#bulk-undo"); await wait(60); ok("bulk tags can be undone", await ev(() => !("tags" in lib.games[0]))); await ev(() => endBulk());
+  ok("tags go through a CSV", await ev(async () => { const t = toCSV(["games"], [{ colKey: "games", item: { id: "x", title: "Round", tags: "Co-op, two words" } }]); await importCSV(t); return lib.games.at(-1).title === "Round" && lib.games.at(-1).tags === "Co-op, two words"; }));
+
+  // HowLongToBeat: games only, by title alone
+  const went = await ev(() => { const was = window.open, got = []; window.open = u => got.push(u); openPanel("a"); document.querySelector('[data-site="hltb"]').click(); window.open = was; const here = !document.querySelector('[data-site="hltb"]').hidden; closePanel(); ui.col = "books"; render(); openPanel("k"); const there = document.querySelector('[data-site="hltb"]').hidden; closePanel(); ui.col = "games"; render(); return [got[0], here, there]; });
+  ok("HowLongToBeat", went[0].startsWith("https://howlongtobeat.com/?q=Pok%C3%A9mon") && went[1] && went[2], went);
+
+  // a new version: said once, shown by the version, can be turned off; odd answers are ignored
+  const ask = (text, over) => ev(async ([text, over]) => { Store.fetchText = async u => { window.asked = (window.asked || 0) + 1; return text; }; Object.assign(ui.updates, over); $("toast").hidden = true; await Updates.check(); return [$("version-new").hidden, $("version-new").textContent, $("toast").hidden ? "" : $("toast").textContent, window.asked]; }, [text, over || {}]);
+  await ev(() => Updates.start("0.11.0")); let u = await ask('{"version":"0.12.0","note":"<b>New</b>"}'); ok("a new version is announced", !u[0] && u[1] === "0.12.0 is out" && /0\.12\.0 is out/.test(u[2]) && u[3] === 1, u);
+  u = await ask("{}"); ok("once a day", u[3] === 1, u); u = await ask('{"version":"0.12.0"}', { checkedOn: "" }); ok("and said once", !u[0] && !u[2] && u[3] === 2, u);
+  u = await ask('{"version":"<img>"}', { checkedOn: "" }); ok("an odd answer changes nothing", u[1] === "0.12.0 is out", u); u = await ask('{"version":"0.9.9"}', { checkedOn: "" }); ok("an older number isn't new", u[0], u);
+  u = await ask('{"version":"0.13.0"}', { checkedOn: "", on: false }); ok("turned off, nothing is asked", u[3] === 4 && u[0], u); await ev(() => { ui.updates.on = true; $("toast").hidden = true; });
+
   // speed with a big library
   await p.setViewportSize({ width: 1400, height: 900 });
   const t = await ev(() => { lib.movies = Array.from({ length: 2000 }, (_, k) => ({ id: "m" + k, title: "Film " + (k * 7919 % 2000), format: "DVD", price: k % 40, priceCur: "EUR", added: today() })); Object.assign(ui, { theme: "standard", mode: "dark", col: "movies", view: "list", shelf: "owned" }); applyTheme();

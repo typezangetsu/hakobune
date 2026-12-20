@@ -385,6 +385,7 @@ fn open_search(site: String, query: String) -> Result<(), String> {
         "pricecharting" => format!("https://www.pricecharting.com/search-products?q={q}&type=prices"),
         // an IMDb number (tt…) or a title
         "bluray" => format!("https://www.blu-ray.com/search/?quicksearch=1&quicksearch_keyword={q}&section=theatrical"),
+        "hltb" => format!("https://howlongtobeat.com/?q={q}"),
         // where the keys in Settings come from
         "key-tmdb" => "https://www.themoviedb.org/settings/api".into(),
         "key-omdb" => "https://www.omdbapi.com/apikey.aspx".into(),
@@ -447,7 +448,7 @@ async fn fetch_image(url: String) -> Result<Response, String> {
 /// the request is a POST: TheTVDB's login.
 #[tauri::command]
 async fn fetch_text(url: String, auth: Option<String>, body: Option<String>) -> Result<String, String> {
-    const HOSTS: [&str; 13] = [
+    const HOSTS: [&str; 14] = [
         "api.themoviedb.org",
         "api4.thetvdb.com",
         "www.omdbapi.com",
@@ -461,6 +462,8 @@ async fn fetch_text(url: String, auth: Option<String>, body: Option<String>) -> 
         "go-upc.com",
         "api.barcodelookup.com",
         "www.googleapis.com",
+        // the newest version number, see Updates in app.js
+        "zangetsu.space",
     ];
     let host = url
         .strip_prefix("https://")
