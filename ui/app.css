@@ -914,7 +914,7 @@ body.view-wall.panel-open main { padding-right: 0; }
 #update-note { margin: 0; align-self: center; }
 
 /* ---- photos of an item: small ones under the cover, one large in a window ---- */
-.shots { display: flex; flex-wrap: wrap; gap: .375rem; padding: 0 1.25rem 1rem; } .shots[hidden] { display: none; }
+.shots { display: flex; flex-wrap: wrap; gap: .625rem .75rem; padding: 0 1.25rem 1rem; } .shots[hidden] { display: none; }
 .shots button { width: 3.5rem; height: 3.5rem; padding: 0; border: 0; border-radius: var(--radius); background: var(--fill2); box-shadow: 0 0 0 1px var(--line); overflow: hidden; cursor: pointer; }
 .shots button:active { transform: scale(.97); } .shots img { display: block; width: 100%; height: 100%; object-fit: cover; }
 @media (hover: hover) { .shots button:hover { box-shadow: 0 0 0 1px var(--ink2); } }
@@ -941,3 +941,30 @@ body.view-wall.panel-open main { padding-right: 0; }
 }
 @media (min-width: 60.01rem) and (max-width: 68rem) { :root[data-theme="vhs"] .shelf .n { display: none; } :root[data-theme="vhs"] .show, :root[data-theme="vhs"] .bar .sort select { width: 5rem; } }
 .panel-foot { flex-wrap: wrap; row-gap: .5rem; }
+
+/* ---- what a photo is of ---- */
+.shot-group { display: grid; gap: .25rem; align-content: end; } .shot-group > span { font-size: .75rem; color: var(--ink2); } .shot-group > div { display: flex; flex-wrap: wrap; gap: .375rem; }
+.shot-label { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .5rem; } .shot-label > div { display: contents; } .shot-label form { flex: 0 1 10rem; display: flex; }
+.shot-label input { width: 100%; height: 1.75rem; padding: 0 .5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--ink); font-size: .8125rem; }
+.shot-label .btn[aria-pressed="true"], :root[data-theme="crystal"] .shot-label .btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent, #07060d); border-color: var(--accent); }
+:root[data-theme="crystal"] .shot-label .btn[aria-pressed="true"] { color: #07060d; }
+:root[data-theme="vhs"] .shot-label .btn[aria-pressed="true"] { background: var(--face); color: var(--ink); box-shadow: var(--in); font-weight: 700; } :root[data-theme="vhs"] .shot-label input { border: 0; border-radius: 0; background: #fff; box-shadow: var(--in); font-size: 12px; }
+:root[data-theme="crystal"] .shot-label input { border-radius: 0; }
+.card .s.loan { white-space: normal; } .card .s.loan.late, :root[data-theme] .card .s.loan.late { color: var(--danger); }
+
+/* ---- Wishlist, Loans and Sold: their own group, beside the views ---- */
+.shelf.apart { border-left: 0; padding-left: 0; padding-right: .5rem; border-right: 1px solid var(--line); margin-left: auto; }
+:root[data-theme="crystal"] .shelf.apart { order: 9; margin-left: auto; padding: 0; border: 0; } :root[data-theme="crystal"] .seg { order: 10; margin-left: 0; }
+/* as wide as the side panel, so the group ends where the panel's edge is, with or without Backlog */
+@media (min-width: 100.01rem) { :root[data-theme="crystal"] .seg { min-width: calc(var(--panel-w) - 1.25rem); justify-content: flex-end; } }
+:root[data-theme="vhs"] .shelf.apart { grid-area: apart; margin-left: .5rem; padding: 0; border: 0; justify-self: start; }
+@media (min-width: 60.01rem) { :root[data-theme="vhs"] .bar { grid-template-columns: max-content max-content max-content max-content max-content auto auto max-content 1fr; grid-template-areas: "seg add theme gear static . . . ." "q q q q q show sort own apart" "tabs tabs tabs tabs tabs tabs tabs tabs tabs"; } }
+@media (min-width: 60.01rem) and (max-width: 80rem) { :root[data-theme="vhs"] .bar { grid-template-areas: "seg add theme gear static apart apart apart apart" "q q q q q show sort own own" "tabs tabs tabs tabs tabs tabs tabs tabs tabs"; } :root[data-theme="vhs"] .shelf.apart { margin-left: 1rem; } }
+@media (max-width: 60rem) { :root[data-theme="vhs"] .shelf.apart { order: 6; margin-left: .25rem; } }
+@media (max-width: 100rem) { :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar > .shelf.apart { order: 5; padding: 0; border: 0; } }
+@media (max-width: 52rem) { :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar > .seg { margin-left: 0; } :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar > .shelf.apart { margin-left: auto; } }
+@media (min-width: 76rem) and (max-width: 100rem) { :root[data-theme="crystal"] .shelf { margin-left: 1rem; } :root[data-theme="crystal"] .bar .seg { order: 2; } }
+@media (max-width: 92rem) { :root[data-theme="crystal"] .tabs button:not([aria-selected="true"]) .n { display: none; } }
+@media (max-width: 60rem) { :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar > .search { flex-basis: 6rem; } :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .apart .n { display: none; } :root[data-theme="vhs"] .sort { order: 6; } }
+@media (max-width: 52rem) { :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar > .search { flex-basis: calc(100% - .5rem); } }
+@media (max-width: 56rem) { :root:not([data-theme="vhs"]) .tabs button:not([aria-selected="true"]) .n, :root[data-theme="crystal"] .apart .n { display: none; } }

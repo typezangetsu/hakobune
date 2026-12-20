@@ -1,4 +1,4 @@
-/* Hako: one app, six collections (Games, Consoles, Movies & TV, Music, Books, Comics & manga). All saving goes through Store: in the desktop app that is
+/* Hako: one app, six collections (Games, Consoles, Movies & TV, Music, Books, Graphic novels). All saving goes through Store: in the desktop app that is
    the Rust side (library.json and covers/ in the data folder next to the app); opened as a plain page (layout work) it
    is the browser's own storage. Every edit saves by itself; nothing to remember to press. */
 "use strict";
@@ -165,7 +165,7 @@ const COLLECTIONS = {
     columns: ["title", "author", "status", "rating", "series", "format", "language", "condition", "price"],
   },
   comics: {
-    label: "Comics & manga", one: "comic", many: "comics and manga", sub: i => [i.number && !new RegExp(`(^|\\D)${String(i.number).replace(/[^\w. -]/g, "").replace(/\./g, "\\.")}(\\D|$)`).test(i.title || "") && numberText(i), i.author || i.publisher].filter(Boolean).join(" · "),
+    label: "Graphic novels", one: "graphic novel", many: "graphic novels", sub: i => [i.number && !new RegExp(`(^|\\D)${String(i.number).replace(/[^\w. -]/g, "").replace(/\./g, "\\.")}(\\D|$)`).test(i.title || "") && numberText(i), i.author || i.publisher].filter(Boolean).join(" · "),
     fields: [
       { k: "title", label: "Title", wide: true, required: true },
       { k: "series", label: "Series" },
@@ -200,10 +200,13 @@ const COLLECTIONS = {
 // what is known about a sale: the same fields in every tab, only for items marked sold: true
 const SALE = [{ k: "soldFor", label: "Sold for", type: "number", sold: true }, { k: "soldCosts", label: "Selling costs", type: "number", sold: true },
   { k: "soldOn", label: "Sold on", type: "date", sold: true }, { k: "soldTo", label: "Sold to", sold: true }];
-for (const c of Object.values(COLLECTIONS)) c.fields.push(...SALE);
+// lent to someone (lentTo says who; the item is still yours) and borrowed from someone (borrowed: true; not yours, so it counts nowhere else)
+const LOAN = [{ k: "lentTo", label: "Lent to", loan: "lent" }, { k: "lentOn", label: "Lent on", type: "date", loan: "lent" },
+  { k: "borrowedFrom", label: "Borrowed from", loan: "borrowed" }, { k: "borrowedOn", label: "Borrowed on", type: "date", loan: "borrowed" }, { k: "dueOn", label: "Due back", type: "date", loan: "both" }];
+for (const c of Object.values(COLLECTIONS)) c.fields.push(...SALE, ...LOAN);
 const EDITIONS = ["Standard", "Steelbook", "Collector's edition", "Limited edition", "Special edition", "Director's cut", "Extended edition", "Criterion Collection", "Arrow Video", "Slipcover"];
 const MAKERS = ["Sony", "Nintendo", "Microsoft", "Sega", "Atari", "NEC", "SNK", "Valve", "Panasonic", "Philips", "Bandai", "Analogue"];
-const label = (col, k) => (COLLECTIONS[col].fields.find(f => f.k === k) || { label: k === "added" ? "Recently added" : k === "profit" ? "Profit" : k === "made" ? "Profit made" : k === "reached" ? "Price watch" : k }).label;
+const label = (col, k) => (COLLECTIONS[col].fields.find(f => f.k === k) || { label: k === "added" ? "Recently added" : k === "profit" ? "Profit" : k === "made" ? "Profit made" : k === "reached" ? "Price watch" : k === "loan" ? "Who" : k === "loanOn" ? "Since" : k }).label;
 const NUMERIC = new Set(["price", "value", "profit", "pages", "year", "discs", "rating", "hours", "imdb", "rt", "soldFor", "soldCosts", "made"]);
 // profit: what a copy is worth now against what was paid for it, when both are known
 const known = v => v !== "" && v != null && !isNaN(v);
@@ -220,7 +223,7 @@ const profitIn = (i, cur) => { const v = amountIn(i, "value", cur), p = amountIn
 const madeIn = (i, cur) => { const s = amountIn(i, "soldFor", cur), p = amountIn(i, "price", cur); return i.sold && s !== undefined && p !== undefined ? roundIn(s - (amountIn(i, "soldCosts", cur) || 0) - p, cur) : undefined; };
 const profitOf = i => profitIn(i, ui.money.cur);
 const MONEY = new Set(["price", "value", "profit", "target", "soldFor", "soldCosts", "made"]);
-const valueOf = (i, k, cur = ui.money.cur) => k === "profit" ? profitIn(i, cur) : k === "made" ? madeIn(i, cur) : k === "reached" ? (reached(i) ? "Target reached" : "") : MONEY.has(k) ? amountIn(i, k, cur) : i[k];
+const valueOf = (i, k, cur = ui.money.cur) => k === "profit" ? profitIn(i, cur) : k === "made" ? madeIn(i, cur) : k === "reached" ? (reached(i) ? "Target reached" : "") : k === "loan" ? loanWho(i) : k === "loanOn" ? (isLent(i) ? i.lentOn : i.borrowedOn) : MONEY.has(k) ? amountIn(i, k, cur) : i[k];
 const plain = (n, cur) => cur === "JPY" ? String(Math.round(n)) : n.toFixed(2);
 const signed = (n, cur = ui.money.cur) => (n > 0 ? "+" : n < 0 ? "−" : "") + plain(Math.abs(n), cur);
 const money = (n, cur) => { try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur }).format(n); } catch (e) { return `${n.toFixed(2)} ${cur}`; } };
@@ -271,7 +274,7 @@ const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onl
 /* ---------- state ---------- */
 let lib = { version: 2, lists: [], games: [], consoles: [], movies: [], music: [], books: [], comics: [] };
 const pref = (() => { try { return JSON.parse(localStorage.getItem("ma-ui") || "{}"); } catch (e) { return {}; } })();
-const ui = { shelf: ["wish", "sold"].includes(pref.shelf) ? pref.shelf : "owned", col: pref.col || "games", view: pref.view || "wall", ...Look.prefs(pref), tab: pref.tab || "themes", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
+const ui = { shelf: ["wish", "loans", "sold"].includes(pref.shelf) ? pref.shelf : "owned", col: pref.col || "games", view: pref.view || "wall", ...Look.prefs(pref), tab: pref.tab || "themes", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
              money: { cur: "EUR", rates: {}, ratesOn: "", remind: true, remindDays: 30, remindedOn: "", ...(pref.money || {}) },
              keys: { pricecharting: "", googlebooks: "", upcdatabase: "", goupc: "", barcodelookup: "", tmdb: "", omdb: "", tvdb: "", tvdbPin: "", ...(pref.keys || {}) },
              scan: { region: "", condition: "", completeness: "", sound: true, ...(pref.scan || {}) },
@@ -282,11 +285,11 @@ ui.updates = { on: true, checkedOn: "", latest: "", note: "", said: "", ...(pref
 ui.picked = new Set(); ui.list = "all";
 const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, mode: ui.mode, themes: ui.themes, tab: ui.tab, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan, updates: ui.updates })); } catch (e) {} };
 // the open collection's items: the ones owned, the wishlist (items marked wish: true) or the ones sold (sold: true)
-const isWish = i => !!i.wish, isSold = i => !!i.sold, isOwned = i => !i.wish && !i.sold;
-const items = () => lib[ui.col].filter(i => ui.shelf === "wish" ? isWish(i) : ui.shelf === "sold" ? isSold(i) : isOwned(i) && inList(i));
+const isWish = i => !!i.wish, isSold = i => !!i.sold, isBorrowed = i => !!i.borrowed, isOwned = i => !i.wish && !i.sold && !i.borrowed, isLent = i => !!i.lentTo && isOwned(i), onLoan = i => isBorrowed(i) || isLent(i);
+const items = () => lib[ui.col].filter(i => ui.shelf === "wish" ? isWish(i) : ui.shelf === "loans" ? onLoan(i) : ui.shelf === "sold" ? isSold(i) : isOwned(i) && inList(i));
 const owned0 = c => lib[c].filter(isOwned).length;
 const owned = c => lib[c].filter(i => isOwned(i) && inList(i));
-const newHere = () => ui.shelf === "wish" ? { wish: true } : ui.shelf === "sold" ? { sold: true, soldOn: today() } : putIn({}, intoList());
+const newHere = () => ui.shelf === "wish" ? { wish: true } : ui.shelf === "loans" ? { borrowed: true, borrowedOn: today() } : ui.shelf === "sold" ? { sold: true, soldOn: today() } : putIn({}, intoList());
 // "Collection" shows everything owned. The collections the user makes (lib.lists) are categories on top of that: an item
 // can be put in one (item.list), from any tab, and still shows in Collection. ui.list is the open one, or "all" for
 // everything. The wishlist stands apart.
@@ -307,10 +310,16 @@ function upgradeLists() {
 }
 const inListCount = id => Object.keys(COLLECTIONS).reduce((n, c) => n + lib[c].filter(i => isOwned(i) && (id === "all" || listOf(i) === id)).length, 0);
 function addList(name) { const l = { id: uid(), name }; lib.lists.push(l); return l.id; }
-const fieldsFor = item => COLLECTIONS[ui.col].fields.filter(f => item?.sold ? !f.wish : !f.sold && (item?.wish ? !f.owned : !f.wish)).sort((a, b) => item?.sold ? (b.k === "title") - (a.k === "title") || !!b.sold - !!a.sold : 0);
+const NOT_MINE = new Set(["boughtFrom", "boughtOn", "price", "keepCur", "value"]);      // means nothing for something borrowed
+const showsField = (f, i) => f.sold ? i.sold : f.wish ? i.wish : f.loan ? !!(f.loan === "lent" ? isLent(i) : f.loan === "borrowed" ? i.borrowed : onLoan(i)) : i.borrowed ? !NOT_MINE.has(f.k) : !(i.wish && f.owned);
+const fieldsFor = (item = {}) => { const first = f => f.k === "title" ? 2 : f.sold || f.loan ? 1 : 0; return COLLECTIONS[ui.col].fields.filter(f => showsField(f, item)).sort((a, b) => first(b) - first(a)); };
+const day = d => { const t = new Date(d + "T12:00"); return isNaN(t) ? String(d || "") : t.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(t.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) }); };
+const isLate = i => onLoan(i) && !!i.dueOn && i.dueOn < today();
+const loanWho = i => isLent(i) ? `Lent to ${i.lentTo}` : i.borrowed ? (i.borrowedFrom ? `Borrowed from ${i.borrowedFrom}` : "Borrowed") : "";
+const loanText = i => onLoan(i) ? loanWho(i) + (i.dueOn ? ` · ${isLate(i) ? "was due" : "due"} ${day(i.dueOn)}` : "") : "";
 // List columns: the wishlist swaps what was paid and the profit for the target price and whether it's been reached
 const SOLD_COLS = ["title", "platform", "manufacturer", "author", "artist", "number", "format", "edition", "condition"];
-const columnsNow = col => (ui.shelf === "sold" ? [...col.columns.filter(c => SOLD_COLS.includes(c)), "price", "soldFor", "soldCosts", "made", "soldOn", "soldTo"] : ui.shelf === "wish" ? [...col.columns.filter(c => !["price", "profit", "status", "rating"].includes(c)), "target", "reached"] : col.columns).filter(c => (c !== "imdb" && c !== "rt") || lib[ui.col].some(i => known(i[c])));
+const columnsNow = col => (ui.shelf === "sold" ? [...col.columns.filter(c => SOLD_COLS.includes(c)), "price", "soldFor", "soldCosts", "made", "soldOn", "soldTo"] : ui.shelf === "loans" ? ["title", "loan", "loanOn", "dueOn", ...col.columns.filter(c => c !== "title" && !["price", "value", "profit"].includes(c))] : ui.shelf === "wish" ? [...col.columns.filter(c => !["price", "profit", "status", "rating"].includes(c)), "target", "reached"] : col.columns).filter(c => (c !== "imdb" && c !== "rt") || lib[ui.col].some(i => known(i[c])));
 const reached = i => { if (!i.wish) return false; const cur = ui.money.cur, v = amountIn(i, "value", cur), t = amountIn(i, "target", cur); return v !== undefined && t !== undefined && v <= t; };
 
 function toast(msg, err, act) {                   // act: { label, run }, a button in the message
@@ -536,9 +545,9 @@ const statusField = colKey => COLLECTIONS[colKey].fields.find(f => f.k === "stat
    fields narrow each other (and Backlog). Kept until the app closes. */
 const hasRating = colKey => COLLECTIONS[colKey].fields.some(f => f.k === "rating");
 const FACETS = ["status", "platform", "manufacturer", "kind", "format", "size", "genre", "tags", "artist", "label", "series", "publisher", "language", "country", "region", "condition", "sleeve", "completeness", "edition", "modded"];
-const facetsOf = colKey => COLLECTIONS[colKey].fields.filter(f => FACETS.includes(f.k) && (ui.shelf === "owned" || !f.owned)).sort((a, b) => FACETS.indexOf(a.k) - FACETS.indexOf(b.k));
+const facetsOf = colKey => COLLECTIONS[colKey].fields.filter(f => FACETS.includes(f.k) && (ui.shelf === "owned" || !f.owned)).sort((a, b) => FACETS.indexOf(a.k) - FACETS.indexOf(b.k)).concat(lib[colKey].some(i => i.photoKinds) ? [{ k: "photoKinds", label: "Photos of" }] : []);
 const filterNow = () => ui.show[ui.col] ||= { ticks: {}, rating: 0, from: "", to: "" };
-const facetValues = (i, k) => { const v = k === "genre" ? String(i.genre || "").split(/\s*[,;/|]\s*/).filter(Boolean) : k === "tags" ? tagsOf(i) : i[k] ? [String(i[k])] : []; return v.length ? v : [""]; };   // "": not set
+const facetValues = (i, k) => { const v = k === "genre" ? String(i.genre || "").split(/\s*[,;/|]\s*/).filter(Boolean) : k === "tags" ? tagsOf(i) : k === "photoKinds" ? [...new Set(Object.values(i.photoKinds || {}))] : i[k] ? [String(i[k])] : []; return v.length ? v : [""]; };   // "": not set
 function filterCount() { const f = filterNow(); return facetsOf(ui.col).filter(x => f.ticks[x.k]?.length).length + (f.rating && ui.shelf === "owned" && hasRating(ui.col) ? 1 : 0) + (f.from || f.to ? 1 : 0); }
 function passes(i, skip) {                       // skip: the field whose own ticks don't count, for the numbers next to its values
   const f = filterNow();
@@ -546,8 +555,8 @@ function passes(i, skip) {                       // skip: the field whose own ti
   if ((f.from && !(i.year >= f.from)) || (f.to && !(i.year <= f.to))) return false;
   return facetsOf(ui.col).every(({ k }) => k === skip || !f.ticks[k]?.length || facetValues(i, k).some(v => f.ticks[k].includes(v)));
 }
-const matchesSearch = i => { const q = ui.q.trim().toLowerCase(); return !q || COLLECTIONS[ui.col].fields.some(f => String(i[f.k] ?? "").toLowerCase().includes(q)); };
-const sortId = () => ui.col + (ui.shelf === "sold" ? "-sold" : ""), sortKey = () => ui.sort[sortId()] || (ui.shelf === "sold" ? "soldOn" : "title");   // sold: the latest sale first
+const matchesSearch = i => { const q = ui.q.trim().toLowerCase(); return !q || COLLECTIONS[ui.col].fields.some(f => String(i[f.k] ?? "").toLowerCase().includes(q)) || Object.values(i.photoKinds || {}).some(k => k.toLowerCase().includes(q)); };
+const sortId = () => ui.col + (["sold", "loans"].includes(ui.shelf) ? "-" + ui.shelf : ""), sortKey = () => ui.sort[sortId()] || (ui.shelf === "sold" ? "soldOn" : ui.shelf === "loans" ? "dueOn" : "title");   // sold: the latest sale first; loans: what is due first
 const dirOf = k => ui.dir[sortId()] || (["added", "soldOn", "soldFor", "made", "rating", "hours", "imdb", "rt"].includes(k) ? -1 : 1);          // newest and best first
 const publicRatings = i => [known(i.imdb) && `IMDb ${Number(i.imdb).toFixed(1)}`, known(i.rt) && `RT ${i.rt}%`].filter(Boolean).join(" · ");
 const starsText = n => known(n) ? `★ ${n}` : "";
@@ -595,6 +604,7 @@ function render() {
   $("n-wish").textContent = wishN ? (hits ? `${wishN} · ${hits} ✓` : wishN) : "";
   // Sold shows once something has been sold, in any tab
   const soldN = lib[ui.col].filter(isSold).length; $("n-sold").textContent = soldN || ""; $("shelf-sold").hidden = ui.shelf !== "sold" && !Object.keys(COLLECTIONS).some(c => lib[c].some(isSold));
+  const away = lib[ui.col].filter(onLoan), late = away.filter(isLate).length; $("n-loans").textContent = away.length ? (late ? `${away.length} · ${late} late` : away.length) : "";
   $("stats").hidden = view !== "stats";
   $("q").placeholder = "Search " + (col.many || col.label.toLowerCase());
 
@@ -610,13 +620,16 @@ function render() {
   if (empty && ui.shelf === "sold") {
     $("empty-title").textContent = `No ${col.many || col.label.toLowerCase()} sold yet`;
     $("empty-text").textContent = `Open a ${col.one} in Collection and press “Mark as sold”. It moves here with its price and date. A ${col.one} sold earlier can be added here directly.`;
+  } else if (empty && ui.shelf === "loans") {
+    $("empty-title").textContent = "Nothing lent or borrowed";
+    $("empty-text").textContent = `To lend a ${col.one}, open it in Collection and press “Lend…”. One you've borrowed is added here, and doesn't count as yours.`;
   } else if (empty && !wishing && ui.list !== "all") {
     $("empty-title").textContent = `No ${col.many || col.label.toLowerCase()} in ${listName(ui.list)}`;
     $("empty-text").textContent = owned0(ui.col) ? `To put some here: choose ${listName(ui.list)} under Collection in an item's panel, or select several in the List view.` : `Add a ${col.one} and it goes here, and into Collection.`;
   }
   const strays = empty && ui.col === "comics" && ui.shelf === "owned" ? lib.books.filter(isComic) : []; $("empty-move").hidden = !strays.length;
-  $("empty-move").textContent = `Move ${strays.length === 1 ? "1 comic" : `${strays.length} comics`} here from Books`;
-  $("empty-add").textContent = empty ? `Add a ${col.one}` : "Show all"; $("empty-add").dataset.act = empty ? "add" : "clear";
+  $("empty-move").textContent = `Move ${strays.length} here from Books`;
+  $("empty-add").textContent = empty ? `Add a ${ui.shelf === "loans" ? "borrowed " : ""}${col.one}` : "Show all"; $("empty-add").dataset.act = empty ? "add" : "clear";
 
   const grid = view === "grid", wall = view === "wall", stats = view === "stats";
   if (stats) { $("empty").hidden = true; renderStats(); }
@@ -631,9 +644,10 @@ function render() {
     place($("grid"), list.map(i => {
       const t = i.title || "Untitled", sub = (i.check ? "⚠ " : "") + (reached(i) ? "✓ Target reached · " : "") + (col.sub(i) || ""), pub = publicRatings(i), stars = known(i.rating) ? starsText(i.rating) : "";
       const sold = i.sold && known(i.soldFor) ? "Sold for " + money(amountIn(i, "soldFor", shownCur(i)) ?? i.soldFor, shownCur(i)) : "";
-      return keep("card", i, [t, sub, sold, stars, i.status, pub, i.cover, i.check, !!i.sold].join("\n"), old => h("button", { type: "button", className: "card", dataset: { id: i.id } },
+      const loan = loanText(i);
+      return keep("card", i, [t, sub, sold, loan, isLate(i), stars, i.status, pub, i.cover, i.check, !!i.sold].join("\n"), old => h("button", { type: "button", className: "card", dataset: { id: i.id } },
         h("span", { className: "stand" }, coverAgain(i, old)), h("span", { className: "t", textContent: t }), h("span", { className: "s", textContent: sub, title: i.check ? CHECK_TEXT[i.check] : "" }),
-        sold && h("span", { className: "s r", textContent: sold }), !i.sold && (i.status || stars) && h("span", { className: "s r" }, stars && h("i", { textContent: stars }), i.status && ` ${i.status}`), pub && h("span", { className: "s r", textContent: pub })));
+        sold && h("span", { className: "s r", textContent: sold }), loan && h("span", { className: "s r loan" + (isLate(i) ? " late" : ""), textContent: loan, title: loan }), !i.sold && (i.status || stars) && h("span", { className: "s r" }, stars && h("i", { textContent: stars }), i.status && ` ${i.status}`), pub && h("span", { className: "s r", textContent: pub })));
     }));
   } else if (view === "list") {
     const k = sortKey(), dir = dirOf(k);
@@ -647,7 +661,7 @@ function render() {
         let text = cash && known(v) ? (c === "profit" || c === "made" ? signed(v, cur) : plain(v, cur)) + (i.keepCur ? " " + cur : "") : c === "rating" ? starsText(v) : known(v) && c === "imdb" ? Number(v).toFixed(1) : known(v) && c === "rt" ? `${v}%` : (v ?? "");
         if (c === i.check) text = "⚠ " + text;
         return { textContent: String(text), title: c === i.check ? CHECK_TEXT[i.check] : String(text),
-          className: [NUMERIC.has(c) ? "num" : "", (c === "profit" || c === "made") && v ? (v > 0 ? "gain" : "loss") : "", c === "reached" && v ? "gain" : "", c === i.check ? "check" : ""].join(" ").trim() };
+          className: [NUMERIC.has(c) ? "num" : "", (c === "profit" || c === "made") && v ? (v > 0 ? "gain" : "loss") : "", c === "reached" && v ? "gain" : "", c === "dueOn" && isLate(i) ? "loss" : "", c === i.check ? "check" : ""].join(" ").trim() };
       });
       const on = ui.picked.has(i.id), el = keep("row", i, [i.title, i.cover, ...cells.map(c => c.className + "|" + c.textContent)].join("\n"), old => h("tr", { dataset: { id: i.id }, tabIndex: 0 },
         h("td", { className: "pick" }, h("input", { type: "checkbox", className: "pick-one", ariaLabel: "Select " + (i.title || "item") })),
@@ -665,6 +679,10 @@ function render() {
     const list = items(), cur = ui.money.cur, sales = list.reduce((s, i) => s + (amountIn(i, "soldFor", cur) || 0), 0), both = list.map(i => madeIn(i, cur)).filter(v => v !== undefined), made = both.reduce((a, b) => a + b, 0);
     $("count").textContent = list.length ? [`${list.length} sold`, sales && `${money(sales, cur)} in sales`, both.length && `${made >= 0 ? "profit" : "loss"} ${money(Math.abs(made), cur)} on ${both.length} with both prices`].filter(Boolean).join(" · ") : "";
     return;
+  }
+  if (ui.shelf === "loans") {
+    const l = items(), lent = l.filter(isLent).length, late = l.filter(isLate).length;
+    $("count").textContent = [lent && `${lent} lent out`, l.length - lent && `${l.length - lent} borrowed`, late && `⚠ ${late} late`].filter(Boolean).join(" · "); return;
   }
   const all = items(), total = all.length, cur = ui.money.cur, sum = f => all.reduce((s, i) => s + (Number(f(i)) || 0), 0);
   const spent = sum(i => amountIn(i, "price", cur)), worth = sum(i => amountIn(i, "value", cur)), both = all.map(profitOf).filter(v => v !== undefined), profit = both.reduce((s, v) => s + v, 0);
@@ -881,7 +899,7 @@ const Wall = (() => {
     if (!t) { label.hidden = true; return; }
     const item = list.find(i => i.id === t.dataset.id); if (!item) { label.hidden = true; return; }
     label.querySelector("b").textContent = item.title || "Untitled";
-    label.querySelector("span").textContent = COLLECTIONS[ui.col].sub(item) || "";
+    label.querySelector("span").textContent = [COLLECTIONS[ui.col].sub(item), loanText(item)].filter(Boolean).join(" · ");
     label.hidden = false;
     const lw = label.offsetWidth, y = t.sy + (t.h / 2) * t.sc + 10;
     label.style.transform = `translate(${Math.round(Math.max(8, Math.min(vw - lw - 8, t.sx - lw / 2)))}px, ${Math.round(Math.min(y, vh - label.offsetHeight - 8))}px)`;
@@ -1089,12 +1107,12 @@ function twinsOf(colKey, item) {
 function drawTwin() {
   const box = $("twin"), item = ui.draft; if (!ui.isNew || !item) return;
   const all = twinsOf(ui.col, item), same = all.filter(t => t.same), l = same.length ? same : all, wish = l.length && l.every(t => t.i.wish), one = COLLECTIONS[ui.col].one;
-  const plainAdd = item.wish ? "Add to wishlist" : item.sold ? "Add to Sold" : `Add ${one}`;
-  $("create").textContent = same.length ? (item.wish ? "Add to wishlist anyway" : item.sold ? plainAdd : wish ? `Add ${one} anyway` : "Add another copy") : plainAdd;
+  const plainAdd = item.wish ? "Add to wishlist" : item.borrowed ? "Add to Loans" : item.sold ? "Add to Sold" : `Add ${one}`;
+  $("create").textContent = same.length ? (item.wish ? "Add to wishlist anyway" : item.sold || item.borrowed ? plainAdd : wish ? `Add ${one} anyway` : "Add another copy") : plainAdd;
   if (!box) return; box.hidden = !l.length; if (!l.length) { box.replaceChildren(); return; }
   const what = i => [i.number && numberText(i), i.platform || i.format || i.manufacturer || i.author, i.catno, i.season && `season ${i.season}`, i.edition, i.region, i.condition].filter(Boolean).join(" · ") || i.title;
-  const say = wish ? (same.length ? "On your wishlist already" : "Another version is on your wishlist") : same.length ? "You already have this" : "You have another version of this";
-  box.replaceChildren(h("span", { textContent: say + ":" }), ...l.slice(0, 3).map(({ i }) => h("button", { type: "button", className: "link", textContent: what(i), title: "Open it", onclick: () => { const shelf = i.wish ? "wish" : "owned"; if (ui.shelf !== shelf || !inList(i)) showShelf(shelf, "all"); openPanel(i.id); } })),
+  const say = l.length && l.every(t => t.i.borrowed) ? "You've borrowed this" : wish ? (same.length ? "On your wishlist already" : "Another version is on your wishlist") : same.length ? "You already have this" : "You have another version of this";
+  box.replaceChildren(h("span", { textContent: say + ":" }), ...l.slice(0, 3).map(({ i }) => h("button", { type: "button", className: "link", textContent: what(i), title: "Open it", onclick: () => { const shelf = i.wish ? "wish" : i.borrowed ? "loans" : "owned"; if (ui.shelf !== shelf || !inList(i)) showShelf(shelf, "all"); openPanel(i.id); } })),
     l.length > 3 ? `and ${l.length - 3} more` : "", wish && !item.wish && same.length ? h("small", { textContent: "“I bought it” moves it to your collection." }) : "");
 }
 function openPanel(id, isNew) {
@@ -1106,7 +1124,7 @@ function openPanel(id, isNew) {
   if (!item) return closePanel();
   $("panel-title").textContent = isNew ? `New ${col.one}` : item.title || "Untitled";
   $("fields").replaceChildren(...panelFields(item));
-  $("got-it").hidden = !item.wish || ui.isNew; $("sell").hidden = !isOwned(item) || ui.isNew; $("unsell").hidden = !item.sold || ui.isNew; queueButton(item);
+  footButtons(item);
   drawCover(item);
   $("photo-clear").hidden = !item.cover; Photos.draw();
   $("add-many").hidden = $("scan-many-btn").hidden = !isNew;
@@ -1121,6 +1139,11 @@ function openPanel(id, isNew) {
   if (isNew) setTimeout(() => $("form").elements.title.focus(), 60);
   else if (ui.view === "wall") Wall.focus(id);
   else document.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+function footButtons(item) {
+  const on = (id, yes) => { $(id).hidden = ui.isNew || !yes; };
+  on("got-it", item.wish || item.borrowed); on("sell", isOwned(item)); on("unsell", item.sold); on("lend", isOwned(item) && !isLent(item)); on("returned", onLoan(item)); queueButton(item);
+  $("returned").textContent = item.borrowed ? "I gave it back" : "It's back"; $("returned").title = item.borrowed ? "Takes it out of Hako" : "";
 }
 function queueButton(item) {
   $("queue").hidden = ui.isNew || !isOwned(item) || !FLOW[ui.col] || !!item.status && !waiting(item); $("queue").textContent = item.next ? "Remove from Up next" : "Add to Up next";
@@ -1181,7 +1204,7 @@ $("form").addEventListener("submit", e => {
   const item = ui.draft;
   if (!item.title) { const t = $("form").elements.title; t.closest(".field").classList.add("invalid"); t.focus(); return; }
   lib[ui.col].push(item);
-  persist(); toast(item.wish ? `Added ${item.title} to the wishlist` : item.sold ? `Added ${item.title} to Sold` : `Added ${item.title}`);
+  persist(); toast(item.wish ? `Added ${item.title} to the wishlist` : item.sold ? `Added ${item.title} to Sold` : item.borrowed ? `Added ${item.title} to Loans` : `Added ${item.title}`);
   ui.isNew = false; openPanel.last = item.id; openPanel(item.id);
   // the cover and details, unless a lookup or a photo already brought them
   if (ui.auto && !item.cover && !item.filled) lookupItem(item, ui.col, true);
@@ -1206,40 +1229,53 @@ $("photo-clear").addEventListener("click", async () => {
 /* Photos of the item itself, next to its cover: the back, the disc, a torn corner. Files in covers/ like the covers, named
    in item.photos, in the order they were added. A click opens one large; from there it can become the cover (a copy of
    it: the photo stays, and a cover of your own that it replaces joins the photos). */
+const PHOTO_KINDS = { games: ["Box", "Disc or cartridge", "Manual", "Poster", "Map", "Inserts", "Damage"], consoles: ["Console", "Box", "Controllers", "Cables", "Manual", "Serial number", "Damage"], movies: ["Case", "Slipcover", "Disc", "Booklet", "Poster", "Art cards", "Damage"],
+  music: ["Sleeve", "Inner sleeve", "Disc", "Booklet", "Poster", "Inserts", "Damage"], books: ["Cover", "Dust jacket", "Spine", "Signature", "Map", "Poster", "Damage"], comics: ["Cover", "Back", "Spine", "Obi", "Signature", "Poster", "Art cards", "Damage"] };
+const kindOf = (i, name) => i?.photoKinds?.[name] || "";       // item.photoKinds: { file name: what it's a photo of }
+const kindsOf = i => { const l = [...new Set((Array.isArray(i?.photos) ? i.photos : []).map(n => kindOf(i, n)).filter(Boolean))], at = k => { const n = PHOTO_KINDS[ui.col].indexOf(k); return n < 0 ? 99 : n; }; return l.sort((a, b) => at(a) - at(b) || byName(a, b)); };
+function setKind(i, name, kind) { const k = { ...i.photoKinds }; kind = String(kind || "").replace(/[:;\s]+/g, " ").trim().slice(0, 30); if (kind) k[name] = kind; else delete k[name]; if (Object.keys(k).length) i.photoKinds = k; else delete i.photoKinds; }
 const Photos = (() => {
   const dlg = $("shot"), strip = $("shots"), pic = $("shot-img"); let item = null, at = 0, n = 0;
-  const all = () => item && Array.isArray(item.photos) ? item.photos : [];
+  // in the order they're shown: by what they're of, then as added
+  const inOrder = i => { const l = i && Array.isArray(i.photos) ? i.photos : [], ks = kindsOf(i); return ks.length ? [...l].sort((a, b) => rank(ks, kindOf(i, a)) - rank(ks, kindOf(i, b))) : l; };
+  const rank = (ks, k) => k ? ks.indexOf(k) : 999, all = () => inOrder(item);
   const inLib = i => Object.keys(COLLECTIONS).some(c => lib[c].includes(i)), kept = i => i === ui.draft || inLib(i);
   async function keepIt(i) { if (inLib(i)) { await persist(); render(); } if (current() === i) draw(); }
   function draw() {
-    const i = current(), list = i && Array.isArray(i.photos) ? i.photos : [], sig = (i?.id || "") + list.join("|"); $("shots-n").textContent = list.length ? ` (${list.length})` : "";
+    const i = current(), list = inOrder(i), sig = (i?.id || "") + list.map(n => n + kindOf(i, n)).join("|"); $("shots-n").textContent = list.length ? ` (${list.length})` : "";
     if (strip.dataset.sig === sig) return; strip.dataset.sig = sig; strip.hidden = !list.length;
-    strip.replaceChildren(...list.map((name, k) => {
-      const b = h("button", { type: "button", title: "Open", onclick: () => open(i, k) }); b.setAttribute("aria-label", `Photo ${k + 1} of ${list.length}`);
+    const ks = kindsOf(i), groups = [...ks, ""].map(kind => [kind, list.filter(n => kindOf(i, n) === kind)]).filter(g => g[1].length);
+    strip.replaceChildren(...groups.map(([kind, names]) => h("div", { className: "shot-group" }, ks.length ? h("span", { textContent: kind || "Other" }) : "", h("div", {}, ...names.map(name => {
+      const b = h("button", { type: "button", title: kind || "Open", onclick: () => open(i, name) }); b.setAttribute("aria-label", `${kind || "Photo"}, ${list.indexOf(name) + 1} of ${list.length}`);
       copyURL(name, true, "").then(u => { if (u) b.append(h("img", { src: u, alt: "", draggable: false })); }); return b;
-    }));
+    })))));
   }
   async function add(files) {
-    const i = current(); if (!i || !files.length) return; let bad = 0, done = 0;
+    const i = current(); if (!i || !files.length) return; let bad = 0, done = 0, first = "";
     for (const f of files) {
       if (files.length > 1) toast(`Adding photo ${done + bad + 1} of ${files.length}…`);
       try {
         const bytes = await shrink(f, 1800), name = `${i.id}-p${Date.now().toString(36)}${(n++ % 1296).toString(36)}.${bytes.ext}`;
         await Store.putCover(name, bytes); if (!kept(i)) { dropFiles([name]); return; }                       // deleted or left meanwhile
-        i.photos = [...(Array.isArray(i.photos) ? i.photos : []), name]; delete i.example; done++; if (current() === i) draw();
+        i.photos = [...(Array.isArray(i.photos) ? i.photos : []), name]; delete i.example; first ||= name; done++; if (current() === i) draw();
       } catch (e) { bad++; }
     }
-    await keepIt(i); toast([done && `Added ${done} photo${done === 1 ? "" : "s"}`, bad && `${bad} couldn't be read as a picture`].filter(Boolean).join(" · "), bad > 0);
+    await keepIt(i); toast([done && `Added ${done} photo${done === 1 ? "" : "s"}`, bad && `${bad} couldn't be read as a picture`].filter(Boolean).join(" · "), bad > 0, done ? { label: "Say what's on " + (done === 1 ? "it" : "them"), run: () => { if (current() === i && i.photos?.includes(first)) open(i, first); } } : undefined);
   }
-  function open(i, k) { item = i; at = k; if (!dlg.open) dlg.showModal(); show(); }
+  function open(i, name) { item = i; at = Math.max(0, all().indexOf(name)); if (!dlg.open) dlg.showModal(); show(); }
   function disarm() { const b = $("shot-remove"); clearTimeout(b.t); b.classList.remove("armed"); b.textContent = "Remove"; }
   async function show() {
     const list = all(); if (!list.length) { dlg.close(); return; }
     at = (at + list.length) % list.length; disarm(); $("shot-title").textContent = item.title || "Photo"; $("shot-n").textContent = list.length > 1 ? `${at + 1} of ${list.length}` : "";
     $("shot-prev").hidden = $("shot-next").hidden = list.length < 2; $("shot-cover").disabled = item.coverFrom === list[at] && !!item.cover; $("shot-cover").textContent = $("shot-cover").disabled ? "This is the cover" : "Use as cover";
-    const name = list[at], u = await coverURL(name); if (all()[at] === name) { pic.alt = `Photo ${at + 1} of ${item.title || "this item"}`; if (u) pic.src = u; else pic.removeAttribute("src"); }
+    const name = list[at], kind = kindOf(item, name), own = PHOTO_KINDS[ui.col], used = Object.keys(COLLECTIONS).flatMap(c => lib[c].flatMap(i => Object.values(i.photoKinds || {}))), more = [...new Set([...used, kind])].filter(k => k && !own.includes(k)).sort(byName).slice(0, 12);
+    const focus = $("shot-kinds").contains(document.activeElement);
+    $("shot-kinds").replaceChildren(...[...own, ...more].map(k => h("button", { type: "button", className: "btn small quiet", textContent: k, ariaPressed: String(k === kind), onclick: () => label(k === kind ? "" : k) })));
+    if (focus) ($("shot-kinds").querySelector(`[aria-pressed="true"]`) || $("shot-kinds").firstChild).focus();
+    const u = await coverURL(name); if (all()[at] === name) { pic.alt = `Photo ${at + 1} of ${item.title || "this item"}`; if (u) pic.src = u; else pic.removeAttribute("src"); }
   }
   const step = by => { at += by; show(); };
+  async function label(kind) { const i = item, name = all()[at]; if (!name) return; setKind(i, name, kind); at = all().indexOf(name); show(); await keepIt(i); }
   async function asCover() {
     const i = item, name = all()[at], buf = await Store.getCover(name).catch(() => null); if (!buf) { toast("Couldn't read that photo", true); return; }
     try {
@@ -1252,13 +1288,14 @@ const Photos = (() => {
   }
   async function remove() {
     const b = $("shot-remove"); if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Click again to remove"; b.t = setTimeout(disarm, 3000); return; }
-    const i = item, name = all()[at]; i.photos = i.photos.filter(x => x !== name); if (!i.photos.length) delete i.photos; if (i.coverFrom === name) delete i.coverFrom;
+    const i = item, name = all()[at]; i.photos = i.photos.filter(x => x !== name); if (!i.photos.length) delete i.photos; if (i.coverFrom === name) delete i.coverFrom; setKind(i, name, "");
     await keepIt(i); dropFiles([name]); show();
   }
   $("shots-add").addEventListener("change", e => { const f = [...e.target.files]; e.target.value = ""; add(f); });
   $("shot-prev").addEventListener("click", () => step(-1)); $("shot-next").addEventListener("click", () => step(1)); $("shot-cover").addEventListener("click", asCover); $("shot-remove").addEventListener("click", remove);
-  dlg.addEventListener("keydown", e => { const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (by && all().length > 1) { e.preventDefault(); step(by); } });
-  dlg.addEventListener("close", () => { disarm(); pic.removeAttribute("src"); item = null; });
+  $("shot-kind-form").addEventListener("submit", e => { e.preventDefault(); const t = $("shot-kind").value.trim(); if (!t) return; $("shot-kind").value = ""; label(PHOTO_KINDS[ui.col].find(k => k.toLowerCase() === t.toLowerCase()) || t); });
+  dlg.addEventListener("keydown", e => { if (e.target.matches("input")) return; const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (by && all().length > 1) { e.preventDefault(); step(by); } });
+  dlg.addEventListener("close", () => { disarm(); $("shot-kind").value = ""; pic.removeAttribute("src"); item = null; });
   return { draw, add };
 })();
 const drawCover = item => $("cover-preview").replaceWith(Object.assign(coverEl(item, true), { id: "cover-preview", className: "cover big" }));
@@ -1626,7 +1663,7 @@ $("col-toggles").addEventListener("change", e => {
   const number = T ? await T.app.getVersion().catch(() => "") : "browser preview", version = number + " " + STAGE; Updates.start(number); if (!unread) Trash.start(); $("version-t").textContent = version;
   try { $("about").textContent = `Version ${version}. Your library and covers live in the data folder${T ? "" : " of this browser"}: ${$("where").textContent.replace(/^Saved in /, "")}`; } catch (e) {}
   if (ui.money.ratesOn !== today()) refreshRates().then(ok => ok && render());   // once a day, for the conversions
-  PriceUpdates.start(); setTimeout(announceTargets, 1500);
+  PriceUpdates.start(); setTimeout(announceTargets, 1500); setTimeout(Loans.announce, 5000);
   if (ui.hiddenCols.includes(ui.col)) ui.col = Object.keys(COLLECTIONS).find(c => !ui.hiddenCols.includes(c)) || "games";
   if (!COLLECTIONS[ui.col]) ui.col = "games";
   render();
@@ -1691,6 +1728,7 @@ const EX_SHOPS = ["Flea market", "eBay", "Local game shop", "Amazon", "Gift", "C
 const EX_NOTES = ["Small crease on the cover", "Bought with the strategy guide", "Manual has a coffee stain", "Still smells like the shop", "Spine faded", "Signed by a friend", "Disc like new", "Price sticker on the back"];
 const EX_EDITIONS = { games: ["Platinum", "Collector's Edition", "Limited Edition", "Greatest Hits", "Game of the Year", "Steelbook"], consoles: ["Black", "White", "Crystal", "Limited colour", "Bundle"],
   movies: EDITIONS, music: ["Black", "Clear", "Splatter", "180 g", "Remastered", "Anniversary edition"], comics: ["First printing", "Variant cover", "Newsstand", "Deluxe", "Collector's edition"], books: ["First edition", "Second printing", "Anniversary edition", "Illustrated", "Book club"] };
+const EX_FRIENDS = ["Alex", "Maria", "Nikos", "Sam"], soon = n => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const EX_MONEY = { games: [6, 70], consoles: [45, 420], movies: [3, 45], music: [4, 60], books: [4, 35], comics: [3, 50] };
 async function addExamples() {
   const rnd = exRand(Date.now()), btn = $("examples-add"); btn.disabled = true;
@@ -1705,7 +1743,7 @@ async function addExamples() {
         const title = pick(EX_A) + " " + pick(EX_B), wish = n >= 88, sold = n >= 80 && !wish;
         const item = { id: uid(), title, example: true, posterSeed: Math.floor(rnd() * 4294967295) };
         for (const f of col.fields) {
-          if (f.k === "title" || f.k === "keepCur" || f.sold || (wish ? f.owned : f.wish)) continue;
+          if (f.k === "title" || f.k === "keepCur" || f.sold || f.loan || (wish ? f.owned : f.wish)) continue;
           if (f.options) { const opts = f.options.filter(Boolean); if (opts.length && rnd() < .93) item[f.k] = opts[Math.floor(Math.pow(rnd(), 1.6) * opts.length)]; continue; }
           if (f.type === "stars") { if (rnd() < .7) item.rating = Math.max(1, Math.round((5 - Math.pow(rnd(), 1.5) * 4) * 2) / 2); }
           else if (f.k === "hours") item.hours = 2 + Math.floor(Math.pow(rnd(), 2) * 110);
@@ -1752,15 +1790,17 @@ async function addExamples() {
           const got = Math.round(worth * between(.7, 1.15)); Object.assign(item, { sold: true, soldFor: got, soldForCur: ui.money.cur, soldOn: dateBack(2), soldTo: pick(["eBay", "Vinted", "A friend", "Local shop", "Flea market"]) });
           if (rnd() < .6) { item.soldCosts = Math.round((2 + got * .08) * 100) / 100; item.soldCostsCur = ui.money.cur; }
         }
+        if (n >= 75 && n < 78) Object.assign(item, { lentTo: pick(EX_FRIENDS), lentOn: dateBack(1), ...(n > 75 ? { dueOn: soon(n === 76 ? -9 : 20) } : {}) });
+        if (n >= 78 && n < 80) { for (const k of [...NOT_MINE, "priceCur", "valueCur", "valueOn"]) delete item[k]; Object.assign(item, { borrowed: true, borrowedFrom: pick(EX_FRIENDS), borrowedOn: dateBack(1), dueOn: soon(12) }); }
         item.added = item.boughtOn || dateBack(2);
         const name = `${item.id}.jpg`;
         await Store.putCover(name, await exPoster(title, ratio, exRand(item.posterSeed)));
-        item.cover = name; putIn(item, wish || sold ? "" : intoList()); lib[colKey].push(item); made++;
+        item.cover = name; putIn(item, wish || sold || item.borrowed ? "" : intoList()); lib[colKey].push(item); made++;
         btn.textContent = `Adding examples… ${made}/${100 * Object.keys(COLLECTIONS).length}`;
       }
     }
     for (const c of Object.keys(COLLECTIONS)) if (FLOW[c] && !queue(c).length) enqueue(lib[c].filter(i => waiting(i, c)).slice(0, 5), c);
-    await persist(); render(); toast("Added 100 examples to every tab, 12 of each on the wishlist and 8 sold");
+    await persist(); render(); toast("Added 100 examples to every tab, 12 of each on the wishlist, 8 sold, 3 lent out and 2 borrowed");
   } catch (err) { await persist(); render(); toast("Couldn't add all the examples: " + err, true); }
   finally { btn.disabled = false; btn.textContent = "Add 100 examples to every tab"; }
 }
@@ -1789,7 +1829,7 @@ const csvCell = v => { let t = v == null ? "" : String(v); if (typeof v === "str
 function csvColumns(colKeys) {
   const cols = [];
   for (const c of colKeys) for (const f of COLLECTIONS[c].fields) if (!cols.includes(f.label)) cols.push(f.label);
-  return ["Section", "Collection", ...cols, "Added", "Wishlist", "Sold", ...(colKeys.some(c => FLOW[c]) ? ["Up next"] : [])];
+  return ["Section", "Collection", ...cols, "Added", "Wishlist", "Sold", "Borrowed", ...(colKeys.some(c => FLOW[c]) ? ["Up next"] : [])];
 }
 function toCSV(colKeys, entries, covers) {    // entries: [{ colKey, item }]
   colKeys = [].concat(colKeys);
@@ -1798,12 +1838,13 @@ function toCSV(colKeys, entries, covers) {    // entries: [{ colKey, item }]
     if (h0 === "Section") return COLLECTIONS[colKey].label;
     if (h0 === "Collection") return listOf(i) && listName(listOf(i));
     if (h0 === "Cover") return i.cover;
-    if (h0 === "Photos") return (Array.isArray(i.photos) ? i.photos : []).join("; ");
+    if (h0 === "Photos") return (Array.isArray(i.photos) ? i.photos : []).map(n => (kindOf(i, n) ? kindOf(i, n) + ": " : "") + n).join("; ");
     if (h0 === "Added") return i.added;
     if (h0 === "Wishlist") return i.wish ? "Yes" : "";
     if (h0 === "Sold") return i.sold ? "Yes" : "";
+    if (h0 === "Borrowed") return i.borrowed ? "Yes" : "";
     if (h0 === "Up next") return waiting(i, colKey) ? i.next : "";
-    const f = COLLECTIONS[colKey].fields.find(x => x.label === h0); if (!f || f.sold && !i.sold) return "";
+    const f = COLLECTIONS[colKey].fields.find(x => x.label === h0); if (!f || (f.sold || f.loan) && !showsField(f, i)) return "";
     return MONEY.has(f.k) ? amountIn(i, f.k, shownCur(i)) : i[f.k];
   };
   return "\ufeff" + [head.map(csvCell).join(","), ...entries.map(({ colKey, item }) => head.map(h0 => csvCell(cell(colKey, item, h0))).join(","))].join("\r\n") + "\r\n";
@@ -1919,15 +1960,15 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
   const rows = parseCSV(text);
   if (rows.length < 2) { toast("That file has no rows under its header", true); return; }
   const norm = t => String(t || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
-  const heads = rows[0].map(norm), wishAt = heads.indexOf("wishlist"), soldAt = heads.indexOf("sold"), coverAt = heads.indexOf("cover"), photosAt = heads.indexOf("photos");
+  const heads = rows[0].map(norm), wishAt = heads.indexOf("wishlist"), soldAt = heads.indexOf("sold"), borrowedAt = heads.indexOf("borrowed"), coverAt = heads.indexOf("cover"), photosAt = heads.indexOf("photos");
   // which tab a row belongs to: its Section cell (name or key), else the open one
   const byCol = {}; for (const [k, c] of Object.entries(COLLECTIONS)) { byCol[norm(k)] = k; byCol[norm(c.label)] = k; byCol[norm(c.one)] = k; byCol[norm(c.many || "")] = k; }
-  byCol.movies = "movies"; byCol.tv = "movies"; byCol.movie = "movies"; byCol.book = "books"; byCol.game = "games"; byCol.console = "consoles"; byCol.album = byCol.vinyl = byCol.cd = "music"; byCol.comics = byCol.manga = "comics"; delete byCol[""];
+  byCol.movies = "movies"; byCol.tv = "movies"; byCol.movie = "movies"; byCol.book = "books"; byCol.game = "games"; byCol.console = "consoles"; byCol.album = byCol.vinyl = byCol.cd = "music"; byCol.comics = byCol.comic = byCol.manga = byCol.comicsmanga = byCol.comicsandmanga = "comics"; delete byCol[""];
   // files saved before there could be several collections had the section in their Collection column
   let colAt = heads.indexOf("section"), listAt = heads.indexOf("collection");
   if (colAt < 0 && listAt >= 0 && rows.slice(1).every(r => !String(r[listAt] || "").trim() || byCol[norm(r[listAt])])) { colAt = listAt; listAt = -1; }
   const listFor = name => { name = String(name || "").trim().slice(0, 40); if (!name) return intoList(); if (/^collection$/i.test(name)) return ""; return lib.lists.find(l => l.name.toLowerCase() === name.toLowerCase())?.id || addList(name); };
-  const same = (colKey, i) => dupKey(colKey, i) + (i.wish ? "|w" : i.sold ? "|s" : "");
+  const same = (colKey, i) => dupKey(colKey, i) + (i.wish ? "|w" : i.sold ? "|s" : i.borrowed ? "|b" : "");
   const maps = {};
   const fieldMap = colKey => maps[colKey] ||= (() => {
     const m = new Map(); for (const f of COLLECTIONS[colKey].fields) { m.set(norm(f.label), f); m.set(norm(f.k), f); }
@@ -1942,8 +1983,8 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
   };
   const bringPhotos = async (item, r) => {         // the same for its photos
     if (!zip || photosAt < 0 || picturesOf(item).length > (item.cover ? 1 : 0)) return;
-    for (const name of String(r[photosAt] || "").split(/\s*;\s*/).filter(Boolean)) { const get = zip.get("photos/" + name); if (!get) continue;
-      try { const bytes = await get(); (await createImageBitmap(new Blob([bytes]))).close(); const own = `${item.id}-p${uid()}.${/\.(webp|png)$/i.exec(name)?.[1].toLowerCase() || "jpg"}`; await Store.putCover(own, bytes); item.photos = [...(item.photos || []), own]; photos++; } catch (e) { /* not a picture */ } }
+    for (const [name, kind] of String(r[photosAt] || "").split(/\s*;\s*/).filter(Boolean).map(t => t.split(/:\s+/)).map(t => [t.pop(), t[0]])) { const get = zip.get("photos/" + name); if (!get) continue;
+      try { const bytes = await get(); (await createImageBitmap(new Blob([bytes]))).close(); const own = `${item.id}-p${uid()}.${/\.(webp|png)$/i.exec(name)?.[1].toLowerCase() || "jpg"}`; await Store.putCover(own, bytes); item.photos = [...(item.photos || []), own]; if (kind) setKind(item, own, kind); photos++; } catch (e) { /* not a picture */ } }
   };
   for (const r of rows.slice(1)) {
     if (!r.some(c => String(c).trim())) continue;
@@ -1960,6 +2001,7 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
     if (!item.title) { untitled++; continue; }
     for (const k of ["price", "value", "target", "soldFor", "soldCosts"]) if (known(item[k])) item[k + "Cur"] = item.keepCur || ui.money.cur;
     if (soldAt >= 0 && /^(yes|y|true|1|x|sold)$/i.test(String(r[soldAt] || "").trim())) item.sold = true;
+    else if (borrowedAt >= 0 && /^(yes|y|true|1|x|borrowed)$/i.test(String(r[borrowedAt] || "").trim())) item.borrowed = true;
     else if (wishAt >= 0 ? /^(yes|y|true|1|x|wishlist)$/i.test(String(r[wishAt] || "").trim()) : ui.shelf === "wish") item.wish = true;
     else putIn(item, listAt >= 0 ? listFor(r[listAt]) : intoList());
     // what was here before the import, so each row matches one item and two copies of a game stay two
@@ -1967,7 +2009,7 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
     const twin = here.get(same(colKey, item))?.shift(); if (twin) { dup++; if (item.list && !listOf(twin)) putIn(twin, item.list); await bringCover(twin, r); await bringPhotos(twin, r); continue; }
     await bringCover(item, r); await bringPhotos(item, r); lib[colKey].push(item); fresh.push({ colKey, item }); counts[colKey] = (counts[colKey] || 0) + 1;
   }
-  for (const at of [colAt, listAt, wishAt, soldAt, zip ? coverAt : -1, zip ? photosAt : -1]) if (at >= 0) used.add(at);
+  for (const at of [colAt, listAt, wishAt, soldAt, borrowedAt, zip ? coverAt : -1, zip ? photosAt : -1]) if (at >= 0) used.add(at);
   // a file of every tab has columns that only some of them use: only a name no tab knows is worth mentioning
   const ignored = rows[0].filter((h0, i) => !used.has(i) && String(h0).trim() && !Object.keys(COLLECTIONS).some(k => fieldMap(k).has(norm(h0))));
   const added = Object.values(counts).reduce((a, b) => a + b, 0);
@@ -2151,7 +2193,7 @@ const ListMenu = (() => {
     f.addEventListener("submit", e => {
       e.preventDefault(); const name = input.value.trim().replace(/\s+/g, " ");
       if (!name) { note.textContent = "Type a name first."; return; }
-      if (name.toLowerCase() !== value.toLowerCase() && [...lib.lists.map(l => l.name), "Wishlist", "Collection", "Sold"].some(n => n.toLowerCase() === name.toLowerCase())) { note.textContent = "That name is taken."; return; }
+      if (name.toLowerCase() !== value.toLowerCase() && [...lib.lists.map(l => l.name), "Wishlist", "Collection", "Loans", "Sold"].some(n => n.toLowerCase() === name.toLowerCase())) { note.textContent = "That name is taken."; return; }
       done(name);
     });
     setTimeout(() => { input.focus(); input.select(); }, 0);
@@ -2307,8 +2349,8 @@ const Pick = (() => {
   $("pick-start").addEventListener("click", async () => { setStatus(item, FLOW[ui.col].now); renumber(queue()); dlg.close(); await persist(); render(); toast(`${item.title} is in ${FLOW[ui.col].nowT}`); });
 })();
 $("got-it").addEventListener("click", async () => {
-  const item = current(); if (!item?.wish) return;
-  delete item.wish; item.boughtOn = today(); putIn(item, "");
+  const item = current(); if (!item?.wish && !item?.borrowed) return;
+  delete item.wish; endLoan(item); item.boughtOn = today(); putIn(item, "");
   await persist(); closePanel(); render();
   toast(`${item.title} moved to your collection. Add what you paid in its panel.`);
 });
@@ -2345,7 +2387,7 @@ const Sale = (() => {
   $("sale-form").addEventListener("submit", async e => {
     e.preventDefault(); const cur = ui.money.cur, got = shares(val("for"), cur), costs = shares(val("costs"), cur), on = $("sale-on").value, to = $("sale-to").value.trim(), l = list; if (!l.length) return; list = [];
     l.forEach((i, n) => {
-      i.sold = true;
+      i.sold = true; endLoan(i);
       for (const [k, v] of [["soldFor", got[n]], ["soldCosts", costs[n]]]) if (v === undefined) { delete i[k]; delete i[k + "Cur"]; } else { i[k] = v; i[k + "Cur"] = cur; }
       for (const [k, v] of [["soldOn", on], ["soldTo", to]]) if (v) i[k] = v; else delete i[k];
     });
@@ -2364,6 +2406,43 @@ $("sell").addEventListener("click", () => { const i = current(); if (i) Sale.ope
 $("unsell").addEventListener("click", () => { const i = current(); if (i?.sold) Sale.back([i]); });
 $("bulk-sell").addEventListener("click", () => Sale.open(pickedNow()));
 $("bulk-unsell").addEventListener("click", () => Sale.back(pickedNow()));
+/* ---------- loans: "Lend…" in the panel, or for several in the List, asks who, since when and when it's due back. A lent
+   item stays in Collection and its totals, and shows in Loans too. Something borrowed is added in Loans; it isn't yours, so it
+   counts nowhere else. Once it's given back it leaves the library, and Undo brings it back. ---------- */
+function endLoan(i) { for (const k of ["borrowed", ...LOAN.map(f => f.k)]) delete i[k]; }
+const Loans = (() => {
+  const dlg = $("loan"); let list = [];
+  function open(l) {
+    if (!l.length) return; list = l; const people = [...new Set(Object.keys(COLLECTIONS).flatMap(c => lib[c].flatMap(i => [i.lentTo, i.borrowedFrom])).filter(Boolean))];
+    $("loan-title").textContent = l.length === 1 ? `Lend ${l[0].title}` : `Lend ${l.length} ${COLLECTIONS[ui.col].many || COLLECTIONS[ui.col].label.toLowerCase()}`;
+    $("loan-to").value = ""; $("loan-on").value = today(); $("loan-due").value = ""; $("loan-people").replaceChildren(...people.slice(0, 40).map(v => h("option", { value: v })));
+    dlg.showModal(); $("loan-to").focus();
+  }
+  $("loan-form").addEventListener("submit", async e => {
+    e.preventDefault(); const to = $("loan-to").value.trim(), on = $("loan-on").value, due = $("loan-due").value, l = list; if (!to || !l.length) { $("loan-to").focus(); return; } list = [];
+    for (const i of l) { i.lentTo = to; delete i.example; for (const [k, v] of [["lentOn", on], ["dueOn", due]]) if (v) i[k] = v; else delete i[k]; }
+    dlg.close(); const one = ui.sel; endBulk(); await persist(); if (one) openPanel(one); toast(`${l.length === 1 ? l[0].title : l.length} lent to ${to}${due ? `, due back ${day(due)}` : ""}`);
+  });
+  async function back(l) {
+    const gone = l.filter(isBorrowed), mine = l.filter(isLent); if (!gone.length && !mine.length) return;
+    flushEdit(); for (const i of mine) endLoan(i);
+    if (gone.length) Trash.take(ui.col, gone);
+    const keepOpen = ui.shelf === "owned" && ui.sel; if (ui.sel) closePanel(); endBulk(); await persist(); if (keepOpen) openPanel(keepOpen);
+    const name = x => x.length === 1 ? x[0].title : String(x.length), text = [mine.length && `${name(mine)} ${mine.length === 1 ? "is" : "are"} back`, gone.length && `Gave back ${name(gone)}`].filter(Boolean).join(" · ");
+    gone.length ? Trash.said(text) : toast(text);
+  }
+  // at the start: what's due today or late. Said once, until that changes
+  function announce() {
+    const due = Object.keys(COLLECTIONS).flatMap(c => lib[c].filter(i => onLoan(i) && i.dueOn && i.dueOn <= today())), sig = due.map(i => i.id + i.dueOn).sort().join();
+    if (sig === (ui.money.loansSeen || "")) return; ui.money.loansSeen = sig; keepUi(); if (!due.length) return;
+    toast(due.length === 1 ? `${due[0].title}: ${loanText(due[0])}` : `${due.length} loans are due back`, false, { label: "Show", run: () => { if (!lib[ui.col].some(i => due.includes(i))) ui.col = Object.keys(COLLECTIONS).find(c => lib[c].includes(due[0])); showShelf("loans"); } });
+  }
+  return { open, back, announce };
+})();
+$("lend").addEventListener("click", () => { const i = current(); if (i) Loans.open([i]); });
+$("returned").addEventListener("click", () => { const i = current(); if (i) Loans.back([i]); });
+$("bulk-lend").addEventListener("click", () => Loans.open(pickedNow()));
+$("bulk-returned").addEventListener("click", () => Loans.back(pickedNow()));
 function announceTargets() {
   const hits = Object.keys(COLLECTIONS).flatMap(c => lib[c].filter(reached));
   if (!hits.length) return;
@@ -2521,7 +2600,7 @@ function renderStats() {
   $("stats").style.cssText = `--st-cols:${cols};--st-row:${high.toFixed(1)}px;--st-span:${Box.span}`; Box.drawn = main.clientWidth + "x" + main.clientHeight;
   const madeTile = tile(total >= 0 ? "Profit made" : "Loss made", (total >= 0 ? "+" : "−") + m(Math.abs(total)), `on ${made.length} with both prices`, total >= 0 ? "pos" : "neg");
   if (gone) { $("stats").innerHTML = `<div class="st-tiles">${tile("Sold", String(all.length), sales.length ? `${owned0(ui.col)} still in the collection` : "")}${tile("Sales", m(sumIn("soldFor")), `${all.filter(i => known(i.soldFor)).length} with a price`)}${tile("Selling costs", m(sumIn("soldCosts")), `${all.filter(i => known(i.soldCosts)).length} with costs`)}${madeTile}</div><div class="st-grid">${charts().join("")}</div><div class="st-tip" id="st-tip" hidden></div>`; return; }
-  $("stats").innerHTML = `<div class="st-tiles">${tile(col.label, String(all.length), wish.length ? `${wish.length} on the wishlist${hit ? `, ${hit} at target` : ""}` : "")}${tile("Spent", m(sumIn("price")), `${all.filter(i => known(i.price)).length} with a price`)}${tile("Worth now", m(sumIn("value")), `${all.filter(i => known(i.value)).length} with a current value`)}${tile(profit >= 0 ? "Profit" : "Loss", (profit >= 0 ? "+" : "−") + m(Math.abs(profit)), `on ${withBoth.length} with both prices${made.length && ui.list === "all" ? ` · sold: ${signed(roundIn(total, cur))}` : ""}`, profit >= 0 ? "pos" : "neg")}</div>
+  $("stats").innerHTML = `<div class="st-tiles">${tile(col.label, String(all.length), [wish.length && `${wish.length} on the wishlist${hit ? `, ${hit} at target` : ""}`, all.filter(isLent).length && `${all.filter(isLent).length} lent out`].filter(Boolean).join(" · "))}${tile("Spent", m(sumIn("price")), `${all.filter(i => known(i.price)).length} with a price`)}${tile("Worth now", m(sumIn("value")), `${all.filter(i => known(i.value)).length} with a current value`)}${tile(profit >= 0 ? "Profit" : "Loss", (profit >= 0 ? "+" : "−") + m(Math.abs(profit)), `on ${withBoth.length} with both prices${made.length && ui.list === "all" ? ` · sold: ${signed(roundIn(total, cur))}` : ""}`, profit >= 0 ? "pos" : "neg")}</div>
     <div class="st-grid">${charts().join("")}</div>
     <div class="st-tip" id="st-tip" hidden></div>`;
 }
@@ -2562,7 +2641,7 @@ function renderBulk() {
   drawTagList(); $("bulk-apply").textContent = `Apply to ${n}`;
   $("bulk-undo").hidden = !bulkUndo;
   $("bulk-delete").textContent = $("bulk-delete").classList.contains("armed") ? `Click again to delete ${n}` : `Delete ${n}`;
-  $("bulk-list-wrap").hidden = !lib.lists.length || ui.shelf !== "owned"; $("bulk-sell").hidden = ui.shelf !== "owned"; $("bulk-queue").hidden = !hasBoard(); $("bulk-unsell").hidden = ui.shelf !== "sold";
+  $("bulk-list-wrap").hidden = !lib.lists.length || ui.shelf !== "owned"; $("bulk-sell").hidden = $("bulk-lend").hidden = ui.shelf !== "owned"; $("bulk-returned").hidden = ui.shelf !== "loans"; $("bulk-queue").hidden = !hasBoard(); $("bulk-unsell").hidden = ui.shelf !== "sold";
   const sig = lib.lists.map(l => l.id + l.name).join("|");
   if ($("bulk-list").dataset.sig !== sig) { $("bulk-list").replaceChildren(h("option", { value: "", textContent: "Leave as it is" }), ...lib.lists.map(l => h("option", { value: l.id, textContent: l.name })), h("option", { value: "none", textContent: "None" })); $("bulk-list").dataset.sig = sig; }
 }
@@ -2638,7 +2717,7 @@ const PC_API = "https://www.pricecharting.com/api/product";
 const pcPriceKey = i => /sealed/i.test(i.completeness || "") || i.condition === "Sealed" ? "new-price" : /complete in box/i.test(i.completeness || "") ? "cib-price" : "loose-price";
 const PriceUpdates = (() => {
   let timer = 0, running = false;
-  const tracked = () => ["games", "consoles"].flatMap(c => lib[c]).filter(i => i.pcId && !i.sold && i.valueAuto !== false);
+  const tracked = () => ["games", "consoles"].flatMap(c => lib[c]).filter(i => i.pcId && !i.sold && !i.borrowed && i.valueAuto !== false);
   const oldest = () => tracked().map(i => i.valueOn).filter(Boolean).sort()[0];
   const daysSince = d => d ? Math.floor((Date.parse(today()) - Date.parse(d)) / 864e5) : Infinity;
   function remind(force) {
@@ -2858,15 +2937,17 @@ $("search-on").addEventListener("click", async e => {
    one for the item's own platform and region. Movies, series and consoles: Wikipedia, with the details from Wikidata and
    series posters from TVmaze. Books: Open Library. Music and comics have their own, below. A lookup fills empty fields (what you typed is never overwritten) and
    brings the cover when the item has none, or has one that an earlier lookup brought. ---------- */
+let askBusy = null;                             // told the host when a service says it's busy, for the note in the panel
 const askAt = new Map();                        // each service gets one request at a time, with a pause between them
-async function ask(url, { auth, body } = {}) {
+async function ask(url, { auth, body, tries } = {}) {
   const host = new URL(url).host, gap = /musicbrainz|comics\.org/.test(host) ? 1100 : /wiki|anilist/.test(host) ? 900 : /themoviedb|thetvdb|omdbapi/.test(host) ? 60 : 400;
   const run = (askAt.get(host) || Promise.resolve()).then(async () => {
     for (let go = 0; ; go++) {
       try { const r = JSON.parse(await Store.fetchText(url, auth, body)); await new Promise(ok => setTimeout(ok, gap)); return r; }
       catch (e) {
         const waits = host === "www.comics.org" ? [] : host === "musicbrainz.org" ? [1500, 2000, 3000, 4000, 6000, 8000] : [4000, 12000, 30000];       // MusicBrainz often says it's busy, for a moment
-        if (go >= waits.length || !/^(Error: )?(429|5\d\d)/.test(String(e.message || e))) throw e;      // busy: wait, then ask again
+        if (go >= Math.min(waits.length, tries ?? 99) || !/^(Error: )?(429|5\d\d)/.test(String(e.message || e))) throw e;      // busy: wait, then ask again
+        askBusy?.(host);
         await new Promise(ok => setTimeout(ok, waits[go]));
       }
     }
@@ -3048,7 +3129,27 @@ async function findBooks(item) {
 }
 /* Music: MusicBrainz, with covers from the Cover Art Archive. A title is first an album (artist, year, cover, genre); with
    a format or a catalogue number its pressings are offered too, and a barcode names the pressing itself. */
-const mb = path => ask("https://musicbrainz.org/ws/2/" + path.replace("?", "?fmt=json&"));
+const mb = path => ask("https://musicbrainz.org/ws/2/" + path.replace("?", "?fmt=json&"), { tries: 3 });
+/* MusicBrainz turns requests away when it's busy, at times for minutes. Then Deezer is asked: it knows the album, its
+   year, genre and cover, but no pressings. MusicBrainz is left alone for a minute after that. */
+let mbBusyUntil = 0;
+async function viaDeezer(item) {
+  const dz = async path => { const r = await ask("https://api.deezer.com/" + path); if (r.error && r.error.code !== 800) throw new Error(r.error.message || "no answer"); return r; }, code = cleanCode(item.barcode), pic = (a, size) => /^https:\/\/[\w-]+\.dzcdn\.net\//.test(a[`cover_${size}`] || "") ? a[`cover_${size}`] : "";
+  const plainName = t => String(t || "").replace(/\s*[([][^)\]]*\b(remaster(ed)?|remix|mix|version|edition|deluxe|anniversary|expanded)\b[^)\]]*[)\]]/gi, "").trim();
+  const entry = (a, score) => { const name = plainName(a.title), artist = a.artist?.name || "", r = { title: name, score, known: 0, exact: score === 1, detail: [artist, a.title !== name && a.title.slice(name.length).trim(), a.record_type !== "album" && a.record_type].filter(Boolean).join(" · "), thumb: pic(a, "medium"), image: pic(a, "xl") || pic(a, "big"), fields: { artist }, from: "Deezer" };
+    r.more = async () => { const d = a.release_date && a.genres ? a : await dz("album/" + a.id), year = Number(String(d.release_date || "").slice(0, 4)); if (year > 1900 && a.title === name) r.fields.year = year; r.fields.genre = (d.genres?.data || []).map(g => g.name).slice(0, 2).join(", ") || undefined; }; return r; };
+  if (code.length >= 8) { const a = await dz("album/upc:" + code); if (a.id) return { list: [entry(a, 1)], sure: true }; if (!item.title) return { list: [], sure: false }; }
+  const ways = albumAsk(item), got = new Map(); for (const a of ways) for (const x of (await dz("search/album?limit=25&q=" + enc([a.artist, a.title].filter(Boolean).join(" ")))).data || []) got.set(x.id, x);
+  const list = [...got.values()].map(x => entry(x, Math.max(...ways.map(a => likeness(a.title, plainName(x.title)) - (a.artist ? (1 - likeness(a.artist, x.artist?.name || "")) / 2 : 0) - (plainName(x.title) === x.title ? 0 : .02) - (x.record_type === "album" ? 0 : .02))))).filter(r => r.score >= .4).sort((x, y) => y.score - x.score).slice(0, 10);
+  return { list, sure: list.length > 0 && list[0].score === 1 && ways.some(a => a.artist) && !(list[1]?.score === 1) };
+}
+async function findMusic(item) {
+  let why = null;
+  if (Date.now() > mbBusyUntil) try { return await askMusicBrainz(item); } catch (e) { why = e; mbBusyUntil = Date.now() + 60000; }
+  const got = await viaDeezer(item).catch(e => { throw why || e; });
+  if (!got.list.length) throw Object.assign(new Error("MusicBrainz is busy, and Deezer doesn't know this one. Try again in a minute."), { plain: true });
+  return { ...got, trouble: item.format || item.catno ? "MusicBrainz is busy, so no pressings this time, only the album" : "" };
+}
 const quoted = t => `"${String(t).replace(/["\\]/g, " ").trim()}"`;
 const DISC = [[/cassette/i, "Cassette"], [/sacd/i, "SACD"], [/minidisc/i, "MiniDisc"], [/8-track/i, "8-track"], [/shellac/i, "78 rpm"], [/vinyl/i, "Vinyl"], [/blu-?ray/i, "Blu-ray"], [/dvd/i, "DVD"], [/cd/i, "CD"]];
 const discKind = t => DISC.find(([re]) => re.test(t || ""))?.[1] || "";
@@ -3068,7 +3169,7 @@ function albumAsk(item) {                        // "Artist - Album" and "Album 
   if (!item.artist) { const a = t.match(/^(.+?)\s+[-–—]\s+(.+)$/), b = t.match(/^(.+)\s+by\s+(.+)$/i); if (a) out.unshift({ title: a[2], artist: a[1] }); if (b) out.unshift({ title: b[1], artist: b[2] }); }
   return out;
 }
-async function findMusic(item) {
+async function askMusicBrainz(item) {
   const code = cleanCode(item.barcode); let list = [];
   if (code.length >= 8) { list = ((await mb(`release?limit=10&query=barcode:${code}`)).releases || []).map(pressing); for (const r of list) r.score = 1; if (list.length === 1) return { list, sure: true }; }
   const byCode = list.length > 0, ways = albumAsk(item), sure1 = !!item.artist;      // every way to read it, in one question
@@ -3339,7 +3440,7 @@ async function fillFrom(item, r, colKey, picked) {
 function refreshPanel(item) {
   const col = COLLECTIONS[ui.col];
   $("fields").replaceChildren(...panelFields(item));
-  $("got-it").hidden = !item.wish || ui.isNew; $("sell").hidden = !isOwned(item) || ui.isNew; $("unsell").hidden = !item.sold || ui.isNew; queueButton(item);
+  footButtons(item);
   drawCover(item);
   $("photo-clear").hidden = !item.cover; Photos.draw();
   $("panel-title").textContent = item.title || (ui.isNew ? `New ${col.one}` : "Untitled"); drawTwin();
@@ -3397,6 +3498,7 @@ async function lookupItem(item, colKey, auto) {
   $("lookup-results").replaceChildren();
   if (colKey === "games" && !await GameList.isReady()) { note(""); if (here()) GameList.prompt($("lookup-results"), () => { if (here()) lookupItem(item, colKey, auto); }); return; }
   const btn = $("lookup-btn"); btn.disabled = true; note("Searching…");
+  askBusy = host => note(`${{ "musicbrainz.org": "MusicBrainz", "openlibrary.org": "Open Library", "en.wikipedia.org": "Wikipedia" }[host] || host} is busy, trying again…`);
   try {
     const { list, sure, why, trouble } = await findFor(colKey, item);
     if (trouble) toast(trouble, true);
@@ -3405,7 +3507,7 @@ async function lookupItem(item, colKey, auto) {
     if (here()) showMatches(list, item, colKey);
     if (here() && !list.length) await offerTabs(item, colKey, why);
   } catch (e) { note(lookupTrouble(e, "The lookup didn't work (offline?): ")); }
-  finally { btn.disabled = false; }
+  finally { btn.disabled = false; askBusy = null; }
 }
 $("lookup-btn").addEventListener("click", () => {
   const item = current();
@@ -3459,9 +3561,9 @@ const Batch = (() => {
       const lines = area.value.split(/\r?\n/).map(l => l.trim()).filter(Boolean); if (!lines.length) { say("Type or paste at least one title."); area.focus(); return; }
       const here = new Set(lib[colKey].filter(i => !i.sold).map(i => dupKey(colKey, i)));
       search(lines.map(l => { const d = readLine(l, colKey); if (colKey === "games" && !d.platform && plat.value) d.platform = plat.value;
-        const item = { id: uid(), added: today(), ...d, ...(ui.shelf === "wish" ? { wish: true } : putIn({}, intoList())) }, k = dupKey(colKey, item), dup = here.has(k); here.add(k); return { colKey, item, dup }; }));
+        const item = { id: uid(), added: today(), ...d, ...(ui.shelf === "wish" || ui.shelf === "loans" ? newHere() : putIn({}, intoList())) }, k = dupKey(colKey, item), dup = here.has(k); here.add(k); return { colKey, item, dup }; }));
     });
-    body.replaceChildren(h("p", { className: "hint", textContent: `One title on each line.${colKey === "games" ? " A platform can follow it, such as (PS2); the others get the one chosen here." : colKey === "movies" ? " A year in brackets helps with remakes." : colKey === "music" ? " With the artist it finds the right one more often." : colKey === "comics" ? " # marks a single issue, Vol. a volume." : ""} They go to ${ui.shelf === "wish" ? "the wishlist" : listName(intoList())}, after you've seen what was found.` }),
+    body.replaceChildren(h("p", { className: "hint", textContent: `One title on each line.${colKey === "games" ? " A platform can follow it, such as (PS2); the others get the one chosen here." : colKey === "movies" ? " A year in brackets helps with remakes." : colKey === "music" ? " With the artist it finds the right one more often." : colKey === "comics" ? " # marks a single issue, Vol. a volume." : ""} They go to ${ui.shelf === "wish" ? "the wishlist" : ui.shelf === "loans" ? "Loans, as borrowed" : listName(intoList())}, after you've seen what was found.` }),
       area, ...(colKey === "games" ? [h("label", { className: "check" }, "Platform ", plat)] : []));
     foots(btn("Cancel", "quiet", () => dlg.close()), go); area.focus();
   }
@@ -3552,9 +3654,9 @@ const Batch = (() => {
     const rest = raw.replace(new RegExp(p.replace(/[|]/g, "\\|"), "i"), " ").replace(/\b(sony|microsoft|nintendo|sega|video ?game|gaming|console|system|playstation)\b/ig, " ").replace(/\s+/g, " ").replace(/^[\s\-–:,]+|[\s\-–:,]+$/g, "");
     return { title: p, ...(rest && rest.length < 40 ? { edition: rest } : {}) };
   }
-  const KIND = { games: "Game", consoles: "Console", movies: "Movie or series", music: "Music", books: "Book", comics: "Comic or manga" };
+  const KIND = { games: "Game", consoles: "Console", movies: "Movie or series", music: "Music", books: "Book", comics: "Graphic novel" };
   let scans = [], tab = "games", working = false, cam = null, camSeen = new Map(), audio;
-  const keepScans = () => { try { localStorage.setItem("ma-scan", JSON.stringify(scans.map(r => ({ code: r.code, colKey: r.colKey, fixed: r.fixed, typed: r.typed, copy: r.copy, wish: r.wish, list: r.list })))); } catch (e) {} };
+  const keepScans = () => { try { localStorage.setItem("ma-scan", JSON.stringify(scans.map(r => ({ code: r.code, colKey: r.colKey, fixed: r.fixed, typed: r.typed, copy: r.copy, wish: r.wish, loan: r.loan, list: r.list })))); } catch (e) {} };
   const showing = () => mode === "scan" && dlg.open;
   function beep(good) {
     if (!ui.scan.sound) return;
@@ -3562,7 +3664,7 @@ const Batch = (() => {
       for (const [f, at] of good ? [[1250, 0]] : [[330, 0], [250, .13]]) { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at; o.frequency.value = f; g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .11); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .12); } } catch (e) {}
   }
   function freshItem(r) {
-    const item = { id: uid(), added: today(), title: r.typed || "", [r.colKey === "books" || r.colKey === "comics" && isIsbn(r.code) ? "isbn" : "barcode"]: r.code, ...(r.wish ? { wish: true } : putIn({}, r.list)) };
+    const item = { id: uid(), added: today(), title: r.typed || "", [r.colKey === "books" || r.colKey === "comics" && isIsbn(r.code) ? "isbn" : "barcode"]: r.code, ...(r.wish ? { wish: true } : r.loan ? { borrowed: true, borrowedOn: today() } : putIn({}, r.list)) };
     const f = r.named && !r.typed ? r.named : null;
     if (f) { Object.assign(item, r.colKey === "movies" ? filmName(f.raw || f.title) : r.colKey === "music" && f.raw ? (({ title, fields }) => ({ title, ...(fields.artist ? { artist: fields.artist } : {}), ...(fields.format ? { format: fields.format } : {}) }))(albumName(f.raw)) : r.colKey === "consoles" ? consoleName(f) : { title: r.colKey === "games" ? f.title : f.raw || f.title });
       for (const [k, v] of Object.entries(f.fields)) if (k !== "barcode" && k !== "isbn" && COLLECTIONS[r.colKey].fields.some(x => x.k === k) || ["pcId", "valueAuto", "valueCur", "valueOn"].includes(k)) item[k] = v; }
@@ -3630,7 +3732,7 @@ const Batch = (() => {
     if (!goodCode(code)) { note.textContent = code.length < 8 ? `${code}: too short for a barcode` : `${code}: misread or mistyped, the last digit doesn't fit. Scan it again.`; note.classList.add("warn"); beep(false); return; }
     note.classList.remove("warn"); const twin = !copy && scans.find(r => sameCode(r.code) === sameCode(code));
     if (twin) { twin.twice = true; note.textContent = `${code} was scanned already. Two copies? Press “Add a second copy” in its row.`; drawScan(twin); twin.el.scrollIntoView({ block: "nearest" }); beep(false); return; }
-    const r = { code, colKey: isIsbn(code) ? (tab === "comics" ? "comics" : "books") : tab, copy: !!copy, wish: ui.shelf === "wish", list: intoList(), matches: [], at: -1, done: false };
+    const r = { code, colKey: isIsbn(code) ? (tab === "comics" ? "comics" : "books") : tab, copy: !!copy, wish: ui.shelf === "wish", loan: ui.shelf === "loans", list: intoList(), matches: [], at: -1, done: false };
     scans.unshift(r); note.textContent = `${code} scanned`; body.querySelector(".batch-list").prepend(drawScan(r)); keepScans(); tally(); pump();
   }
   function camOff() { try { cam?.reset(); } catch (e) {} cam = null; camSeen.clear(); const v = $("many-video"); if (v) v.hidden = true; const b = $("many-cam"); if (b) b.textContent = "Use the camera"; }

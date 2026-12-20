@@ -1,6 +1,6 @@
 # Hako (箱, "box"; until 0.9.0 named Memory Archive)
 
-One portable desktop app, **Hako**, for physical collections: Games, Consoles, Movies & TV, Music, Books and Comics, each its own
+One portable desktop app, **Hako**, for physical collections: Games, Consoles, Movies & TV, Music, Books and Graphic novels, each its own
 collection inside the app, switched with a tab at the top. Name from Kingdom Hearts (Castle Oblivion / Re:coded).
 Changed 2026-11-06 (evening): one app instead of two (Games and Books apps), so there is one thing to install, move and
 back up.
@@ -81,3 +81,8 @@ back up.
   in `photos`; the cover stays one picture, and a photo used as the cover is copied. Music fills in the album by itself; pressings
   are only offered, because guessing the wrong one would put wrong facts in. The Grand Comics Database allows a limited
   number of questions an hour, so its answers are kept while the app is open and it's left alone for half an hour once it says stop.
+- 2026-12-20 (0.13.0): Loans is one view for both directions, because the question is the same: what has to go back, and when. A lent item
+  is still owned (`lentTo`), so it stays in Collection and its totals; a borrowed one (`borrowed: true`) counts nowhere else and leaves
+  the library when it's returned. What a photo is of is kept in `photoKinds`, by file name, with free text allowed. Deezer is only asked
+  when MusicBrainz fails, and its label and barcode are left out: they belong to the streaming release, not to the copy on the shelf.
+  Comics & manga became Graphic novels (the user's wording); the key in the library stays `comics`.

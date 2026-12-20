@@ -406,7 +406,7 @@ fn open_search(site: String, query: String) -> Result<(), String> {
 /// followed), at most 15 MB.
 #[tauri::command]
 async fn fetch_image(url: String) -> Result<Response, String> {
-    const HOSTS: [&str; 12] = [
+    const HOSTS: [&str; 13] = [
         "image.tmdb.org",
         "artworks.thetvdb.com",
         "images.launchbox-app.com",
@@ -419,6 +419,7 @@ async fn fetch_image(url: String) -> Result<Response, String> {
         "coverartarchive.org",
         "files1.comics.org",
         "s4.anilist.co",
+        "dzcdn.net",
     ];
     let host = url
         .strip_prefix("https://")
@@ -453,7 +454,7 @@ async fn fetch_image(url: String) -> Result<Response, String> {
 /// the request is a POST: TheTVDB's login, AniList's questions.
 #[tauri::command]
 async fn fetch_text(url: String, auth: Option<String>, body: Option<String>) -> Result<String, String> {
-    const HOSTS: [&str; 17] = [
+    const HOSTS: [&str; 18] = [
         "api.themoviedb.org",
         "api4.thetvdb.com",
         "www.omdbapi.com",
@@ -462,6 +463,7 @@ async fn fetch_text(url: String, auth: Option<String>, body: Option<String>) -> 
         "api.tvmaze.com",
         "openlibrary.org",
         "musicbrainz.org",
+        "api.deezer.com",
         "www.comics.org",
         "graphql.anilist.co",
         "www.pricecharting.com",

@@ -3,7 +3,7 @@
 <img src="packaging/art/hako.png" alt="箱 HAKO" width="320">
 
 A portable desktop app for cataloguing physical collections: games, consoles, movies and TV, music,
-books, comics and manga. The library is one folder, so it can be moved, backed up or given to someone as a whole. Works offline; looking up titles and covers online
+books and graphic novels. The library is one folder, so it can be moved, backed up or given to someone as a whole. Works offline; looking up titles and covers online
 is optional.
 
 Windows, macOS and Linux. Built with [Tauri 2](https://tauri.app) (Rust) and a plain HTML/CSS/JS interface.
@@ -11,7 +11,7 @@ Windows, macOS and Linux. Built with [Tauri 2](https://tauri.app) (Rust) and a p
 Design decisions: [DESIGN.md](DESIGN.md) · what changed: [CHANGELOG.md](CHANGELOG.md) · stage: pre-alpha, versions with `tools/version.py`
 
 Titles, covers and details come from services that are free to ask, each with its own rules: Wikipedia and Wikidata, TVmaze,
-[MusicBrainz](https://musicbrainz.org) and the Cover Art Archive, [Open Library](https://openlibrary.org), the
+[MusicBrainz](https://musicbrainz.org) and the Cover Art Archive, Deezer, [Open Library](https://openlibrary.org), the
 [Grand Comics Database](https://www.comics.org) (CC BY-SA 4.0), AniList and the LaunchBox Games Database; with keys of your own
 also TMDB, TheTVDB, OMDb and PriceCharting.
 

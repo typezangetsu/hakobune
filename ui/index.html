@@ -18,15 +18,18 @@
     <button role="tab" type="button" data-col="movies" aria-selected="false">Movies &amp; TV <span class="n" id="n-movies"></span></button>
     <button role="tab" type="button" data-col="music" aria-selected="false">Music <span class="n" id="n-music"></span></button>
     <button role="tab" type="button" data-col="books" aria-selected="false">Books <span class="n" id="n-books"></span></button>
-    <button role="tab" type="button" data-col="comics" aria-selected="false">Comics <span class="n" id="n-comics"></span></button>
+    <button role="tab" type="button" data-col="comics" aria-selected="false">Graphic novels <span class="n" id="n-comics"></span></button>
   </div>
   <div class="shelf" role="group" aria-label="Show">
     <button type="button" role="radio" data-shelf="owned" aria-checked="true"><span id="list-name">Collection</span></button>
     <button type="button" class="more" id="list-menu-btn" aria-haspopup="true" aria-expanded="false" aria-label="Collections: switch, add, rename" title="Collections: switch, add, rename"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></button>
-    <button type="button" role="radio" data-shelf="wish" aria-checked="false">Wishlist <span class="n" id="n-wish"></span></button>
-    <button type="button" role="radio" data-shelf="sold" id="shelf-sold" aria-checked="false" hidden>Sold <span class="n" id="n-sold"></span></button>
   </div>
   <input id="q" class="search" type="search" placeholder="Search" aria-label="Search this collection" autocomplete="off" spellcheck="false">
+  <div class="shelf apart" role="group" aria-label="Show instead">
+    <button type="button" role="radio" data-shelf="wish" aria-checked="false">Wishlist <span class="n" id="n-wish"></span></button>
+    <button type="button" role="radio" data-shelf="loans" aria-checked="false" title="Lent out and borrowed">Loans <span class="n" id="n-loans"></span></button>
+    <button type="button" role="radio" data-shelf="sold" id="shelf-sold" aria-checked="false" hidden>Sold <span class="n" id="n-sold"></span></button>
+  </div>
   <div class="seg" role="radiogroup" aria-label="View">
     <button type="button" role="radio" data-view="wall" aria-checked="true" title="Wall"><svg class="i" aria-hidden="true"><use href="#i-wall"/></svg><span>Wall</span></button>
     <button type="button" role="radio" data-view="grid" aria-checked="false" title="Grid"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg><span>Grid</span></button>
@@ -75,7 +78,7 @@
       <div class="cover-actions">
         <label class="btn small">Choose cover…<input type="file" id="photo" accept="image/*" hidden></label>
         <button type="button" class="btn small quiet" id="photo-clear">Remove cover</button>
-        <label class="btn small quiet" title="Pictures of your own copy: the back, the disc, the box">Add photos…<span id="shots-n"></span><input type="file" id="shots-add" accept="image/*" multiple hidden></label>
+        <label class="btn small quiet" title="Pictures of your own copy: the back, the disc, the manual, a poster">Add photos…<span id="shots-n"></span><input type="file" id="shots-add" accept="image/*" multiple hidden></label>
       </div>
     </div>
     <div class="shots" id="shots" aria-label="Photos" hidden></div>
@@ -101,6 +104,8 @@
       <button type="button" class="btn small" id="got-it" hidden>I bought it</button>
       <button type="button" class="btn small" id="sell" hidden>Mark as sold…</button>
       <button type="button" class="btn small" id="queue" hidden></button>
+      <button type="button" class="btn small" id="lend" hidden>Lend…</button>
+      <button type="button" class="btn small" id="returned" hidden></button>
       <button type="button" class="btn small" id="unsell" hidden title="Not sold after all">Back in collection</button>
       <span class="saved" id="saved" aria-live="polite"></span>
       <button type="submit" class="btn primary" id="create">Add</button>
@@ -148,6 +153,8 @@
   <button type="button" class="btn small" id="bulk-lookup" title="Covers and details for the selected items">Look up…</button>
   <button type="button" class="btn small" id="bulk-queue">Add to Up next</button>
   <button type="button" class="btn small" id="bulk-sell">Mark as sold…</button>
+  <button type="button" class="btn small" id="bulk-lend">Lend…</button>
+  <button type="button" class="btn small" id="bulk-returned" hidden>Returned</button>
   <button type="button" class="btn small" id="bulk-unsell" hidden>Back in collection</button>
   <button type="button" class="btn small danger" id="bulk-delete">Delete</button>
   <button type="button" class="btn small quiet" id="bulk-done" title="Esc">Done</button>
@@ -181,10 +188,23 @@
   </form>
   <datalist id="sale-tos"></datalist>
 </dialog>
+<dialog class="scan sale" id="loan" aria-labelledby="loan-title">
+  <form class="scan-card" id="loan-form" autocomplete="off">
+    <h2 id="loan-title"></h2>
+    <div class="fields">
+      <label class="field wide"><span>Lent to</span><input id="loan-to" list="loan-people" maxlength="60" required></label>
+      <label class="field"><span>Lent on</span><input id="loan-on" type="date"></label>
+      <label class="field"><span>Due back (optional)</span><input id="loan-due" type="date"></label>
+    </div>
+    <div class="row"><span class="grow"></span><button type="button" class="btn small quiet" data-close>Cancel</button><button type="submit" class="btn small primary">Lend</button></div>
+  </form>
+  <datalist id="loan-people"></datalist>
+</dialog>
 <dialog class="scan shot" id="shot" aria-labelledby="shot-title">
   <div class="shot-card">
     <div class="pick-head"><h2 id="shot-title"></h2><span class="hint" id="shot-n" aria-live="polite"></span><button type="button" class="icon" data-close aria-label="Close (Esc)"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <div class="shot-pic"><img id="shot-img" alt=""></div>
+    <div class="shot-label"><span class="hint">Photo of</span><div id="shot-kinds" role="group" aria-label="What it's a photo of"></div><form id="shot-kind-form" autocomplete="off"><input id="shot-kind" maxlength="30" placeholder="Something else…" aria-label="Something else"></form></div>
     <div class="row"><button type="button" class="btn small" id="shot-prev">Previous</button><button type="button" class="btn small" id="shot-next">Next</button><span class="grow"></span><button type="button" class="btn small quiet danger" id="shot-remove">Remove</button><button type="button" class="btn small" id="shot-cover">Use as cover</button></div>
   </div>
 </dialog>
@@ -263,7 +283,7 @@
         <div class="opts"><label class="check"><input type="checkbox" id="auto-lookup"> Look up the cover and details when I add a title</label></div>
         <div id="game-list"></div>
         <div class="row"><button type="button" class="btn small" id="fill-covers"></button></div>
-        <p class="hint">Games: LaunchBox. Movies, series and consoles: Wikipedia, Wikidata, TVmaze. Music: MusicBrainz and the Cover Art Archive. Books: Open Library. Comics: Grand Comics Database, Open Library, AniList. Only titles are sent; games are matched on this computer.</p>
+        <p class="hint">Games: LaunchBox. Movies, series and consoles: Wikipedia, Wikidata, TVmaze. Music: MusicBrainz and the Cover Art Archive, or Deezer when those are busy. Books: Open Library. Graphic novels: Grand Comics Database, Open Library, AniList. Only titles are sent; games are matched on this computer.</p>
         <h4>Movies and series</h4>
         <p class="hint">TMDB has sharper posters, TheTVDB better series matches, OMDb the IMDb and Rotten Tomatoes ratings. Each needs your own key.</p>
         <div class="opts sources keys">

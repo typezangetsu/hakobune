@@ -6,6 +6,24 @@ the git tag `vX.Y.Z`. (Builds up to 0.4.0 were handed out under their dates, sho
 
 ## Unreleased
 
+## 0.13.0 pre-alpha (2026-12-20)
+
+### Added
+- Lending and borrowing. "Lend…" in an item's panel, or for several in the List, asks who, since when and, if you like, when it's
+  due back. Lent items stay in your collection, marked with who has them. Add something you've borrowed in the new Loans view; it
+  isn't counted as yours, and "I gave it back" takes it out again. Anything late is shown in red, and Hako says so once when it starts.
+- Photos can say what they're of: manual, poster, map, booklet and so on, with a list that fits each tab, or words of your own.
+  They're grouped by that in the panel, and search and the filter find them.
+- Deezer as a second source for music. MusicBrainz is often too busy to answer; Hako now says so while it tries again, then
+  takes the album, year, genre and cover from Deezer. Pressings still come only from MusicBrainz.
+
+### Changed
+- Comics is now called Graphic novels. Exports from 0.12.0 still import.
+- Wishlist, Loans and Sold sit next to the views, apart from your collections.
+
+### Fixed
+- A music lookup could stay on "Searching…" for half a minute and then fail.
+
 ## 0.12.0 pre-alpha (2026-12-20)
 
 ### Added
