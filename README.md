@@ -29,7 +29,8 @@ For Windows, macOS and Linux.
 Download the newest version from the [Releases page](../../releases). It's pre-alpha, so back up now and then
 (Settings → Import and export → Export everything with covers).
 
-- **Windows:** the `setup.exe` installs it; the `portable.exe` runs as is. It isn't signed yet, so Windows asks first:
+- **Windows:** the `setup.exe` installs it for you alone, no admin rights needed; the `.msi` installs it for everyone on the PC
+  (needs admin rights; for managed PCs and tools that expect an MSI); the `portable.exe` runs as is. It isn't signed yet, so Windows asks first:
   More info → Run anyway.
 - **macOS:** open the `.dmg` and drag Hakobune into Applications (one app for Intel and Apple silicon). It isn't notarized yet:
   the first time, System Settings → Privacy & Security → Open Anyway.

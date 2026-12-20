@@ -6,6 +6,9 @@ the git tag `vX.Y.Z`. (Builds up to 0.4.0 were handed out under their dates, sho
 
 ## Unreleased
 
+### Added
+- A Windows `.msi` next to the `setup.exe`, for installing for everyone on a PC or on managed PCs. Both use the same library.
+
 ## 0.14.0 pre-alpha (2026-12-20)
 
 ### Changed
