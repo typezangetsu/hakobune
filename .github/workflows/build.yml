@@ -1,11 +1,12 @@
 # Builds Hakobune for Windows, macOS (one universal app for Intel and Apple silicon) and Linux on every push to
-# main and on demand; the files are under the run's Artifacts. Actions are pinned to a commit, so a changed tag can't change the build. Releases (one per version, tag vX.Y.Z) are made on Forgejo from
-# those files, so a tag doesn't start a build here.
+# main and on demand; the files are under the run's Artifacts. Actions are pinned to a commit, so a changed tag can't change the build. Releases (one per version, tag vX.Y.Z) are made on GitHub and Forgejo
+# from those files, so a tag doesn't start a build here. Changes to the texts and the pacman recipe alone don't build.
 name: Build
 
 on:
   push:
     branches: [main]
+    paths-ignore: ['*.md', 'packaging/**']
   workflow_dispatch:
 
 permissions:

@@ -27,8 +27,8 @@ also TMDB, TheTVDB, OMDb and PriceCharting.
 
 ## Getting a build
 
-Every push to `main` builds on GitHub Actions; the files are under the run's **Artifacts**. Each version is released on Forgejo
-from those files.
+Download a version from the **Releases** page. Every push to `main` builds on GitHub Actions, and each version's files are
+put on Releases from that build.
 
 - Windows: the setup `.exe` installs it; the portable `.exe` runs as is. Not signed, so SmartScreen asks: More info → Run anyway.
 - macOS: the `.dmg` (one app for Intel and Apple silicon). Not notarized, so the first start needs System Settings → Privacy &
@@ -41,6 +41,11 @@ A portable copy keeps it in `Hakobune Data` next to the app. An installed one us
 (`space.zangetsu.memoryarchive`, from its first name, so that libraries stay where they are); the status bar shows which. In it: `library.json`, `library.json.bak` (the save before), `covers/`,
 `Exports/`, `Game list/`, and `Backups/`: one copy a day, and any version that was damaged or changed outside the app. To go back to a
 backup, close the app and put the copy in place of `library.json`.
+
+## Testing and helping
+
+Something broken or odd: open an issue with a screenshot, what you clicked, and the version from the bottom right corner.
+Changes are welcome as pull requests against `main`; say what it fixes and how you checked it.
 
 ## Working on it locally
 
