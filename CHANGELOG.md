@@ -6,6 +6,9 @@ the git tag `vX.Y.Z`. (Builds up to 0.4.0 were handed out under their dates, sho
 
 ## Unreleased
 
+### Changed
+- Wishlist, Loans and Sold are back next to your collections.
+
 ## 0.13.0 pre-alpha (2026-12-20)
 
 ### Added

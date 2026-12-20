@@ -952,19 +952,9 @@ body.view-wall.panel-open main { padding-right: 0; }
 :root[data-theme="crystal"] .shot-label input { border-radius: 0; }
 .card .s.loan { white-space: normal; } .card .s.loan.late, :root[data-theme] .card .s.loan.late { color: var(--danger); }
 
-/* ---- Wishlist, Loans and Sold: their own group, beside the views ---- */
-.shelf.apart { border-left: 0; padding-left: 0; padding-right: .5rem; border-right: 1px solid var(--line); margin-left: auto; }
-:root[data-theme="crystal"] .shelf.apart { order: 9; margin-left: auto; padding: 0; border: 0; } :root[data-theme="crystal"] .seg { order: 10; margin-left: 0; }
-/* as wide as the side panel, so the group ends where the panel's edge is, with or without Backlog */
-@media (min-width: 100.01rem) { :root[data-theme="crystal"] .seg { min-width: calc(var(--panel-w) - 1.25rem); justify-content: flex-end; } }
-:root[data-theme="vhs"] .shelf.apart { grid-area: apart; margin-left: .5rem; padding: 0; border: 0; justify-self: start; }
-@media (min-width: 60.01rem) { :root[data-theme="vhs"] .bar { grid-template-columns: max-content max-content max-content max-content max-content auto auto max-content 1fr; grid-template-areas: "seg add theme gear static . . . ." "q q q q q show sort own apart" "tabs tabs tabs tabs tabs tabs tabs tabs tabs"; } }
-@media (min-width: 60.01rem) and (max-width: 80rem) { :root[data-theme="vhs"] .bar { grid-template-areas: "seg add theme gear static apart apart apart apart" "q q q q q show sort own own" "tabs tabs tabs tabs tabs tabs tabs tabs tabs"; } :root[data-theme="vhs"] .shelf.apart { margin-left: 1rem; } }
-@media (max-width: 60rem) { :root[data-theme="vhs"] .shelf.apart { order: 6; margin-left: .25rem; } }
-@media (max-width: 100rem) { :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar > .shelf.apart { order: 5; padding: 0; border: 0; } }
-@media (max-width: 52rem) { :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar > .seg { margin-left: 0; } :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar > .shelf.apart { margin-left: auto; } }
-@media (min-width: 76rem) and (max-width: 100rem) { :root[data-theme="crystal"] .shelf { margin-left: 1rem; } :root[data-theme="crystal"] .bar .seg { order: 2; } }
+/* ---- narrower windows: the counts go before anything wraps ---- */
 @media (max-width: 92rem) { :root[data-theme="crystal"] .tabs button:not([aria-selected="true"]) .n { display: none; } }
-@media (max-width: 60rem) { :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar > .search { flex-basis: 6rem; } :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .apart .n { display: none; } :root[data-theme="vhs"] .sort { order: 6; } }
+@media (max-width: 60rem) { :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar > .search { flex-basis: 6rem; } :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .shelf .n { display: none; } :root[data-theme="vhs"] .sort { order: 6; } }
 @media (max-width: 52rem) { :root:not([data-theme="vhs"]):not([data-theme="crystal"]) .bar > .search { flex-basis: calc(100% - .5rem); } }
-@media (max-width: 56rem) { :root:not([data-theme="vhs"]) .tabs button:not([aria-selected="true"]) .n, :root[data-theme="crystal"] .apart .n { display: none; } }
+@media (max-width: 56rem) { :root:not([data-theme="vhs"]) .tabs button:not([aria-selected="true"]) .n, :root[data-theme="crystal"] .shelf .n { display: none; } }
+@media (min-width: 60.01rem) and (max-width: 80rem) { :root[data-theme="vhs"] .bar { grid-template-areas: "seg add theme gear static own own own" "q q q q q show sort ." "tabs tabs tabs tabs tabs tabs tabs tabs"; } :root[data-theme="vhs"] .shelf { margin-left: 1rem; } }
