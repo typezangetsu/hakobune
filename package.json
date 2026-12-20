@@ -1,7 +1,7 @@
 {
-  "name": "aizo",
+  "name": "hako",
   "private": true,
-  "description": "Aizo: a portable catalogue for physical game and book collections",
+  "description": "Hako: a portable catalogue for physical game and book collections",
   "scripts": {
     "tauri": "tauri"
   },

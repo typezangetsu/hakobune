@@ -1,4 +1,6 @@
-# Aizo (愛蔵)
+# Hako (箱)
+
+<img src="packaging/art/hako.png" alt="箱 HAKO" width="320">
 
 A portable desktop app for cataloguing physical collections: games, consoles, movies and TV, and books. The library is one
 folder, so it can be moved, backed up or given to someone as a whole. Works offline; looking up titles and covers online
@@ -30,7 +32,7 @@ from those files.
 
 ## Where the library is
 
-A portable copy keeps it in `Aizo Data` next to the app. An installed one uses the system's app data folder
+A portable copy keeps it in `Hako Data` next to the app. An installed one uses the system's app data folder
 (`space.zangetsu.memoryarchive`, from its first name, so that libraries stay where they are); the status bar shows which. In it: `library.json`, `library.json.bak` (the save before), `covers/`,
 `Exports/`, `Game list/`, and `Backups/`: one copy a day, and any version that was damaged or changed outside the app. To go back to a
 backup, close the app and put the copy in place of `library.json`.

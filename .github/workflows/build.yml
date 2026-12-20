@@ -1,4 +1,4 @@
-# Builds Aizo for Windows, macOS (one universal app for Intel and Apple silicon) and Linux on every push to
+# Builds Hako for Windows, macOS (one universal app for Intel and Apple silicon) and Linux on every push to
 # main and on demand; the files are under the run's Artifacts. Actions are pinned to a commit, so a changed tag can't change the build. Releases (one per version, tag vX.Y.Z) are made on Forgejo from
 # those files, so a tag doesn't start a build here.
 name: Build
@@ -66,10 +66,10 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: aizo-${{ matrix.name }}
+          name: hako-${{ matrix.name }}
           if-no-files-found: error
           retention-days: 3
           path: |
             src-tauri/target/release/bundle/
             src-tauri/target/universal-apple-darwin/release/bundle/
-            src-tauri/target/release/aizo.exe
+            src-tauri/target/release/hako.exe

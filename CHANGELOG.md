@@ -9,7 +9,7 @@ the git tag `vX.Y.Z`. (Builds up to 0.4.0 were handed out under their dates, sho
 ## 0.10.0 pre-alpha (2026-12-20)
 
 ### Changed
-- The app is now called **Aizo**, from 愛蔵, "to treasure something you own". New icon: 蔵. Your library, covers, keys and
+- The app is now called **Hako**, Japanese for "box". New icon: 箱. Your library, covers, keys and
   settings stay where they are and are used as before, also in a portable copy's "Memory Archive Data" folder.
 - The old status filter is now a Filter button: tick any mix of status, platform, genre, region, condition and more, with a
   lowest rating and a range of years. Each choice shows how many it would leave. Every tab keeps its own until you close the app.

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Aizo",
+  "productName": "Hako",
   "identifier": "space.zangetsu.memoryarchive",
   "build": {
     "frontendDist": "../ui"
@@ -9,7 +9,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Aizo",
+        "title": "Hako",
         "width": 1280,
         "height": 800,
         "minWidth": 360,

@@ -1,4 +1,4 @@
-/* Aizo: one app, four collections (Games, Consoles, Movies & TV, Books). All saving goes through Store: in the desktop app that is
+/* Hako: one app, four collections (Games, Consoles, Movies & TV, Books). All saving goes through Store: in the desktop app that is
    the Rust side (library.json and covers/ in the data folder next to the app); opened as a plain page (layout work) it
    is the browser's own storage. Every edit saves by itself; nothing to remember to press. */
 "use strict";
@@ -1226,7 +1226,7 @@ const Themes = (() => {
     if (k < 0) ui.themes.push(t); else ui.themes[k] = t; self.pick(t.id); toast("Theme saved"); btn.focus();
   });
   $("sheet-cancel").addEventListener("click", self.cancel); $("sheet-close").addEventListener("click", self.cancel);
-  const PROMPT = `Write a custom theme for Aizo, a desktop app that catalogues a collection of games, consoles, movies and books. Ask me how it should look if I haven't said. Then return the theme as one CSS text in one code block, with nothing else in the block.
+  const PROMPT = `Write a custom theme for Hako, a desktop app that catalogues a collection of games, consoles, movies and books. Ask me how it should look if I haven't said. Then return the theme as one CSS text in one code block, with nothing else in the block.
 
 1. Start with a comment: /* @name: <Theme name> */
 2. Then a :root block for light mode and a .dark block for dark mode, setting these tokens. Any CSS colour works; a token left out keeps its default.
@@ -1588,7 +1588,7 @@ async function exportZip() {
       const buf = await Store.getCover(item.cover).catch(() => null);
       if (buf) files.push({ name: "covers/" + item.cover, bytes: new Uint8Array(buf) }); else missing++;
     }
-    const where = await Store.exportBytes(`aizo-${today()}.zip`, makeZip(files));
+    const where = await Store.exportBytes(`hako-${today()}.zip`, makeZip(files));
     toast(`Exported ${entries.length} with ${files.length - 1} covers to ${where}${missing ? ` (${missing} covers couldn't be read)` : ""}`, missing > 0);
   } catch (e) { toast("Couldn't export: " + (e.message || e), true); }
 }
@@ -1624,7 +1624,7 @@ async function exportCSV(all) {
   const keys = all ? Object.keys(COLLECTIONS) : [ui.col];
   const entries = keys.flatMap(colKey => lib[colKey].filter(i => !i.example).map(item => ({ colKey, item })));
   if (!entries.length) { toast(all ? "Nothing to export: no items of your own yet" : `Nothing to export: ${COLLECTIONS[ui.col].label} has no items of your own yet`); return; }
-  const name = all ? `aizo-all-${today()}.csv` : csvName(ui.col, "aizo");
+  const name = all ? `hako-all-${today()}.csv` : csvName(ui.col, "hako");
   try { const where = await Store.exportFile(name, toCSV(keys, entries)); toast(`Exported ${entries.length} to ${where}`); }
   catch (e) { toast("Couldn't export: " + e, true); }
 }

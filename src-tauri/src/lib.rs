@@ -1,4 +1,4 @@
-//! Aizo's desktop side: where the data folder is, and reading and writing it. The interface (ui/) does
+//! Hako's desktop side: where the data folder is, and reading and writing it. The interface (ui/) does
 //! everything else and reaches this only through the commands below.
 
 use std::{
@@ -17,11 +17,11 @@ use tauri::{
 mod gamesdb;
 mod imports;
 
-const DATA_FOLDER: &str = "Aizo Data";
+const DATA_FOLDER: &str = "Hako Data";
 /// What a portable copy's folder was called before 0.10.0, when the app was named Memory Archive. One that's there stays in use.
 const OLD_DATA_FOLDER: &str = "Memory Archive Data";
 const BACKUPS: &str = "Backups";
-const USER_AGENT: &str = concat!("Aizo/", env!("CARGO_PKG_VERSION"), " (personal catalogue app)");
+const USER_AGENT: &str = concat!("Hako/", env!("CARGO_PKG_VERSION"), " (personal catalogue app)");
 
 struct DataDir(PathBuf);
 
@@ -49,7 +49,7 @@ pub(crate) fn web(whole: Option<u64>) -> ureq::Agent {
     }
 }
 
-/// Portable first: an "Aizo Data" folder next to the app (next to the .exe, the .AppImage, or the .app on
+/// Portable first: a "Hako Data" folder next to the app (next to the .exe, the .AppImage, or the .app on
 /// macOS), so the app and its data move, back up and get handed on together. An installed copy (Program Files, the
 /// per-user Programs folder, /Applications, /usr, /opt), or a place that can't be written, keeps its data in the
 /// system's per-user app data folder instead, where uninstalling can't take it along.
@@ -105,7 +105,7 @@ fn installed(base: &Path) -> bool {
             std::env::var_os("ProgramFiles(x86)").map(PathBuf::from),
             std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("Programs")),
         ];
-        // the installer's default is %LOCALAPPDATA%\Aizo; wherever it went, it leaves its uninstaller there
+        // the installer's default is %LOCALAPPDATA%\Hako; wherever it went, it leaves its uninstaller there
         base.join("uninstall.exe").exists() || roots.into_iter().flatten().any(|root| base.starts_with(root))
     } else if cfg!(target_os = "macos") {
         base.starts_with("/Applications") || base.file_name().is_some_and(|n| n == "Applications")
@@ -554,7 +554,7 @@ pub fn run() {
             games_platform
         ])
         .run(tauri::generate_context!())
-        .expect("Aizo failed to start");
+        .expect("Hako failed to start");
 }
 
 #[cfg(test)]
@@ -574,14 +574,14 @@ mod tests {
     #[test]
     fn portable_library_from_before_the_rename_stays_in_use() {
         let base = folder("rename");
-        assert_eq!(data_folder(&base), base.join("Aizo Data"));
+        assert_eq!(data_folder(&base), base.join("Hako Data"));
         fs::create_dir_all(base.join("Memory Archive Data")).unwrap();
-        assert_eq!(data_folder(&base), base.join("Aizo Data")); // an empty old folder holds nothing to keep
+        assert_eq!(data_folder(&base), base.join("Hako Data")); // an empty old folder holds nothing to keep
         fs::write(base.join("Memory Archive Data/library.json"), "{}").unwrap();
         assert_eq!(data_folder(&base), base.join("Memory Archive Data"));
-        fs::create_dir_all(base.join("Aizo Data")).unwrap();
-        fs::write(base.join("Aizo Data/library.json"), "{}").unwrap();
-        assert_eq!(data_folder(&base), base.join("Aizo Data"));
+        fs::create_dir_all(base.join("Hako Data")).unwrap();
+        fs::write(base.join("Hako Data/library.json"), "{}").unwrap();
+        assert_eq!(data_folder(&base), base.join("Hako Data"));
         let _ = fs::remove_dir_all(&base);
     }
 
