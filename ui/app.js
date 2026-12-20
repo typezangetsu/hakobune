@@ -1562,7 +1562,7 @@ function syncSettings() {
     return h("label", { className: "check" }, box, ` ${COLLECTIONS[k].label}`, h("span", { className: "n", textContent: n ? ` ${n}` : "" }));
   }));
   const col = COLLECTIONS[ui.col];
-  $("examples-add").textContent = "Add 100 examples to every tab";
+  $("examples-add").textContent = "Add examples to every tab";
   $("csv-export").textContent = `Export ${col.label} as CSV`;
   $("csv-import-label").firstChild.textContent = "Import…";
   $("money-cur").value = ui.money.cur;
@@ -1720,7 +1720,7 @@ async function redrawPoster(item) {
     if (current() === item) drawCover(item);
   } catch (e) { /* the old poster stays */ }
 }
-// 100 examples in every collection, with every field filled the way a real collection would be: prices and current
+// examples in every collection (real titles for games, films and books, 100 made-up ones elsewhere), with every field filled the way a real collection would be: prices and current
 // values (some bought in yen or dollars), purchase dates over the last years, regions, conditions, editions,
 // barcodes, notes, and 12 wishlist items each with target prices (some already reached).
 const EX_TAGS = ["Favourite", "Gift", "Signed", "Import", "Childhood", "Co-op", "For the shelf", "To replace"];
@@ -1729,6 +1729,106 @@ const EX_NOTES = ["Small crease on the cover", "Bought with the strategy guide",
 const EX_EDITIONS = { games: ["Platinum", "Collector's Edition", "Limited Edition", "Greatest Hits", "Game of the Year", "Steelbook"], consoles: ["Black", "White", "Crystal", "Limited colour", "Bundle"],
   movies: EDITIONS, music: ["Black", "Clear", "Splatter", "180 g", "Remastered", "Anniversary edition"], comics: ["First printing", "Variant cover", "Newsstand", "Deluxe", "Collector's edition"], books: ["First edition", "Second printing", "Anniversary edition", "Illustrated", "Book club"] };
 const EX_FRIENDS = ["Alex", "Maria", "Nikos", "Sam"], soon = n => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+// real titles for the examples of games, films and books (names, platforms, years and makers only; the posters are drawn)
+const EX_REAL = {
+  games: [ // title, platform, year, developer, genre
+    ["Super Mario Bros.", "NES", 1985, "Nintendo EAD", "Platform"], ["The Legend of Zelda", "NES", 1986, "Nintendo", "Action"],
+    ["Metroid", "NES", 1987, "Intelligent Systems", "Platform"], ["Mega Man 2", "NES", 1988, "Capcom", "Platform"],
+    ["Castlevania", "NES", 1986, "Konami", "Platform"], ["Mike Tyson's Punch-Out!!", "NES", 1987, "Nintendo R&D3", "Fighting"],
+    ["Super Mario Bros. 3", "NES", 1988, "Nintendo EAD", "Platform"], ["Contra", "NES", 1988, "Konami", "Platform"],
+    ["Super Mario World", "SNES", 1990, "Nintendo EAD", "Platform"], ["The Legend of Zelda: A Link to the Past", "SNES", 1991, "Nintendo EAD", "Action"],
+    ["Super Metroid", "SNES", 1994, "Intelligent Systems", "Adventure"], ["Chrono Trigger", "SNES", 1995, "Square", "Role-Playing"],
+    ["Final Fantasy VI", "SNES", 1994, "Square", "Role-Playing"], ["EarthBound", "SNES", 1994, "HAL Laboratory", "Role-Playing"],
+    ["Donkey Kong Country", "SNES", 1994, "Rare", "Platform"], ["Street Fighter II Turbo", "SNES", 1993, "Capcom", "Fighting"],
+    ["Super Mario Kart", "SNES", 1992, "Nintendo EAD", "Racing"], ["Sonic the Hedgehog 2", "Mega Drive", 1992, "Sonic Team", "Platform"],
+    ["Streets of Rage 2", "Mega Drive", 1993, "Ancient", "Beat 'em Up"], ["Gunstar Heroes", "Mega Drive", 1993, "Treasure", "Platform"],
+    ["Phantasy Star IV", "Mega Drive", 1993, "Sega AM7", "Role-Playing"], ["Pokémon Red Version", "Game Boy", 1996, "Game Freak", "Role-Playing"],
+    ["Tetris", "Game Boy", 1989, "Bullet-Proof Software", "Puzzle"], ["The Legend of Zelda: Link's Awakening", "Game Boy", 1993, "Nintendo EAD", "Adventure"],
+    ["Pokémon Gold Version", "Game Boy Color", 1999, "Game Freak", "Adventure"], ["Super Mario 64", "Nintendo 64", 1996, "Nintendo EAD", "Action"],
+    ["The Legend of Zelda: Ocarina of Time", "Nintendo 64", 1998, "Nintendo EAD", "Action"], ["GoldenEye 007", "Nintendo 64", 1997, "Rare", "Shooter"],
+    ["Mario Kart 64", "Nintendo 64", 1996, "Nintendo EAD", "Racing"], ["Banjo-Kazooie", "Nintendo 64", 1998, "Rare", "Adventure"],
+    ["The Legend of Zelda: Majora's Mask", "Nintendo 64", 2000, "Nintendo EAD", "Action"], ["Paper Mario", "Nintendo 64", 2000, "Intelligent Systems", "Platform"],
+    ["Final Fantasy VII", "PlayStation", 1997, "Square", "Role-Playing"], ["Metal Gear Solid", "PlayStation", 1998, "Konami Computer Entertainment Japan", "Shooter"],
+    ["Castlevania: Symphony of the Night", "PlayStation", 1997, "Konami", "Action"], ["Crash Bandicoot", "PlayStation", 1996, "Naughty Dog", "Action"],
+    ["Spyro the Dragon", "PlayStation", 1998, "Insomniac Games", "Action"], ["Resident Evil 2", "PlayStation", 1998, "Capcom", "Horror"],
+    ["Silent Hill", "PlayStation", 1999, "Team Silent", "Action"], ["Gran Turismo 2", "PlayStation", 1999, "Polyphony Digital", "Racing"],
+    ["Tony Hawk's Pro Skater 2", "PlayStation", 2000, "Neversoft Entertainment", "Sports"], ["Final Fantasy IX", "PlayStation", 2000, "Squaresoft", "Role-Playing"],
+    ["Sonic Adventure", "Dreamcast", 1998, "Sonic Team", "Platform"], ["Jet Grind Radio", "Dreamcast", 2000, "Smilebit", "Action"],
+    ["Shenmue", "Dreamcast", 2000, "Sega AM2", "Adventure"], ["Soulcalibur", "Dreamcast", 1999, "Project Soul", "Fighting"],
+    ["Panzer Dragoon Saga", "Saturn", 1998, "Team Andromeda", "Role-Playing"], ["Nights into Dreams...", "Saturn", 1996, "Sonic Team", "Action"],
+    ["Metroid Prime", "GameCube", 2002, "Retro Studios", "Shooter"], ["The Legend of Zelda: The Wind Waker", "GameCube", 2003, "Nintendo EAD", "Action"],
+    ["Super Smash Bros. Melee", "GameCube", 2001, "HAL Laboratory", "Action"], ["Resident Evil 4", "GameCube", 2005, "Capcom Production Studio 4", "Horror"],
+    ["Pikmin", "GameCube", 2001, "Nintendo EAD", "Strategy"], ["Shadow of the Colossus", "PlayStation 2", 2005, "Team ICO", "Action"],
+    ["Final Fantasy X", "PlayStation 2", 2001, "Square", "Role-Playing"], ["Kingdom Hearts", "PlayStation 2", 2002, "Square", "Action"],
+    ["Kingdom Hearts II", "PlayStation 2", 2006, "Square Enix", "Action"], ["Metal Gear Solid 3: Snake Eater", "PlayStation 2", 2004, "Konami Computer Entertainment Japan", "Shooter"],
+    ["Okami", "PlayStation 2", 2006, "Clover Studio", "Action"], ["Grand Theft Auto: San Andreas", "PlayStation 2", 2004, "Rockstar North", "Adventure"],
+    ["Silent Hill 2", "PlayStation 2", 2001, "Team Silent", "Action"], ["God of War", "PlayStation 2", 2005, "SCE Santa Monica Studio", "Action"],
+    ["Halo: Combat Evolved", "Xbox", 2001, "Bungie", "Shooter"], ["Star Wars: Knights of the Old Republic", "Xbox", 2003, "BioWare", "Role-Playing"],
+    ["Pokémon Emerald Version", "Game Boy Advance", 2004, "Game Freak", "Adventure"], ["Metroid Fusion", "Game Boy Advance", 2002, "Nintendo R&D1", "Action"],
+    ["Advance Wars", "Game Boy Advance", 2001, "Intelligent Systems", "Strategy"], ["Castlevania: Aria of Sorrow", "Game Boy Advance", 2003, "Konami", "Action"],
+    ["The World Ends with You", "Nintendo DS", 2007, "Square Enix", "Action"], ["Mario Kart DS", "Nintendo DS", 2005, "Nintendo", "Racing"],
+    ["Super Mario Galaxy", "Wii", 2007, "Nintendo EAD", "Action"], ["Xenoblade Chronicles", "Wii", 2010, "Monolith Soft", "Role-Playing"],
+    ["Mass Effect 2", "Xbox 360", 2010, "BioWare", "Adventure"], ["Red Dead Redemption", "Xbox 360", 2010, "Rockstar San Diego", "Action"],
+    ["The Last of Us", "PlayStation 3", 2013, "Naughty Dog", "Action"], ["Uncharted 2: Among Thieves", "PlayStation 3", 2009, "Naughty Dog", "Action"],
+    ["Demon's Souls", "PlayStation 3", 2009, "FromSoftware", "Action"], ["Persona 4 Golden", "PS Vita", 2012, "Atlus", "Adventure"],
+    ["The Legend of Zelda: A Link Between Worlds", "Nintendo 3DS", 2013, "Nintendo", "Action"], ["Bloodborne", "PlayStation 4", 2015, "FromSoftware", "Action"],
+    ["Persona 5", "PlayStation 4", 2017, "Atlus", "Role-Playing"], ["God of War", "PlayStation 4", 2018, "SIE Santa Monica Studio", "Action"],
+    ["Marvel's Spider-Man", "PlayStation 4", 2018, "Insomniac Games", "Action"], ["The Witcher 3: Wild Hunt", "PC", 2015, "CD Projekt RED", "Action"],
+    ["Final Fantasy VII Remake", "PlayStation 4", 2020, "Square Enix", "Action"], ["Ghost of Tsushima", "PlayStation 4", 2020, "Sucker Punch Productions", "Action"],
+    ["The Legend of Zelda: Breath of the Wild", "Nintendo Switch", 2017, "Monolith Soft", "Action"], ["Super Mario Odyssey", "Nintendo Switch", 2017, "Nintendo EPD", "Action"],
+    ["Hollow Knight", "Nintendo Switch", 2018, "Team Cherry", "Action"], ["Celeste", "Nintendo Switch", 2018, "Matt Makes Games", "Action"],
+    ["Hades", "Nintendo Switch", 2020, "Supergiant Games", "Action"], ["Animal Crossing: New Horizons", "Nintendo Switch", 2020, "Nintendo EPD", "Life Simulation"],
+    ["Metroid Dread", "Nintendo Switch", 2021, "MercurySteam", "Adventure"], ["The Legend of Zelda: Tears of the Kingdom", "Nintendo Switch", 2023, "Nintendo EPD", "Action"],
+    ["Elden Ring", "PlayStation 5", 2022, "FromSoftware", "Action"], ["Astro Bot", "PlayStation 5", 2024, "Team Asobi", "Platform"],
+    ["Final Fantasy XVI", "PlayStation 5", 2023, "Square Enix Creative Business Unit III", "Action"], ["Baldur's Gate III", "PlayStation 5", 2023, "Larian Studios", "Role-Playing"],
+    ["Mario Kart World", "Nintendo Switch 2", 2025, "Nintendo EPD", "Racing"], ["Donkey Kong Bananza", "Nintendo Switch 2", 2025, "Nintendo EPD", "Adventure"],
+  ].map(([title, platform, year, developer, genre]) => ({ title, platform, year, developer, genre })),
+  movies: [ // title, year, director
+    ["Metropolis", 1927, "Fritz Lang"], ["Casablanca", 1942, "Michael Curtiz"], ["Rear Window", 1954, "Alfred Hitchcock"],
+    ["Seven Samurai", 1954, "Akira Kurosawa"], ["Vertigo", 1958, "Alfred Hitchcock"], ["Psycho", 1960, "Alfred Hitchcock"],
+    ["Lawrence of Arabia", 1962, "David Lean"], ["2001: A Space Odyssey", 1968, "Stanley Kubrick"], ["The Godfather", 1972, "Francis Ford Coppola"],
+    ["Jaws", 1975, "Steven Spielberg"], ["Taxi Driver", 1976, "Martin Scorsese"], ["Star Wars", 1977, "George Lucas"],
+    ["Alien", 1979, "Ridley Scott"], ["Apocalypse Now", 1979, "Francis Ford Coppola"], ["The Shining", 1980, "Stanley Kubrick"],
+    ["Blade Runner", 1982, "Ridley Scott"], ["The Thing", 1982, "John Carpenter"], ["Back to the Future", 1985, "Robert Zemeckis"],
+    ["Aliens", 1986, "James Cameron"], ["Akira", 1988, "Katsuhiro Otomo"], ["My Neighbor Totoro", 1988, "Hayao Miyazaki"],
+    ["Die Hard", 1988, "John McTiernan"], ["Goodfellas", 1990, "Martin Scorsese"], ["Terminator 2: Judgment Day", 1991, "James Cameron"],
+    ["Jurassic Park", 1993, "Steven Spielberg"], ["Pulp Fiction", 1994, "Quentin Tarantino"], ["The Shawshank Redemption", 1994, "Frank Darabont"],
+    ["Heat", 1995, "Michael Mann"], ["Ghost in the Shell", 1995, "Mamoru Oshii"], ["Se7en", 1995, "David Fincher"],
+    ["Princess Mononoke", 1997, "Hayao Miyazaki"], ["The Matrix", 1999, "The Wachowskis"], ["Fight Club", 1999, "David Fincher"],
+    ["Spirited Away", 2001, "Hayao Miyazaki"], ["The Lord of the Rings: The Fellowship of the Ring", 2001, "Peter Jackson"], ["Oldboy", 2003, "Park Chan-wook"],
+    ["Kill Bill: Volume 1", 2003, "Quentin Tarantino"], ["Eternal Sunshine of the Spotless Mind", 2004, "Michel Gondry"], ["Children of Men", 2006, "Alfonso Cuarón"],
+    ["No Country for Old Men", 2007, "Joel and Ethan Coen"], ["There Will Be Blood", 2007, "Paul Thomas Anderson"], ["The Dark Knight", 2008, "Christopher Nolan"],
+    ["Inception", 2010, "Christopher Nolan"], ["Drive", 2011, "Nicolas Winding Refn"], ["Her", 2013, "Spike Jonze"],
+    ["Interstellar", 2014, "Christopher Nolan"], ["Mad Max: Fury Road", 2015, "George Miller"], ["Arrival", 2016, "Denis Villeneuve"],
+    ["Your Name", 2016, "Makoto Shinkai"], ["Blade Runner 2049", 2017, "Denis Villeneuve"], ["Parasite", 2019, "Bong Joon-ho"],
+    ["Everything Everywhere All at Once", 2022, "Daniels"], ["Spider-Man: Across the Spider-Verse", 2023, "Joaquim Dos Santos"], ["Oppenheimer", 2023, "Christopher Nolan"],
+    ["Dune: Part Two", 2024, "Denis Villeneuve"], ["The Boy and the Heron", 2023, "Hayao Miyazaki"], ["Perfect Days", 2023, "Wim Wenders"],
+    ["Godzilla Minus One", 2023, "Takashi Yamazaki"], ["Furiosa: A Mad Max Saga", 2024, "George Miller"], ["Sinners", 2025, "Ryan Coogler"],
+  ].map(([title, year, director]) => ({ title, kind: "Movie", year, director })),
+  books: [ // title, author, year
+    ["The King in Yellow", "Robert W. Chambers", 1895], ["Frankenstein", "Mary Shelley", 1818], ["Dracula", "Bram Stoker", 1897],
+    ["The Picture of Dorian Gray", "Oscar Wilde", 1890], ["Pride and Prejudice", "Jane Austen", 1813], ["Moby-Dick", "Herman Melville", 1851],
+    ["Crime and Punishment", "Fyodor Dostoevsky", 1917], ["The Brothers Karamazov", "Fyodor Dostoevsky", 2015], ["Anna Karenina", "Leo Tolstoy", 1944],
+    ["The Metamorphosis", "Franz Kafka", 1996], ["The Great Gatsby", "F. Scott Fitzgerald", 1920], ["Mrs Dalloway", "Virginia Woolf", 1925],
+    ["Brave New World", "Aldous Huxley", 1932], ["The Call of Cthulhu and Other Weird Stories", "H. P. Lovecraft", 2022], ["Nineteen Eighty-Four", "George Orwell", 1949],
+    ["The Stranger", "Albert Camus", 1942], ["The Lord of the Rings", "J. R. R. Tolkien", 1954], ["The Hobbit", "J. R. R. Tolkien", 1937],
+    ["Fahrenheit 451", "Ray Bradbury", 1953], ["Lolita", "Vladimir Nabokov", 1777], ["On the Road", "Jack Kerouac", 1957],
+    ["Dune", "Frank Herbert", 1965], ["One Hundred Years of Solitude", "Gabriel García Márquez", 1971], ["Solaris", "Stanisław Lem", 1961],
+    ["Slaughterhouse-Five", "Kurt Vonnegut", 1956], ["Gravity's Rainbow", "Thomas Pynchon", 1973], ["The Shining", "Stephen King", 1977],
+    ["The Name of the Rose", "Umberto Eco", 1983], ["Neuromancer", "William Gibson", 1984], ["Blood Meridian", "Cormac McCarthy", 1985],
+    ["Norwegian Wood", "Haruki Murakami", 1987], ["The Remains of the Day", "Kazuo Ishiguro", 1989], ["Beloved", "Toni Morrison", 1987],
+    ["The Secret History", "Donna Tartt", 1992], ["Infinite Jest", "David Foster Wallace", 1996], ["House of Leaves", "Mark Z. Danielewski", 1998],
+    ["The Road", "Cormac McCarthy", 2006], ["Never Let Me Go", "Kazuo Ishiguro", 2005], ["The Name of the Wind", "Patrick Rothfuss", 2007],
+    ["Wolf Hall", "Hilary Mantel", 2009], ["The Hunger Games", "Suzanne Collins", 2008], ["A Game of Thrones", "George R. R. Martin", 1996],
+    ["Annihilation", "Jeff VanderMeer", 2014], ["The Three-Body Problem", "Liu Cixin", 2008], ["Station Eleven", "Emily St. John Mandel", 2014],
+    ["The Martian", "Andy Weir", 2011], ["Piranesi", "Susanna Clarke", 2020], ["Project Hail Mary", "Andy Weir", 2021],
+    ["Klara and the Sun", "Kazuo Ishiguro", 2019], ["Tomorrow, and Tomorrow, and Tomorrow", "Gabrielle Zevin", 2022], ["Babel", "R. F. Kuang", 2022],
+    ["Fourth Wing", "Rebecca Yarros", 2023], ["Intermezzo", "Sally Rooney", 2024], ["James", "Percival Everett", 2024],
+    ["Orbital", "Samantha Harvey", 2023], ["Gideon the Ninth", "Tamsyn Muir", 2019], ["The Silmarillion", "J. R. R. Tolkien", 1977],
+    ["Mexican Gothic", "Silvia Moreno-Garcia", 2020],
+  ].map(([title, author, year]) => ({ title, author, year })),
+};
+const EX_TOTAL = Object.keys(COLLECTIONS).reduce((n, c) => n + (EX_REAL[c]?.length || 100), 0);
 const EX_MONEY = { games: [6, 70], consoles: [45, 420], movies: [3, 45], music: [4, 60], books: [4, 35], comics: [3, 50] };
 async function addExamples() {
   const rnd = exRand(Date.now()), btn = $("examples-add"); btn.disabled = true;
@@ -1739,8 +1839,10 @@ async function addExamples() {
   try {
     for (const colKey of Object.keys(COLLECTIONS)) {
       const col = COLLECTIONS[colKey], ratio = posterRatio(colKey), [lo, hi] = EX_MONEY[colKey];
-      for (let n = 0; n < 100; n++) {
-        const title = pick(EX_A) + " " + pick(EX_B), wish = n >= 88, sold = n >= 80 && !wish;
+      const real = EX_REAL[colKey], count = real ? real.length : 100;
+      for (let k = 0; k < count; k++) {
+        const n = Math.floor(k * 100 / count);   // where it falls among 100: the same share is wished for, sold, lent and borrowed
+        const title = real ? real[k].title : pick(EX_A) + " " + pick(EX_B), wish = n >= 88, sold = n >= 80 && !wish;
         const item = { id: uid(), title, example: true, posterSeed: Math.floor(rnd() * 4294967295) };
         for (const f of col.fields) {
           if (f.k === "title" || f.k === "keepCur" || f.sold || f.loan || (wish ? f.owned : f.wish)) continue;
@@ -1779,6 +1881,7 @@ async function addExamples() {
           else if (f.k === "pages") item.pages = 120 + Math.floor(rnd() * 780);
           else if (f.k === "discs") item.discs = 1 + Math.floor(Math.pow(rnd(), 3) * 8);
         }
+        if (real) for (const [f, v] of Object.entries(real[k])) if (v != null) item[f] = v;
         // money: what it cost, and what it's worth now (most hold or grow, some lose); a few bought abroad
         const paid = Math.round(Math.exp(between(Math.log(lo), Math.log(hi))) * 100) / 100;
         const worth = Math.round(paid * Math.exp((rnd() + rnd() + rnd()) / 3 * 2.2 - .75) * 100) / 100;
@@ -1796,13 +1899,13 @@ async function addExamples() {
         const name = `${item.id}.jpg`;
         await Store.putCover(name, await exPoster(title, ratio, exRand(item.posterSeed)));
         item.cover = name; putIn(item, wish || sold || item.borrowed ? "" : intoList()); lib[colKey].push(item); made++;
-        btn.textContent = `Adding examples… ${made}/${100 * Object.keys(COLLECTIONS).length}`;
+        btn.textContent = `Adding examples… ${made}/${EX_TOTAL}`;
       }
     }
     for (const c of Object.keys(COLLECTIONS)) if (FLOW[c] && !queue(c).length) enqueue(lib[c].filter(i => waiting(i, c)).slice(0, 5), c);
-    await persist(); render(); toast("Added 100 examples to every tab, 12 of each on the wishlist, 8 sold, 3 lent out and 2 borrowed");
+    await persist(); render(); toast(`Added ${made} examples: real titles for games, films and books, made-up ones elsewhere; some on the wishlist, sold, lent out and borrowed`);
   } catch (err) { await persist(); render(); toast("Couldn't add all the examples: " + err, true); }
-  finally { btn.disabled = false; btn.textContent = "Add 100 examples to every tab"; }
+  finally { btn.disabled = false; btn.textContent = "Add examples to every tab"; }
 }
 async function removeExamples() {
   let gone = 0;
