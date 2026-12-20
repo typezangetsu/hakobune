@@ -1,0 +1,13 @@
+name: Something's broken
+description: A bug, a crash, or something that looks wrong
+labels: [bug]
+body:
+  - type: textarea
+    attributes: {label: What happened, description: "What you clicked, what you expected, what you got. A screenshot helps a lot."}
+    validations: {required: true}
+  - type: input
+    attributes: {label: Version, description: "Bottom right corner of the app, e.g. 0.14.0 pre-alpha"}
+    validations: {required: true}
+  - type: dropdown
+    attributes: {label: System, options: [Windows, macOS, Linux]}
+    validations: {required: true}

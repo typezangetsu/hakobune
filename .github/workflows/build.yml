@@ -6,7 +6,7 @@ name: Build
 on:
   push:
     branches: [main]
-    paths-ignore: ['*.md', 'packaging/**']
+    paths-ignore: ['*.md', 'docs/**', 'packaging/**', '.github/ISSUE_TEMPLATE/**']
   workflow_dispatch:
 
 permissions:

@@ -1,0 +1,7 @@
+name: Idea
+description: Something Hakobune could do
+labels: [idea]
+body:
+  - type: textarea
+    attributes: {label: The idea, description: "What you'd like and what it would help with."}
+    validations: {required: true}
