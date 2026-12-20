@@ -1,6 +1,6 @@
 # Working on Hakobune
 
-Design decisions: [DESIGN.md](DESIGN.md). Versions: `tools/version.py X.Y.Z` starts a release (0.minor.patch, pre-alpha).
+Design decisions: [DESIGN.md](DESIGN.md). Versions: `tools/version.py X.Y.Z` starts a release; the rules for which number goes up are at the top of [CHANGELOG.md](CHANGELOG.md).
 
 ## Layout
 

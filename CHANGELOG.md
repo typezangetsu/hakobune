@@ -1,8 +1,9 @@
 # Changelog
 
-Every change worth knowing, newest first. The app is in **pre-alpha**: anything can still change. Versions are `0.minor.patch`:
-something new raises the middle number, a build with only fixes the last one. Every build handed out has its own version and
-the git tag `vX.Y.Z`. (Builds up to 0.4.0 were handed out under their dates, showed 0.1.0 inside, and were numbered afterwards.)
+Every change worth knowing, newest first. The app is in **pre-alpha**: anything can still change. Versions (agreed 2026-12-20):
+`0.x.y` through pre-alpha and beta, `1.0.0` when it's ready for everyone. The middle number goes up for something new or changed
+inside the app (features, views, layout); the last number for fixes and for changes outside the app (installers, texts,
+packaging). Every build handed out has its own version and the git tag `vX.Y.Z`. (Builds up to 0.4.0 were handed out under their dates, showed 0.1.0 inside, and were numbered afterwards.)
 
 ## Unreleased
 
