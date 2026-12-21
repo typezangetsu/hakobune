@@ -1168,6 +1168,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "hakobune"
+version = "0.15.0"
+dependencies = [
+ "hakobune-core",
+ "tauri",
+ "tauri-build",
+]
+
+[[package]]
+name = "hakobune-core"
+version = "0.15.0"
+dependencies = [
+ "quick-xml",
+ "rusqlite",
+ "serde_json",
+ "ureq",
+ "zip",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1678,19 +1698,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
 dependencies = [
  "autocfg",
-]
-
-[[package]]
-name = "hakobune"
-version = "0.15.0"
-dependencies = [
- "quick-xml",
- "rusqlite",
- "serde_json",
- "tauri",
- "tauri-build",
- "ureq",
- "zip",
 ]
 
 [[package]]

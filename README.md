@@ -50,6 +50,12 @@ Download the newest version from the [Releases page](../../releases). It's pre-a
   - Arch, CachyOS, EndeavourOS, Manjaro: the `.pkg.tar.zst` from the release (`sudo pacman -U` it), or build it with `packaging/arch/PKGBUILD`.
   - Anything else: the `.AppImage` runs as is.
 
+## Hitsu (self-hosted server)
+
+Hitsu (櫃, "chest") will keep your library on a computer at home and serve Hakobune to every browser on your network,
+with the same data folder as the desktop app. It lives in its own repository and isn't handed out yet; testers get it
+once it has accounts. Coming: the desktop app connecting to it, then accounts and shared libraries.
+
 ## Contributing
 
 Hakobune is in pre-alpha, so plenty will still change. Found something broken or odd? Open an [issue](../../issues) with a

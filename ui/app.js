@@ -231,8 +231,46 @@ const money = (n, cur) => { try { return new Intl.NumberFormat(undefined, { styl
 const CHECK_TEXT = { platform: "Platform unknown: the import couldn't tell which. Choose the right one.", manufacturer: "Maker unknown: the import couldn't tell which. Choose the right one." };
 
 /* ---------- Store ---------- */
-const T = window.__TAURI__;
-const Store = T ? {
+// Three places a library can live: the desktop app's data folder (T: Tauri), a Hitsu server that serves this page (H:
+// Hitsu's version, from the meta tag it adds; the Hakobune version it carries is in meta "hakobune"), or this browser's
+// storage (development preview). Hitsu has its own repository.
+const T = window.__TAURI__, H = !T && document.querySelector('meta[name="hitsu"]')?.content || "";
+// Hitsu's API, next to the page. Changes carry X-Hitsu, which another site's page can't send. seen: the fingerprint of
+// the library as last read or saved here, so the server can tell when someone else saved in between.
+const Hitsu = (() => {
+  let seen = "";
+  async function ask(path, { method = "GET", body, headers = {}, as = "json" } = {}) {
+    const r = await fetch("api/v1/" + path, { method, body, cache: path === "library" ? "no-store" : "default", headers: method === "GET" ? headers : { "X-Hitsu": "1", ...headers } });
+    if (r.status === 204) return null;
+    // a plain sentence, as the desktop app's errors are
+    if (!r.ok) throw (await r.text()).slice(0, 300) || `Hitsu answered ${r.status}`;
+    return as === "json" ? r.json() : as === "text" ? r.text() : r.arrayBuffer();
+  }
+  const file = name => encodeURIComponent(name);
+  return {
+    where: async () => { const i = await ask("info"); return `Hitsu ${i.version} (${location.host}), in ${i.data}`; },
+    load: async () => { const r = await ask("library"); if (!r) return null; seen = r.seen; return { lib: JSON.parse(r.text), note: r.note }; },
+    save: async lib => { const r = await ask("library", { method: "PUT", body: JSON.stringify(lib, null, 1), headers: { "Content-Type": "application/json", "X-Hitsu-Seen": seen, "X-Hitsu-Date": today() } }); seen = r.seen; return r.other; },
+    putCover: (name, bytes) => ask("covers/" + file(name), { method: "PUT", body: bytes }),
+    getCover: name => ask("covers/" + file(name), { as: "bytes" }),
+    delCover: name => ask("covers/" + file(name), { method: "DELETE" }),
+    smallCovers: () => ask("covers/small"),
+    putSmall: (name, bytes) => ask("covers/small/" + file(name), { method: "PUT", body: bytes }),
+    // on a server, exports are downloads
+    exportFile: async (name, text) => { const a = h("a", { href: URL.createObjectURL(new Blob([text], { type: "text/csv" })), download: name }); a.click(); return name; },
+    exportBytes: async (name, bytes) => { const a = h("a", { href: URL.createObjectURL(new Blob([bytes])), download: name }); a.click(); return name; },
+    showExports: async () => {},
+    fetchImage: url => ask("fetch/image?url=" + encodeURIComponent(url), { as: "bytes" }),
+    openImport: async bytes => ask("import", { method: "POST", body: bytes }),
+    fetchText: (url, auth, body) => ask("fetch/text", { method: "POST", body: JSON.stringify({ url, auth, body }), headers: { "Content-Type": "application/json" }, as: "text" }),
+    gamesStatus: async () => JSON.stringify(await ask("games/status")),
+    gamesFetch: date => ask("games/fetch?date=" + encodeURIComponent(date), { method: "POST" }),
+    gamesPlatform: async name => JSON.stringify(await ask("games/platform?name=" + encodeURIComponent(name))),
+    coverURL: name => "api/v1/covers/" + file(name),
+    smallURL: name => "api/v1/covers/small/" + file(name),
+  };
+})();
+const Store = H ? Hitsu : T ? {
   where: () => T.core.invoke("info"),
   load: async () => { const r = await T.core.invoke("load"); return r ? { lib: JSON.parse(r[0]), note: r[1] } : null; },   // note: when an earlier version had to be opened
   save: lib => T.core.invoke("save", { text: JSON.stringify(lib, null, 1), date: today() }),   // → the name of a version something else had saved meanwhile, or ""
@@ -359,6 +397,7 @@ async function coverURL(name) {
   if (urls.has(name)) return urls.get(name);
   const dir = await coversDir;
   if (dir) { const u = T.core.convertFileSrc(dir + name); urls.set(name, u); return u; }
+  if (H) { const u = Hitsu.coverURL(name); urls.set(name, u); return u; }
   try {
     const buf = await Store.getCover(name);
     if (!buf) return null;
@@ -373,7 +412,7 @@ async function coverURL(name) {
 // The picture's bytes come through the Store, not from the cover's address: the app serves covers from another origin,
 // and a canvas that has drawn one of those can't be read back.
 const SMALL_H = 360, copies = new Map(), onDisk = new Set();
-const smallReady = T ? Store.smallCovers().then(l => l.forEach(n => onDisk.add(n)), () => {}) : Promise.resolve();
+const smallReady = T || H ? Store.smallCovers().then(l => l.forEach(n => onDisk.add(n)), () => {}) : Promise.resolve();
 // Two lanes for the covers on screen; the rest of the tab is made ready one by one while nothing else is asked for, so
 // zooming out finds its covers waiting.
 const bakeNow = []; let bakers = 0;
@@ -422,7 +461,7 @@ function copyURL(name, small, look) {
   const p = (async () => {
     try {
       await smallReady;
-      const dir = await coversDir, kept = small && onDisk.has(name) && dir ? T.core.convertFileSrc(dir + "small" + dir.slice(-1) + name) : "";
+      const dir = await coversDir, kept = small && onDisk.has(name) ? dir ? T.core.convertFileSrc(dir + "small" + dir.slice(-1) + name) : H ? Hitsu.smallURL(name) : "" : "";
       if (kept && !look) return kept;
       const buf = await Store.getCover(name); if (!buf) return null;
       return await bake(async () => {
@@ -1662,8 +1701,8 @@ $("col-toggles").addEventListener("change", e => {
     }
   } catch (e) { unread = String(e.message || e); toast("Couldn't open the library, so nothing will be saved until it can be: " + unread, true); }
   try { $("where").textContent = "Saved in " + await Store.where(); } catch (e) {}
-  const number = T ? await T.app.getVersion().catch(() => "") : "browser preview", version = number + " " + STAGE; Updates.start(number); if (!unread) Trash.start(); $("version-t").textContent = version;
-  try { $("about").textContent = `Version ${version}. Your library and covers live in the data folder${T ? "" : " of this browser"}: ${$("where").textContent.replace(/^Saved in /, "")}`; } catch (e) {}
+  const number = T ? await T.app.getVersion().catch(() => "") : H ? document.querySelector('meta[name="hakobune"]')?.content || "" : "browser preview", version = number + " " + STAGE; Updates.start(number); if (!unread) Trash.start(); $("version-t").textContent = version;
+  try { $("about").textContent = `Version ${version}. Your library and covers live in the data folder${T ? "" : H ? " on the Hitsu server" : " of this browser"}: ${$("where").textContent.replace(/^Saved in /, "")}`; } catch (e) {}
   if (ui.money.ratesOn !== today()) refreshRates().then(ok => ok && render());   // once a day, for the conversions
   PriceUpdates.start(); setTimeout(announceTargets, 1500); setTimeout(Loans.announce, 5000);
   if (ui.hiddenCols.includes(ui.col)) ui.col = Object.keys(COLLECTIONS).find(c => !ui.hiddenCols.includes(c)) || "games";

@@ -7,6 +7,10 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ## Unreleased
 
+### Changed
+- The desktop app's file and look-up code moved into a shared core (`core/`), ready for Hitsu, the self-hosted server
+  (its own repository, not handed out yet). The interface can also run inside Hitsu. Nothing changes in the app itself.
+
 ## 0.15.0 pre-alpha (2026-12-21)
 
 ### Added

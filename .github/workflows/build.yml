@@ -46,7 +46,9 @@ jobs:
 
       - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: "./src-tauri -> target"
+          workspaces: |
+            ./src-tauri -> target
+            ./core -> target
 
       - name: Linux build libraries
         if: matrix.name == 'linux'
@@ -57,6 +59,10 @@ jobs:
       - run: npm ci
 
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+        if: matrix.name == 'linux'
+
+      # the shared core (Hitsu, in its own repository, builds on a copy of it)
+      - run: cargo test --locked --manifest-path core/Cargo.toml
         if: matrix.name == 'linux'
 
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0

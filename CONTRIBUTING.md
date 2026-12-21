@@ -7,7 +7,8 @@ Design decisions: [DESIGN.md](DESIGN.md). Versions: `tools/version.py X.Y.Z` sta
 | Path | What |
 |---|---|
 | `ui/` | The interface (HTML, CSS, JS); no build step |
-| `src-tauri/` | The desktop shell (Rust): window, file access, packaging |
+| `core/` | The shared core (Rust): data folder, look-ups, game list, imports; used by the desktop app and by Hitsu (own repository, builds on a copy of `core/` and `ui/`) |
+| `src-tauri/` | The desktop shell (Rust): window, where the data folder is, packaging |
 | `src-tauri/icons/` | App icons, drawn by `packaging/icon/make.html`, then `npx tauri icon` |
 | `tools/` | `version.py` sets the version; `test-ui.cjs` checks the interface in headless Chromium |
 | `.github/workflows/build.yml` | Builds for all three systems on every push to `main` |
@@ -25,4 +26,5 @@ The interface can be opened straight in a browser (`ui/index.html`) for layout w
 Running the real app locally needs Rust and the Tauri prerequisites (https://tauri.app/start/prerequisites/), then
 `npm ci` and `npm run tauri dev`.
 
-Tests: `cargo test` in `src-tauri/` (files, imports, game list) and `node tools/test-ui.cjs` (interface).
+Tests: `cargo test` in `core/` (files, imports, game list) and `src-tauri/`; `node tools/test-ui.cjs` (interface).
+`ui/app.js` also runs inside Hitsu (the `Hitsu` store): Hitsu's own repository tests that.

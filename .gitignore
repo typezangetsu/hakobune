@@ -5,3 +5,4 @@ src-tauri/gen/
 *-data/
 .DS_Store
 Thumbs.db
+core/target/
