@@ -17,7 +17,7 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 - Crystal is the theme a new install starts with. System, Light and Dark stay at the top of the theme menu; picking one
   there switches to Standard in that mode.
 - Licensed under GPL-3.0.
-- The examples use real titles for games (100, retro to new), films (60) and books (58, The King in Yellow among them), with
+- The examples use real titles for games (100, retro to new), films (60) and books (58), with
   their platforms, years, developers, directors and authors; their covers are still drawn and marked as examples.
 
 ## 0.14.1 pre-alpha (2026-12-20)
