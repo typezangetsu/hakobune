@@ -34,7 +34,7 @@ For Windows, macOS and Linux.
 - Wishlist, lending and borrowing with due dates, and Sold with profit
 - Your own photos next to the cover: manual, poster, map, damage…
 - Import from CSV, PriceCharting and GAMEYE; export everything with covers
-- Themes: Crystal, Standard (system, light or dark), VHS, Cyberpunk and five from qui, or your own CSS theme
+- Themes: Hakobune, Washi (light), Sumi, Yoru, Tsubaki and Cyberpunk, or your own CSS theme
 - Works offline; the library is one folder you can move, back up or hand over
 
 ## Installation

@@ -8,14 +8,20 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 ## Unreleased
 
 ### Changed
-- On a phone the toolbar is three or four full lines: all six types on one line, nothing hanging over or out of line, the
-  views as icons beside the search. VHS keeps its Static switch in Settings there. Covers stay two to a row on small phones.
+- One layout for every theme: the one Crystal had, now with rounded corners. Themes change colours, rounding and type, and all
+  of them are written in the format your own themes use. Themes: Hakobune (was Crystal), Washi (new, light), Sumi (was Meridian,
+  and Standard in the dark), Yoru (was Nightwalker), Tsubaki (was Midnight Magenta) and Cyberpunk, which stays square.
+  Kanagawa Wave and Napster are gone, and so are the System, Light and Dark buttons; the theme you had becomes its successor.
+- A new theme starts as a copy of the one you're wearing, and can also set the heading colours, the glow and the scanlines.
+- On a phone every line of the toolbar is full: all six types on one line, the views as icons beside the search. Covers stay
+  two to a row on small phones.
 - Backlog with nothing in the collection shows only the invitation to add something.
 - About explains the whole name: 箱舟, "ark", written "box boat".
 - The desktop app's file and look-up code moved into a shared core (`core/`), ready for Hitsu, the self-hosted server
   (its own repository, not handed out yet). The interface can also run inside Hitsu. Nothing changes in the app itself.
 
 ### Fixed
+- On a touch screen two fingers zoom the Wall, all the way out to the globe and back in.
 - Adding the examples shows how far it is and the examples as they arrive, and saves along the way: a page closed or
   reloaded partway used to leave nothing at all.
 
