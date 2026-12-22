@@ -52,9 +52,9 @@ Download the newest version from the [Releases page](../../releases). It's pre-a
 
 ## Hitsu (self-hosted server)
 
-Hitsu (櫃, "chest") will keep your library on a computer at home and serve Hakobune to every browser on your network,
-with the same data folder as the desktop app. It lives in its own repository and isn't handed out yet; testers get it
-once it has accounts. Coming: the desktop app connecting to it, then accounts and shared libraries.
+[Hitsu](https://github.com/typezangetsu/hitsu) (櫃, "chest") keeps your library on a computer at home and serves Hakobune to
+every browser on your network, with the same data folder as the desktop app. It's in pre-alpha too and has no sign-in yet, so
+keep it on your home network. Coming: the desktop app connecting to it, then accounts and shared libraries.
 
 ## Contributing
 
