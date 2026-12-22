@@ -65,10 +65,6 @@ Titles, covers and details come from services that are free to ask, each with it
 [Grand Comics Database](https://www.comics.org) (CC BY-SA 4.0), AniList and the LaunchBox Games Database; with keys of your own
 also TMDB, TheTVDB, OMDb and PriceCharting.
 
-## Credits
-
-The Nightwalker, Kanagawa Wave, Midnight Magenta (qui's The Kyle), Meridian and Napster themes are the colour tokens of [qui](https://github.com/autobrr/qui)'s free themes, by autobrr.
-
 ## License
 
 Hakobune is free software under the [GNU General Public License v3.0](LICENSE): you may use, study, change and share it,
