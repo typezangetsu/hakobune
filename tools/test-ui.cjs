@@ -93,6 +93,18 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   }
   ok("fits in every look and width", !wide.length, wide.slice(0, 8));
 
+  // Sort on a phone lives in the Filter menu
+  await p.setViewportSize({ width: 402, height: 716 });
+  const sorted = await ev(async () => {
+    Object.assign(ui, { theme: "hakobune", col: "games", view: "list", shelf: "owned", list: "all" }); applyTheme(); const keep = [lib.games, { ...ui.sort }, { ...ui.dir }];
+    lib.games = ["B", "A", "C"].map((t, k) => ({ id: "srt" + k, title: t, added: `2026-01-0${k + 1}` })); render();
+    const names = () => visible().map(i => i.title).join(""), row = () => document.querySelector("#filter-menu .sort-row"), out = []; $("show").click(); out.push(row().offsetWidth > 0);
+    const s = () => row().querySelector("select"); s().value = "title"; s().dispatchEvent(new Event("change")); out.push(names()); row().querySelector("button").click(); out.push(names());
+    s().value = "added"; s().dispatchEvent(new Event("change")); out.push(names(), $("filter-menu").scrollWidth <= $("filter-menu").clientWidth, !$("filter-menu").hidden); $("show").click();
+    [lib.games, ui.sort, ui.dir] = keep; render(); return out;
+  });
+  ok("Sort is in the Filter menu on a phone", JSON.stringify(sorted) === '[true,"ABC","CBA","CAB",true,true]', sorted);
+
   // two fingers zoom the Wall
   await p.setViewportSize({ width: 402, height: 716 });
   const zoomed = await ev(async () => {

@@ -13,6 +13,7 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
   and Standard in the dark), Yoru (was Nightwalker), Tsubaki (was Midnight Magenta) and Cyberpunk, which stays square.
   Kanagawa Wave and Napster are gone, and so are the System, Light and Dark buttons; the theme you had becomes its successor.
 - The bottom bar and Stats show plain totals, without counting which items have a price.
+- On a phone Sort is the first row of the Filter menu, with a button that turns the order around.
 - A new theme starts as a copy of the one you're wearing, and can also set the heading colours, the glow and the scanlines.
 - On a phone every line of the toolbar is full: all six types on one line, the views as icons beside the search. Covers stay
   two to a row on small phones.
