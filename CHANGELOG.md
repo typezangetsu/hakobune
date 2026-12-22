@@ -16,7 +16,7 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 - Filter and Sort are two icon buttons, on phones too, where Sort was missing. Pick the same thing to sort by again and the
   order turns around.
 - Posters in the Grid show the IMDb, Rotten Tomatoes and TMDB scores, your own rating and a mark for finished, under way,
-  paused, dropped or still to do. Backlog shows the scores and your rating too.
+  paused, dropped or still to do. Backlog shows the scores and your rating too. Settings > Library has a button for each, to show or hide it.
 - IMDb and Rotten Tomatoes ratings can't be typed any more: they come from the lookup. TMDB's score is new, with a TMDB key.
   Correct a title's IMDb number and its ratings are fetched again.
 - A new theme starts as a copy of the one you're wearing, and can also set the heading colours, the glow and the scanlines.
