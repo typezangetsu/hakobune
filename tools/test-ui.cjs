@@ -93,17 +93,16 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   }
   ok("fits in every look and width", !wide.length, wide.slice(0, 8));
 
-  // Sort on a phone lives in the Filter menu
+  // Sort is a button with a menu, on a phone too
   await p.setViewportSize({ width: 402, height: 716 });
   const sorted = await ev(async () => {
     Object.assign(ui, { theme: "hakobune", col: "games", view: "list", shelf: "owned", list: "all" }); applyTheme(); const keep = [lib.games, { ...ui.sort }, { ...ui.dir }];
     lib.games = ["B", "A", "C"].map((t, k) => ({ id: "srt" + k, title: t, added: `2026-01-0${k + 1}` })); render();
-    const names = () => visible().map(i => i.title).join(""), row = () => document.querySelector("#filter-menu .sort-row"), out = []; $("show").click(); out.push(row().offsetWidth > 0);
-    const s = () => row().querySelector("select"); s().value = "title"; s().dispatchEvent(new Event("change")); out.push(names()); row().querySelector("button").click(); out.push(names());
-    s().value = "added"; s().dispatchEvent(new Event("change")); out.push(names(), $("filter-menu").scrollWidth <= $("filter-menu").clientWidth, !$("filter-menu").hidden); $("show").click();
+    const names = () => visible().map(i => i.title).join(""), pick = k => $("sort-menu").querySelector(`[data-sort="${k}"]`).click(), out = [$("sort").offsetWidth > 30]; $("sort").click();
+    ui.sort = {}; ui.dir = {}; pick("added"); out.push(names()); pick("title"); out.push(names()); pick("title"); out.push(names(), !$("sort-menu").hidden); $("sort").click(); out.push($("sort-menu").hidden);
     [lib.games, ui.sort, ui.dir] = keep; render(); return out;
   });
-  ok("Sort is in the Filter menu on a phone", JSON.stringify(sorted) === '[true,"ABC","CBA","CAB",true,true]', sorted);
+  ok("Sort opens a menu; the same pick turns the order", JSON.stringify(sorted) === '[true,"CAB","ABC","CBA",true,true]', sorted);
 
   // two fingers zoom the Wall
   await p.setViewportSize({ width: 402, height: 716 });
@@ -135,7 +134,7 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
     lib.games = [g("g1", "One", "PlayStation 2", "Backlog", 5, 2001), g("g2", "Two", "PlayStation 2", "Finished", 4, 2003), g("g3", "Three", "PlayStation 3", "Backlog", 2, 2008), g("g4", "Four", "Wii", "Backlog", 0, 2009), g("g5", "Five", "Wii", "Playing", 4, 2010), g("g6", "Six", "Wii", "", 0, 0)]; applyTheme(); render(); });
   const fl = await ev(() => { const t = (k, v) => { filterNow().ticks[k] = v; return visible().map(i => i.id).sort().join(); }, r = [t("platform", ["PlayStation 2", "PlayStation 3"]), t("status", ["Backlog"])]; filterNow().rating = 4; r.push(visible().map(i => i.id).join()); ui.show = {}; filterNow().from = 2009; r.push(visible().map(i => i.id).sort().join()); ui.show = {}; r.push(t("status", [""])); ui.show = {}; render(); return r; });
   ok("filters combine", JSON.stringify(fl) === JSON.stringify(["g1,g2,g3", "g1,g3", "g1", "g4,g5", "g6"]), fl);
-  await p.click("#show"); await p.click('#filter-menu [data-key="platform|Wii"]'); ok("the Filter button counts", await ev(() => $("show-t").textContent === "Filter (1)" && visible().length === 3)); await p.click('#filter-menu [data-key="clear"]'); await p.keyboard.press("Escape");
+  await p.click("#show"); await p.click('#filter-menu [data-key="platform|Wii"]'); ok("the Filter button counts", await ev(() => $("show-n").textContent === "1" && visible().length === 3)); await p.click('#filter-menu [data-key="clear"]'); await p.keyboard.press("Escape");
   ok("Clear all clears", await ev(() => !filterCount() && $("filter-menu").hidden && visible().length === 6));
 
   // Up next: added, dragged, moved with keys, started, finished, undone in bulk
