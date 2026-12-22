@@ -21,7 +21,8 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
   Correct a title's IMDb number and its ratings are fetched again.
 - Collection, Wishlist, Loans and Sold stand a little apart from Games, Consoles and the other kinds, without
   numbers beside them (point at one to see its count).
-- On a wide window the views (Wall, Grid, List…) always sit beside the search, and the name is as tall as the search box.
+- On a wide window the views (Wall, Grid, List…) always sit beside the search.
+- The side panel is tidier: ratings right under the title, and every button beside the cover, which has a cross to remove it.
 - Backlog: drag anything between Playing now, Up next and Backlog (with a mouse from anywhere on the line, with a finger by its
   handle), or use the new buttons: start straight from Backlog, and put back what you're playing.
 - Pick for me opens like a loot case: covers rush past, slow down and stop on what to play, watch or read next. The colour
