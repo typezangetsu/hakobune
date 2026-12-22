@@ -19,7 +19,8 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
   paused, dropped or still to do. Backlog shows the scores and your rating too. Settings > Library has a button for each, to show or hide it.
 - IMDb and Rotten Tomatoes ratings can't be typed any more: they come from the lookup. TMDB's score is new, with a TMDB key.
   Correct a title's IMDb number and its ratings are fetched again.
-- Collection, Wishlist, Loans and Sold stand a little apart from Games, Consoles and the other kinds.
+- Collection, Wishlist, Loans and Sold stand a little apart from Games, Consoles and the other kinds, without
+  numbers beside them (point at one to see its count).
 - Backlog: drag anything between Playing now, Up next and Backlog (with a mouse from anywhere on the line, with a finger by its
   handle), or use the new buttons: start straight from Backlog, and put back what you're playing.
 - Pick for me opens like a loot case: covers rush past, slow down and stop on what to play, watch or read next. The colour
