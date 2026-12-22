@@ -104,6 +104,18 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   });
   ok("Sort opens a menu; the same pick turns the order", JSON.stringify(sorted) === '[true,"CAB","ABC","CBA",true,true]', sorted);
 
+  // scores are facts: on the poster and in Backlog, never in a box to type in
+  const facts = await ev(async () => {
+    const keep = [lib.movies, ui.keys, ask], out = [], film = { id: "fct", title: "Fact", kind: "Movie", status: "Watched", rating: 4.5, imdb: 6.8, rt: 73, tmdb: 66, imdbId: "tt0000001" };
+    lib.movies = [film, { id: "fc2", title: "Later", status: "To watch", imdb: 7 }]; Object.assign(ui, { col: "movies", view: "grid", shelf: "owned", list: "all" }); render();
+    const card = id => document.querySelector(`.card[data-id="${id}"]`); out.push(card("fct").querySelector(".marks").textContent, !!card("fc2").querySelector(".prog.todo"), card("fct").querySelectorAll(".marks").length);
+    openPanel("fct"); out.push(document.querySelectorAll('#fields :is([name="imdb"], [name="rt"], [name="tmdb"])').length, document.querySelector("#fields .scores").textContent);
+    ui.keys = { omdb: "k", tmdb: "k" }; ask = async u => /omdbapi/.test(u) ? { imdbRating: "8.1", Ratings: [{ Source: "Rotten Tomatoes", Value: "91%" }], imdbID: "tt0000002" } : { movie_results: [{ vote_average: 7.84, vote_count: 9 }] };
+    const box = $("form").elements.imdbId; box.value = "tt0000002"; box.dispatchEvent(new Event("input", { bubbles: true })); box.dispatchEvent(new Event("change", { bubbles: true })); await new Promise(r => setTimeout(r, 100)); out.push([film.imdb, film.rt, film.tmdb].join());
+    closePanel(); ui.view = "board"; render(); out.push(document.querySelector(".line .line-s")?.textContent); [lib.movies, ui.keys, ask] = keep; ui.col = "games"; ui.view = "list"; render(); return out;
+  });
+  ok("scores are facts, on posters and in Backlog", JSON.stringify(facts) === '["★ 4.5✓IMDb6.873%TMDB66%",true,1,0,"IMDb6.873%TMDB66%","8.1,91,78","IMDb7.0"]', facts);
+
   // two fingers zoom the Wall
   await p.setViewportSize({ width: 402, height: 716 });
   const zoomed = await ev(async () => {
