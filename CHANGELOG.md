@@ -7,6 +7,8 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ## Unreleased
 
+## 0.16.1 pre-alpha (2026-12-22)
+
 ### Fixed
 - A small 0 no longer shows at the bottom of covers without IMDb, Rotten Tomatoes or TMDB scores.
 
