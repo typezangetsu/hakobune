@@ -21,6 +21,9 @@ For Windows, macOS and Linux.
 	<img src="docs/screenshots/books-stats.png" width="32%" alt="Books: Stats">
 </p>
 
+> **Hakobune is in pre-alpha and changes fast.** New versions come often and may break things, your library included. Export a
+> copy often (Settings → Import and export → Export everything with covers), and always before you update.
+
 ## Features
 
 - Six collections in one app, each with the fields that matter for it (platform and region, format and edition, ISBN, pressing…)
@@ -36,8 +39,7 @@ For Windows, macOS and Linux.
 
 ## Installation
 
-Download the newest version from the [Releases page](../../releases). It's pre-alpha, so back up now and then
-(Settings → Import and export → Export everything with covers).
+Download the newest version from the [Releases page](../../releases).
 
 - **Windows:** the `setup.exe` installs it for you alone, no admin rights needed; the `.msi` installs it for everyone on the PC
   (needs admin rights; for managed PCs and tools that expect an MSI); the `portable.exe` runs as is. It isn't signed yet, so Windows asks first:
