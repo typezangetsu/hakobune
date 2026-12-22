@@ -3,7 +3,7 @@
 # Build: put hakobune-linux.deb next to this file, then: makepkg -f
 # Install: sudo pacman -U hakobune-*.pkg.tar.zst
 pkgname=hakobune
-pkgver=0.16.0
+pkgver=0.16.1
 pkgrel=1
 pkgdesc="Catalogue for games, consoles, films, music, books and graphic novels"
 arch=(x86_64)
@@ -15,7 +15,7 @@ provides=(hako memory-archive)
 options=(!strip !debug)
 source=(hakobune-linux.deb)
 noextract=(hakobune-linux.deb)
-sha256sums=('816fd979b522e579be1835e1614c8eb97fc28902c357d5fab06c4794966b167a')
+sha256sums=('1a029b7433fd1d2f892745c04ee97c71d9ffd49491b50c1ed5ba4bd0378c8a7a')
 
 package() {
   bsdtar -xOf hakobune-linux.deb 'data.tar*' | bsdtar -xf - -C "$pkgdir"
