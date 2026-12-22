@@ -14,7 +14,7 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 ## 0.15.0 pre-alpha (2026-12-21)
 
 ### Added
-- Six more themes: Cyberpunk, and Nightwalker, Kanagawa Wave, Midnight Magenta (qui's The Kyle), Meridian and Napster from qui.
+- Six more themes: Cyberpunk, and Nightwalker, Kanagawa Wave, Midnight Magenta, Meridian and Napster from qui.
 - A theme of your own can set light and dark in one block: `:root, .dark { … }`.
 
 ### Changed
