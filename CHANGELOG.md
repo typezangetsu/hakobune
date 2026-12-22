@@ -7,9 +7,11 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ## Unreleased
 
+## 0.16.0 pre-alpha (2026-12-22)
+
 ### Changed
-- One layout for every theme: the one Crystal had, now with rounded corners (windows, menus, the Backlog lists and the title on the Wall stay square). Themes change colours, rounding and type, and all
-  of them are written in the format your own themes use. Themes: Hakobune (was Crystal), Washi (new, light), Sumi (was Meridian,
+- One layout for every theme: the one Crystal had, now with rounded corners (windows, menus, the Backlog lists and
+  the title on the Wall stay square). Themes change colours, rounding and type, and all of them are written in the format your own themes use. Themes: Hakobune (was Crystal), Washi (new, light), Sumi (was Meridian,
   and Standard in the dark), Yoru (was Nightwalker), Tsubaki (was Midnight Magenta) and Cyberpunk, which stays square.
   Kanagawa Wave and Napster are gone, and so are the System, Light and Dark buttons; the theme you had becomes its successor.
 - The bottom bar and Stats show plain totals, without counting which items have a price.
@@ -33,7 +35,7 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 - Backlog with nothing in the collection shows only the invitation to add something.
 - About explains the whole name: 箱舟, "ark", written "box boat".
 - The desktop app's file and look-up code moved into a shared core (`core/`), ready for Hitsu, the self-hosted server
-  (its own repository, not handed out yet). The interface can also run inside Hitsu. Nothing changes in the app itself.
+  (its own repository, first release 0.1.0). The interface can also run inside Hitsu. Nothing changes in the app itself.
 
 ### Fixed
 - On a touch screen two fingers zoom the Wall, all the way out to the globe and back in.
