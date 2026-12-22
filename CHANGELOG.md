@@ -22,6 +22,7 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ### Fixed
 - On a touch screen two fingers zoom the Wall, all the way out to the globe and back in.
+- The globe no longer flickers when you come back to it from another browser tab.
 - Adding the examples shows how far it is and the examples as they arrive, and saves along the way: a page closed or
   reloaded partway used to leave nothing at all.
 

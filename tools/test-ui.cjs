@@ -104,6 +104,18 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   });
   ok("two fingers zoom the Wall out and back in", zoomed[1] < zoomed[0] * .4 && zoomed[2] > zoomed[1] * 3 && !zoomed[3], zoomed);
 
+  // a globe at rest is one picture (a hidden tab loses the covers one by one); it goes when the Wall moves
+  const stills = await ev(async () => {
+    const wait = ms => new Promise(r => setTimeout(r, ms)), g = lib.games[0], was = [g.cover, g.shape], c = h("canvas", { width: 60, height: 80 }), x = c.getContext("2d"); x.fillStyle = "#f00"; x.fillRect(0, 0, 60, 80);
+    for (const s of "sl") copies.set(`still-test.png|${s}|`, Promise.resolve(c.toDataURL())); urls.set("still-test.png", c.toDataURL()); g.cover = "still-test.png"; g.shape = .75; render(); await wait(300);
+    const w = $("wall"), ph = w.querySelector(".photo"), wheel = d => w.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: d, clientX: 200, clientY: 400 })), out = [ph.hidden];
+    for (let k = 0; k < 14; k++) wheel(240); for (let k = 0; k < 40 && ph.hidden; k++) await wait(100); out.push(ph.hidden);
+    const px = ph.getContext("2d").getImageData(0, 0, ph.width, ph.height).data; let red = 0; for (let k = 0; k < px.length; k += 4) if (px[k] > 120 && px[k + 1] < 40 && px[k + 3] > 120) red++; out.push(red > 200);
+    wheel(-240); await wait(60); out.push(ph.hidden); for (let k = 0; k < 14; k++) wheel(-240); await wait(900); out.push(ph.hidden);
+    [g.cover, g.shape] = was; if (!was[0]) delete g.cover; if (!was[1]) delete g.shape; for (const s of "sl") copies.delete(`still-test.png|${s}|`); urls.delete("still-test.png"); render(); return out;
+  });
+  ok("a globe at rest is one still picture until it moves", JSON.stringify(stills) === "[true,false,true,true,true]", stills);
+
   // filters: ticks widen a field, fields narrow each other
   await p.setViewportSize({ width: 1400, height: 900 });
   await ev(() => { closePanel(); ui.picked.clear(); ui.show = {}; Object.assign(ui, { theme: "sumi", col: "games", shelf: "owned", view: "board", list: "", q: "" }); if ($("q")) $("q").value = "";
