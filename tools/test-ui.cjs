@@ -117,6 +117,14 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   });
   ok("scores are facts, on posters and in Backlog", JSON.stringify(facts) === '["★ 4.5✓IMDb6.873%TMDB66%",true,1,"★ 3✓",0,"IMDb6.873%TMDB66%","8.1,91,78","IMDb7.0","★ 4.591%TMDB78%",5]', facts);
 
+  // an edit swaps its own card and leaves every other one where it was; a new order still moves them
+  const swap = await ev(() => {
+    const was = lib.games, sort = ui.sort.games; lib.games = ["A", "B", "C", "D"].map(t => ({ id: "sw" + t, title: t, rating: 1 })); Object.assign(ui, { col: "games", view: "grid", shelf: "owned", list: "all" }); ui.sort.games = "title"; delete ui.dir.games; render();
+    const ids = () => [...$("grid").children].map(e => e.dataset.id.slice(2)).join(""), first = [...$("grid").children]; lib.games[1].rating = 5; render(); const now = [...$("grid").children], out = [ids(), now.map((e, k) => e === first[k]).join()];
+    lib.games[0].title = "Z"; render(); out.push(ids()); lib.games = was; ui.sort.games = sort; render(); return out;
+  });
+  ok("an edit redraws only its own card", JSON.stringify(swap) === '["ABCD","true,false,true,true","BCDA"]', swap);
+
   // two fingers zoom the Wall
   await p.setViewportSize({ width: 402, height: 716 });
   const zoomed = await ev(async () => {

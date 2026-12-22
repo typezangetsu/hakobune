@@ -11,6 +11,9 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ### Fixed
 - A small 0 no longer shows at the bottom of covers without IMDb, Rotten Tomatoes or TMDB scores.
+- Look-ups can't be led to a server that isn't one of theirs by an address made to look like it. It matters most on
+  Hitsu, where anyone who can reach the server could ask it for such an address.
+- Editing a title in a big collection no longer makes the Grid and List pause: with 5,000 games it took over half a second.
 
 ## 0.16.0 pre-alpha (2026-12-22)
 
