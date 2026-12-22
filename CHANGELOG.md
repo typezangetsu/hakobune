@@ -8,7 +8,7 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 ## Unreleased
 
 ### Changed
-- One layout for every theme: the one Crystal had, now with rounded corners (the title on the Wall stays square). Themes change colours, rounding and type, and all
+- One layout for every theme: the one Crystal had, now with rounded corners (windows, menus and the title on the Wall stay square). Themes change colours, rounding and type, and all
   of them are written in the format your own themes use. Themes: Hakobune (was Crystal), Washi (new, light), Sumi (was Meridian,
   and Standard in the dark), Yoru (was Nightwalker), Tsubaki (was Midnight Magenta) and Cyberpunk, which stays square.
   Kanagawa Wave and Napster are gone, and so are the System, Light and Dark buttons; the theme you had becomes its successor.
