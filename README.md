@@ -48,6 +48,7 @@ Download the newest version from the [Releases page](../../releases).
 - **macOS:** open the `.dmg` and drag Hakobune into Applications (one app for Intel and Apple silicon). It isn't notarized yet:
   the first time, System Settings → Privacy & Security → Open Anyway.
 - **Linux:**
+  - With apt or pacman, updates included: see [the package repository](https://github.com/typezangetsu/packages).
   - Ubuntu, Debian, Linux Mint, Pop!_OS: the `.deb`.
   - Fedora, openSUSE: the `.rpm`.
   - Arch, CachyOS, EndeavourOS, Manjaro: the `.pkg.tar.zst` from the release (`sudo pacman -U` it), or build it with `packaging/arch/PKGBUILD`.
