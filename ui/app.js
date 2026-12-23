@@ -2060,7 +2060,7 @@ const Sign = (() => {
     if (code) {
       try {
         const who = await post("session/invite", { code }), use = v => post("session/invite", { code, password: v.password }); if (who.new) return begin(who.name, use);
-        show(`Hello ${who.name}`, "Choose a new password. Everything else that is signed in to this account gets signed out.", [user({ value: who.name, readOnly: true }), ...fresh()], "Save the password", use);
+        show(`Hello, ${who.name}`, "Choose a new password. Everything else that is signed in to this account gets signed out.", [user({ value: who.name, readOnly: true }), ...fresh()], "Save the password", use);
       } catch (e) { show("This link doesn't work", String(e?.message || e), [], "Go to Hitsu", async () => {}); }
       open(); return never;
     }
@@ -2146,7 +2146,7 @@ const Welcome = (() => {
     if (Sign.me) return ["Your account", p("Signed in as ", h("b", { textContent: Sign.me.name }), "."), h("p", { className: "hint", textContent: "The password, signed-in devices and tokens are in Settings, Account." })];
     const { name } = making, form = h("form", { className: "sign-fields", noValidate: true }, Sign.user(name ? { value: name, readOnly: true } : {}), ...Sign.fresh(), h("p", { className: "sign-note", role: "alert" }), h("button", { hidden: true }));
     form.addEventListener("submit", e => { e.preventDefault(); make(); }); setTimeout(() => [...form.elements].find(x => x.matches("input") && !x.readOnly)?.focus(), 0);
-    return [name ? `Welcome ${name}` : "Welcome to Hakobune", p("A catalogue for the games, consoles, films, music, books and graphic novels on your shelves."),
+    return [name ? `Welcome, ${name}` : "Welcome to Hakobune", p("A catalogue for the games, consoles, films, music, books and graphic novels on your shelves."),
       h("h3", { textContent: name ? "Choose your password" : "Make the first account" }), !name && p("It becomes the admin, who can add other people later. A library that is on this server already goes to this account."), form];
   };
   async function make() {
