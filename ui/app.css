@@ -1083,7 +1083,7 @@ body.view-wall.panel-open main { padding-right: 0; }
 :root[data-theme="vhs"] .sign-field input { border: 0; border-radius: 0; background: #fff; box-shadow: var(--in); font-size: 14px; }
 .me { display: flex; align-items: center; justify-content: space-between; gap: .75rem; font-size: .875rem; } .me p { margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--ink2); } .me b { color: var(--ink); font-weight: 600; }
 .rows { margin: 0; padding: 0; list-style: none; } .rows li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .625rem 0; border-top: 1px solid var(--line); font-size: .875rem; } .rows li:last-child { border-bottom: 1px solid var(--line); }
-.rows li > div { flex: 1 1 9rem; min-width: 0; overflow-wrap: anywhere; } .rows b { display: block; font-weight: 600; } .rows small { font-size: .8125rem; color: var(--ink2); }
+.rows li > div { flex: 1 1 9rem; min-width: 0; overflow-wrap: anywhere; } @media (max-width: 34rem) { .rows li:has(.btn + .btn) > div { flex-basis: 100%; } } .rows b { display: block; font-weight: 600; } .rows small { font-size: .8125rem; color: var(--ink2); }
 .once { display: grid; gap: .5rem; padding: .75rem; border: 1px solid var(--accent); border-radius: var(--radius); }
 
 /* the globe's entrance after the welcome page: a ring of light from the middle, and three torn lines as it passes */

@@ -2106,7 +2106,7 @@ const Account = (() => {
     const link = (who, code, isNew) => { made = { tab: "people", words: `Send this link to ${who}. It opens a page to choose ${isNew ? "a" : "a new"} password, works once, and ends after 7 days.`, value: invite(code) }; };
     const add = async () => { if (!name.value.trim()) return name.focus(); try { const r = await Hitsu.ask("people", { method: "POST", body: JSON.stringify({ name: name.value }) }); link(name.value.trim(), r.code, true); await again(); } catch (e) { say(n, String(e), true); } };
     const act = run => async () => { try { await run(); await again(); } catch (e) { say(n, String(e), true); } };
-    box.replaceChildren(h("h3", { textContent: "People" }), h("p", { className: "hint", textContent: "Everyone here has a library of their own. Nobody sees another's, admins included." }), made?.tab === "people" && once(made.words, made.value),
+    box.replaceChildren(h("h3", { textContent: "People" }), h("p", { className: "hint", textContent: "Everyone here has a library of their own, which the others don't see." }), made?.tab === "people" && once(made.words, made.value),
       h("ul", { className: "rows" }, ...all.map(p => { const me = p.id === Sign.me.id; return line(p.name, [me && "You", p.admin && "Admin", !p.ready && (p.invited ? "Hasn't used the invite link yet" : "The invite link is too old")].filter(Boolean).join(" · ") || "Member",
         !me && btn(p.ready ? "New password link" : "New invite link", act(async () => link(p.name, (await Hitsu.ask(`people/${p.id}/invite`, { method: "POST" })).code, !p.ready))),
         !me && btn(p.admin ? "Make member" : "Make admin", act(() => Hitsu.ask("people/" + p.id, { method: "PUT", body: JSON.stringify({ admin: !p.admin }) }))),
