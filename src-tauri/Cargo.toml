@@ -1,6 +1,6 @@
 [package]
 name = "hakobune"
-version = "0.17.0"
+version = "0.18.0"
 description = "Hakobune: a portable catalogue for physical collections"
 edition = "2021"
 publish = false
