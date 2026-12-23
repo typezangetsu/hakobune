@@ -19,6 +19,8 @@ const DATA_FOLDER: &str = "Hakobune Data";
 const OLD_DATA_FOLDERS: [&str; 2] = ["Hako Data", "Memory Archive Data"];
 
 struct DataDir(PathBuf);
+/// The system's folder for this user and app, for what mustn't travel with a portable data folder: Hitsu's token.
+struct Keys(PathBuf);
 
 /// Portable first: a "Hakobune Data" folder next to the app (next to the .exe, the .AppImage, or the .app on
 /// macOS), so the app and its data move, back up and get handed on together. An installed copy (Program Files, the
@@ -192,11 +194,15 @@ fn run_helper(cmd: &mut std::process::Command) -> Result<(), String> {
 /// "Search on…" buttons: open a store's search for an item in the default browser (core::search_url builds it).
 #[tauri::command]
 fn open_search(site: String, query: String) -> Result<(), String> {
-    let url = core::search_url(&site, &query)?;
+    open_page(&core::search_url(&site, &query)?)
+}
+
+/// In the default browser. Only addresses made in the core, never one the page chose.
+fn open_page(url: &str) -> Result<(), String> {
     if cfg!(windows) {
-        run_helper(std::process::Command::new("rundll32").arg("url.dll,FileProtocolHandler").arg(&url))
+        run_helper(std::process::Command::new("rundll32").arg("url.dll,FileProtocolHandler").arg(url))
     } else {
-        run_helper(std::process::Command::new(OPENER).arg(&url))
+        run_helper(std::process::Command::new(OPENER).arg(url))
     }
 }
 
@@ -242,9 +248,16 @@ async fn games_platform(dir: State<'_, DataDir>, name: String) -> Result<String,
 
 /// The connection to a Hitsu server: everything the page asks of it, by name (see core::hitsu).
 #[tauri::command]
-async fn hitsu(dir: State<'_, DataDir>, what: String, with: serde_json::Value) -> Result<serde_json::Value, String> {
-    let dir = dir.0.clone();
-    tauri::async_runtime::spawn_blocking(move || core::hitsu::call(&dir, &what, &with))
+async fn hitsu(dir: State<'_, DataDir>, keys: State<'_, Keys>, what: String, with: serde_json::Value) -> Result<serde_json::Value, String> {
+    let (dir, keys) = (dir.0.clone(), keys.0.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        let answer = core::hitsu::call(&dir, &keys, &what, &with)?;
+        // signing in happens in the browser; without one the page shows the address to open by hand
+        if what == "signin" {
+            let _ = answer["open"].as_str().map(open_page);
+        }
+        Ok(answer)
+    })
         .await
         .map_err(|e| e.to_string())?
 }
@@ -267,6 +280,7 @@ pub fn run() {
             let covers = dir.join("covers");
             let _ = fs::create_dir_all(&covers);
             app.asset_protocol_scope().allow_directory(&covers, true)?;
+            app.manage(Keys(app.path().app_local_data_dir()?));
             app.manage(DataDir(dir));
             app.manage(Seen::default());
             app.manage(Arc::new(hakobune_core::gamesdb::Progress::default()));
