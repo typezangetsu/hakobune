@@ -7,6 +7,12 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ## Unreleased
 
+### Added
+- **Signing in to Hitsu.** Hitsu 0.3.0 has accounts. Connect opens the browser: sign in there, press Allow, and the app is
+  connected; it never sees the password. A connection from before asks to sign in once. While signed out, changes are kept
+  and sent afterwards.
+- On Hitsu: a sign-in page, and Account and People in Settings. The first account is made on the welcome page.
+
 ## 0.17.0 pre-alpha (2026-12-23)
 
 ### Added
