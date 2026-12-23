@@ -35,6 +35,7 @@ For Windows, macOS and Linux.
 - Your own photos next to the cover: manual, poster, map, damage…
 - Import from CSV, PriceCharting and GAMEYE; export everything with covers
 - Themes: Hakobune, Washi (light), Sumi, Yoru, Tsubaki and Cyberpunk, or your own CSS theme
+- Connects to a [Hitsu](#hitsu-self-hosted-server) server, so a phone and other computers share the same library
 - Works offline; the library is one folder you can move, back up or hand over
 
 ## Installation
@@ -55,8 +56,9 @@ Download the newest version from the [Releases page](../../releases).
 ## Hitsu (self-hosted server)
 
 [Hitsu](https://github.com/typezangetsu/hitsu) (櫃, "chest") keeps your library on a computer at home and serves Hakobune to
-every browser on your network, with the same data folder as the desktop app. It's in pre-alpha too and has no sign-in yet, so
-keep it on your home network. Coming: the desktop app connecting to it, then accounts and shared libraries.
+every browser on your network. The desktop app connects to it under Settings → Library and keeps a full copy, so it works
+without the server too. Hitsu is in pre-alpha as well and has no sign-in yet, so keep it on your home network. Coming: accounts
+and shared libraries.
 
 ## Contributing
 

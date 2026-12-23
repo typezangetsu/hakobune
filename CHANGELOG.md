@@ -7,6 +7,8 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ## Unreleased
 
+## 0.17.0 pre-alpha (2026-12-23)
+
 ### Added
 - **Connect to Hitsu** (Settings, Library): the desktop app shares its library with a Hitsu server on the home network, and
   so with a phone and other computers. A full copy stays on the computer, covers included: without the server everything
