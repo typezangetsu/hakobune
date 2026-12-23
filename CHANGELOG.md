@@ -7,6 +7,13 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ## Unreleased
 
+### Added
+- On Hitsu, changes from two devices are combined instead of one replacing the other: rate a game on the phone and edit
+  its price on the PC, and both stay. When both changed the same thing, the later one stays and the other version is
+  kept in Backups. Something deleted on one device but edited on the other stays.
+- On Hitsu, an open page shows changes from other devices within half a minute, and a save that couldn't get through
+  goes out by itself when the server is back.
+
 ## 0.16.1 pre-alpha (2026-12-22)
 
 ### Fixed

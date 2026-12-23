@@ -10,7 +10,7 @@ Design decisions: [DESIGN.md](DESIGN.md). Versions: `tools/version.py X.Y.Z` sta
 | `core/` | The shared core (Rust): data folder, look-ups, game list, imports; used by the desktop app and by Hitsu (own repository, builds on a copy of `core/` and `ui/`) |
 | `src-tauri/` | The desktop shell (Rust): window, where the data folder is, packaging |
 | `src-tauri/icons/` | App icons, drawn by `packaging/icon/make.html`, then `npx tauri icon` |
-| `tools/` | `version.py` sets the version; `test-ui.cjs` checks the interface in headless Chromium |
+| `tools/` | `version.py` sets the version; `test-ui.cjs` checks the interface in headless Chromium, `test-merge.cjs` the rules for combining two copies of a library (`ui/merge.js`) |
 | `.github/workflows/build.yml` | Builds for all three systems on every push to `main` |
 
 ## Where the library is
@@ -26,5 +26,5 @@ The interface can be opened straight in a browser (`ui/index.html`) for layout w
 Running the real app locally needs Rust and the Tauri prerequisites (https://tauri.app/start/prerequisites/), then
 `npm ci` and `npm run tauri dev`.
 
-Tests: `cargo test` in `core/` (files, imports, game list) and `src-tauri/`; `node tools/test-ui.cjs` (interface).
+Tests: `cargo test` in `core/` (files, imports, game list) and `src-tauri/`; `node tools/test-ui.cjs` (interface), `node tools/test-merge.cjs` (combining).
 `ui/app.js` also runs inside Hitsu (the `Hitsu` store): Hitsu's own repository tests that.
