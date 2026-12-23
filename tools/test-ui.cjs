@@ -28,6 +28,13 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   ok("its choices are kept", await ev(() => !$("welcome").open && !$("main").inert && ui.theme === "washi" && ui.money.cur === "JPY" && ui.hiddenCols.join() === "music"), await ev(() => [ui.theme, ui.money.cur, ui.hiddenCols]));
   await ev(() => localStorage.removeItem("ma-library")); await p.reload(); await wait(300);
   ok("it doesn't come back by itself", await ev(() => !$("welcome").open)); await ev(() => { openSettings("about"); $("welcome-again").click(); });
+  await p.evaluate(async () => { lib.games.push({ id: "g1", title: "Ico", platform: "PlayStation 2" }); render(); Welcome.close(); }); await wait(500);
+  ok("the globe comes in with a wave", await ev(() => $("wall").classList.contains("waving") && $("wall").classList.contains("globe"))); await wait(2400);
+  ok("and nothing of the wave stays", await ev(() => !document.querySelector(".wave") && !$("wall").classList.contains("waving") && +document.querySelector(".tile.center").style.opacity > .9), await ev(() => document.querySelector(".tile.center")?.style.opacity));
+  { const pick = p.waitForEvent("filechooser"); await ev(() => { openSettings("themes"); $("tiles-import").click(); }); await (await pick).setFiles({ name: "sea.css", mimeType: "text/css", buffer: Buffer.from(":root { --background: #012; --foreground: #eef; }") }); await wait(300); }
+  ok("a theme can be imported from a file", await ev(() => ui.themes.length === 1 && ui.theme === ui.themes[0].id && Look.nameOf(ui.themes[0].css) === "sea")); await ev(() => $("welcome-again").click());
+  ok("names that other databases write differently are the same", await ev(() => [["Final Fantasy VII Dirge of Cerberus", "Dirge of Cerberus: Final Fantasy VII"], ["Pro Evolution Soccer 2011", "PES 2011: Pro Evolution Soccer"], ["Resident Evil 4", "Resident Evil 4 (2023)"]].every(([a, b]) => wordBag(a) === wordBag(b)) && wordBag("FIFA 10") !== wordBag("FIFA 11")));
+  ok("a console's model without its colour and size", await ev(() => ["Metallic Silver Nintendo DS Lite", "Playstation 4 Pro 1TB Console", "New Nintendo 3DS LL Metallic Blue", "Black GameBoy Player", "Game Boy Light", "Game Boy Color"].map(consoleModel).join("|") === "Nintendo DS Lite|PlayStation 4 Pro|New Nintendo 3DS XL|Game Boy Player|Game Boy Light|Game Boy Color"), await ev(() => consoleModel("Game Boy Light")));
   ok("Settings opens it again", await ev(() => $("welcome").open && !settings.open)); await ev(() => { localStorage.clear(); localStorage.setItem("ma-ui", '{"welcomed":true}'); }); await p.reload(); await wait(400);
 
 

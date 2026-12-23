@@ -14,6 +14,9 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
   either one used; both are kept in Backups first. The bottom bar shows how the connection is doing.
 - **A welcome page** on the first start: what to keep track of and the currency, a theme, the connection to Hitsu, bringing
   in a collection from PriceCharting, GAMEYE or a CSV, and what the parts of the app do. It opens again from Settings, About.
+- **Import theme** (Settings, Themes, and the welcome page): a theme from a CSS file.
+- More covers are found after an import: names written in another order or with a short form, "Remake", games listed twice,
+  and consoles with their colour or size in the name. When only a sister platform has the box, that one can be picked.
 - On Hitsu, changes from two devices are combined instead of one replacing the other: rate a game on the phone and edit
   its price on the PC, and both stay. When both changed the same thing, the later one stays and the other version is
   kept in Backups. Something deleted on one device but edited on the other stays.
