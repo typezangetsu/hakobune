@@ -59,6 +59,7 @@ test("settings of the library that this version doesn't know are kept", () => eq
 test("never met: everything from both", () => eq(run(null, L([ico]), L([rez])).lib.games.map(i => i.id).sort(), ["a", "b"]));
 test("never met: the same id is one title with both sides' fields", () => eq(run(null, L([{ ...ico, rating: 5 }]), L([{ ...ico, notes: "x" }])).lib.games, [{ ...ico, notes: "x", rating: 5 }]));
 test("never met: the same title under two ids stays two", () => eq(run(null, L([ico]), L([{ ...ico, id: "q" }])).lib.games.length, 2));
+test("changes waiting are counted by title", () => eq([Merge.differs(L([ico, rez]), L([ico, rez])), Merge.differs(L([ico, rez]), L([{ ...ico, rating: 1, notes: "x" }, book])), Merge.differs(null, L([ico]))], [0, 3, 1]));
 test("a damaged copy doesn't stop it", () => eq(run(null, { games: [null, 5, { title: "no id" }, ico] }, { games: "?" }).lib.games, [ico]));
 test("odd names can't reach the page's own objects", () => { const t = JSON.parse('{"games":[{"id":"__proto__","title":"x","__proto__":{"bad":1}}]}'); Merge.combine(null, L(), t); eq({}.bad, undefined); });
 

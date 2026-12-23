@@ -16,6 +16,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 hakobune-core = { path = "../core" }
+serde_json = "1"
 tauri = { version = "2", features = ["protocol-asset"] }
 
 [profile.release]

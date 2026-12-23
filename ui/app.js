@@ -293,10 +293,10 @@ const Hitsu = (() => {
 const Store = H ? Hitsu : T ? {
   where: () => T.core.invoke("info"),
   load: async () => { const r = await T.core.invoke("load"); return r ? { lib: JSON.parse(r[0]), note: r[1] } : null; },   // note: when an earlier version had to be opened
-  save: lib => T.core.invoke("save", { text: JSON.stringify(lib, null, 1), date: today() }),   // → the name of a version something else had saved meanwhile, or ""
+  save: async lib => { const text = JSON.stringify(lib, null, 1), other = await T.core.invoke("save", { text, date: today() }); Sync.saved(text); return other; },   // → the name of a version something else had saved meanwhile, or ""
   putCover: (name, bytes) => T.core.invoke("put_cover", bytes, { headers: { name } }),
   getCover: name => T.core.invoke("get_cover", { name }),           // → ArrayBuffer
-  delCover: name => T.core.invoke("del_cover", { name }),
+  delCover: name => { Sync.dropped(name); return T.core.invoke("del_cover", { name }); },
   smallCovers: () => T.core.invoke("small_covers"),                   // names that have a small copy on disk
   putSmall: (name, bytes) => T.core.invoke("put_small", bytes, { headers: { name } }),
   exportFile: (name, text) => T.core.invoke("export_file", { name, text }),   // → full path
@@ -395,7 +395,7 @@ function persist() {
   return queued ||= saving = saving.then(async () => {
     queued = null;
     for (const c of Object.keys(FLOW)) for (const i of lib[c]) if (i.next && !waiting(i, c)) delete i.next;      // started, finished or sold: no longer in line
-    if (unread) { toast("Not saved: the library couldn't be opened, and saving would replace it. " + unread, true); return; }
+    if (unread) { unsaved = true; toast("Not saved: the library couldn't be opened, and saving would replace it. " + unread, true); return; }
     try {
       const other = await Store.save(lib); $("saved").textContent = "Saved"; unsaved = false;
       if (other && H) toast(`Something you changed had also been changed on another device. Yours is saved; the version it replaced is kept as ${other}.`, true);
@@ -431,6 +431,98 @@ const Others = (() => {
     return saving;
   }
   return { look, start() { if (!H) return; setInterval(look, 30000); document.addEventListener("visibilitychange", look); } };
+})();
+
+/* ---------- the desktop app's connection to a Hitsu server. The library is always saved here first; then, whenever the
+   server can be reached, both sides are brought to the same state: what's new there is combined with what's here
+   (merge.js), and what's here is sent. base is the library both last agreed on, kept in the data folder, so changes made
+   while the server was away, or before the app was closed, are still known as changes. The requests go through the
+   app's own side (core/src/hitsu.rs): this page may only reach a few addresses. ---------- */
+const Sync = (() => {
+  const NEWEST = 2, ask = (what, args = {}) => T.core.invoke("hitsu", { what, with: args });
+  const self = { on: false, url: "", kind: "off", text: "", waiting: 0, last: "" };
+  let base = null, seen = "", gone = new Set(), there = null, text = "", keep = false, clashed = false, running = null, again = false, epoch = 0;
+  const pictures = l => new Set(Merge.TABS.flatMap(c => (Array.isArray(l?.[c]) ? l[c] : []).flatMap(i => i ? picturesOf(i) : [])).filter(n => typeof n === "string"));
+  function say(kind, words = "") { self.kind = kind; self.text = words; self.waiting = self.on && text && (kind === "away" || kind === "problem") ? Merge.differs(base, JSON.parse(text)) : 0; self.draw?.(); }
+  // several at once, in order; stops at the first that fails
+  async function each(names, what, words) {
+    let k = 0, done = 0; const mine = epoch, lane = async () => { while (k < names.length) { const n = names[k++]; const ok = await ask(what, { name: n }); if (mine !== epoch) throw STOPPED; if (ok && what === "send_cover") there?.add(n); if (++done % 5 === 0 || done === names.length) say("busy", `${words} ${done} of ${names.length}`); } };
+    await Promise.all([lane(), lane(), lane()]);
+  }
+  const STOPPED = new Error("stopped");
+  // The library is written here before it counts as agreed on: the other way round, an app closed in between would
+  // take what it hadn't written yet for deleted.
+  async function keepHere() { await persist(); if (unsaved) throw "the library couldn't be saved on this computer"; }
+  async function takeIn(first) {
+    const mine = epoch, r = await ask("library"); if (mine !== epoch) throw STOPPED;
+    if (!r) { base = null; seen = ""; there = null; return; }      // the server was emptied or replaced: it gets everything again
+    const theirs = JSON.parse(r.text); if (theirs.version > NEWEST) throw "the library on Hitsu comes from a newer Hakobune. Update this one first";
+    const here = new Set(await ask("mine")), want = [...pictures(theirs)].filter(n => !here.has(n));
+    if (want.length) await each(want, "fetch_cover", "Getting covers:");      // before the titles, so none shows without its cover
+    if (mine !== epoch) throw STOPPED;
+    // from here to adopt() nothing may wait, or something typed meanwhile would be lost
+    const before = pictures(lib), m = Merge.combine(base, lib, theirs); if (m.clashes.length && !first) keep = clashed = true;
+    adopt(m.lib); base = theirs; seen = r.seen; there = null;
+    await keepHere(); if (mine !== epoch) throw STOPPED; await ask("settle", { text: r.text, seen });
+    if (!first) { const used = new Set([...pictures(lib), ...Trash.held(), ...(ui.draft ? picturesOf(ui.draft) : [])]); for (const n of before) if (!used.has(n)) { T.core.invoke("del_cover", { name: n }).catch(() => {}); dropCopies(n); } }
+  }
+  async function send() {
+    const mine = epoch, body = text, now = JSON.parse(body), used = pictures(now);
+    there ||= new Set(await ask("covers")); const want = [...used].filter(n => !there.has(n));
+    if (want.length) await each(want, "send_cover", "Sending covers:");
+    const r = await ask("save", { text: body, seen, date: today(), keep }); if (mine !== epoch) throw STOPPED;
+    if (r.stale) return false;
+    base = now; seen = r.seen; await ask("settle", { text: body, seen });
+    if (clashed && r.other) toast(`Something you changed had also been changed on another device. Yours is saved; the version it replaced is kept on Hitsu as ${r.other}.`, true);
+    keep = clashed = false; return true;
+  }
+  async function round(first) {
+    for (let tries = 0; tries < 8; tries++) {
+      if ((await ask("seen") || "") !== seen) await takeIn(first && !tries);
+      if (!text || unsaved) await keepHere();
+      if (base && Merge.same(base, JSON.parse(text))) return tidy();
+      say("busy", "Sending changes"); if (await send()) return tidy();
+    }
+    throw "another device keeps saving at the same moment. It's tried again in a moment";
+  }
+  // covers removed here are removed there too, unless something in the library still shows them
+  async function tidy() {
+    if (!gone.size) return; const used = new Set([...pictures(lib), ...Trash.held()]);
+    for (const n of [...gone]) { if (!used.has(n)) { await ask("drop_cover", { name: n }); there?.delete(n); } if (!Trash.held().includes(n)) gone.delete(n); }
+    await ask("gone", { names: [...gone] });
+  }
+  self.now = first => {
+    if (!self.on || unread) return Promise.resolve(); if (running) { again = true; return running; }
+    const mine = epoch;
+    return running = (async () => {
+      try { do { again = false; await round(first); } while (again && mine === epoch); if (mine === epoch) { self.last = new Date().toISOString(); say("ok"); } }
+      catch (e) { if (mine === epoch) { const t = String(e?.message || e); say(/^Hitsu can't be reached/.test(t) ? "away" : "problem", t); } }
+      finally { running = null; }
+      if (again && mine === epoch && self.kind === "ok") return self.now();
+    })();
+  };
+  self.saved = t => { text = t; if (self.on) { clearTimeout(self.t); self.t = setTimeout(self.now, 400); if (self.kind === "away" || self.kind === "problem") say(self.kind, self.text); } };
+  self.dropped = name => { if (self.on && !gone.has(name)) { gone.add(name); ask("gone", { names: [...gone] }).catch(() => {}); } };
+  self.check = url => ask("check", { url });
+  self.peek = async url => { const r = await ask("library", { url }); return r && { ...r, lib: JSON.parse(r.text) }; };
+  // how: "combine" (same: [[id here, id there]…], pairs that are one and the same copy), "mine" or "theirs". The version that
+  // gives way is kept in Backups here, and on Hitsu as well.
+  self.connect = async (url, how, found, same = []) => {
+    if (running) { epoch++; await running.catch(() => {}); } epoch++;
+    await keepHere(); await ask("keep", { text }); if (found) await ask("keep", { text: found.text, theirs: true });
+    await ask("connect", { url }); base = null; seen = ""; gone = new Set(); there = null; keep = !!found; clashed = false;
+    if (found && how === "mine") { base = found.lib; seen = found.seen; await ask("settle", { text: found.text, seen }); }
+    else if (found && how === "theirs") { base = JSON.parse(text); keep = false; await ask("settle", { text, seen: "" }); }
+    else if (found && same.length) { const to = new Map(same), taken = new Set(Merge.TABS.flatMap(c => lib[c].map(i => i.id))); for (const c of Merge.TABS) for (const i of lib[c]) if (to.has(i.id) && !taken.has(to.get(i.id))) { const id = to.get(i.id); if (ui.sel === i.id) ui.sel = id; i.id = id; } await keepHere(); }
+    self.on = true; self.url = url; say("busy", "Connecting"); await self.now(true);
+  };
+  self.disconnect = async () => { epoch++; self.on = false; self.url = ""; clearTimeout(self.t); await ask("disconnect"); base = null; seen = ""; gone.clear(); there = null; keep = false; say("off"); };
+  self.start = async () => {
+    if (!T) return;
+    try { const s = await ask("state"); if (s) { const b = await ask("base"); base = b ? JSON.parse(b) : null; seen = base ? s.seen || "" : ""; gone = new Set(s.gone || []); self.on = true; self.url = s.url; text = JSON.stringify(lib, null, 1); say("busy", "Connecting"); self.now(); } } catch (e) { say("problem", String(e)); }
+    setInterval(() => document.hidden || self.now(), 30000); for (const on of ["focus", "online"]) addEventListener(on, () => self.now()); document.addEventListener("visibilitychange", () => document.hidden || self.now());
+  };
+  return self;
 })();
 
 /* ---------- covers. In the app the webview reads each cover straight from the covers folder (Tauri's asset
@@ -618,7 +710,7 @@ const Trash = (() => {
     await persist(); render(); toast(back.length === 1 ? `${back[0][1].title || "Item"} is back` : `${back.length} items are back`);
   }
   const said = msg => toast(msg, false, { label: "Undo", run: undo });
-  return { take, undo, said, get full() { return !!last; }, start() { try { const l = JSON.parse(localStorage.getItem("ma-trash") || "[]"); if (Array.isArray(l) && l.length) empty(l); } catch (e) {} } };
+  return { take, undo, said, held: () => last ? covers(last.items) : [], get full() { return !!last; }, start() { try { const l = JSON.parse(localStorage.getItem("ma-trash") || "[]"); if (Array.isArray(l) && l.length) empty(l); } catch (e) {} } };
 })();
 async function shrink(file, most = 900) {
   const bmp = await createImageBitmap(file);
@@ -1818,7 +1910,7 @@ $("col-toggles").addEventListener("change", e => {
     }
   } catch (e) { unread = String(e.message || e); toast("Couldn't open the library, so nothing will be saved until it can be: " + unread, true); }
   try { $("where").textContent = "Saved in " + await Store.where(); } catch (e) {}
-  const number = T ? await T.app.getVersion().catch(() => "") : H ? document.querySelector('meta[name="hakobune"]')?.content || "" : "browser preview", version = number + " " + STAGE; Updates.start(number); if (!unread) Trash.start(); $("version-t").textContent = version;
+  const number = T ? await T.app.getVersion().catch(() => "") : H ? document.querySelector('meta[name="hakobune"]')?.content || "" : "browser preview", version = number + " " + STAGE; Updates.start(number); if (!unread) Sync.start().then(Trash.start); $("version-t").textContent = version;
   try { $("about").textContent = `Version ${version}. Your library and covers live in the data folder${T ? "" : H ? " on the Hitsu server" : " of this browser"}: ${$("where").textContent.replace(/^Saved in /, "")}`; } catch (e) {}
   if (ui.money.ratesOn !== today()) refreshRates().then(ok => ok && render());   // once a day, for the conversions
   Others.start(); PriceUpdates.start(); setTimeout(announceTargets, 1500); setTimeout(Loans.announce, 5000);

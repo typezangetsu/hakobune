@@ -240,6 +240,15 @@ async fn games_platform(dir: State<'_, DataDir>, name: String) -> Result<String,
     hakobune_core::gamesdb::platform(&dir.0, &name)
 }
 
+/// The connection to a Hitsu server: everything the page asks of it, by name (see core::hitsu).
+#[tauri::command]
+async fn hitsu(dir: State<'_, DataDir>, what: String, with: serde_json::Value) -> Result<serde_json::Value, String> {
+    let dir = dir.0.clone();
+    tauri::async_runtime::spawn_blocking(move || core::hitsu::call(&dir, &what, &with))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// Another app's export (a zipped CSV or a GAMEYE backup) arrives as raw bytes; see imports.rs.
 #[tauri::command(async)]
 fn open_import(request: Request) -> Result<String, String> {
@@ -266,7 +275,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             info, covers_dir, load, save, put_cover, get_cover, del_cover, put_small, small_covers, export_file, show_exports, fetch_image,
             open_import, fetch_text, open_search, export_bytes, games_status, games_fetch,
-            games_platform
+            games_platform, hitsu
         ])
         .run(tauri::generate_context!())
         .expect("Hakobune failed to start");

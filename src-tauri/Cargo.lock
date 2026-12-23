@@ -1172,6 +1172,7 @@ name = "hakobune"
 version = "0.16.1"
 dependencies = [
  "hakobune-core",
+ "serde_json",
  "tauri",
  "tauri-build",
 ]
