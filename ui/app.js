@@ -341,9 +341,9 @@ const ui = { shelf: ["wish", "loans", "sold"].includes(pref.shelf) ? pref.shelf 
              wallLabel: pref.wallLabel !== false, auto: pref.auto !== false, show: {}, q: "", sel: null, isNew: false, draft: null };
 ui.updates = { on: true, checkedOn: "", latest: "", note: "", said: "", ...(pref.updates || {}) };
 ui.marks = { imdb: true, rt: true, tmdb: true, mine: true, prog: true, ...(pref.marks || {}) };      // what posters and Backlog show
-ui.pickSound = pref.pickSound !== false;
+ui.pickSound = pref.pickSound !== false; ui.welcomed = !!pref.welcomed;
 ui.picked = new Set(); ui.list = "all";
-const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, themes: ui.themes, tab: ui.tab, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan, updates: ui.updates, marks: ui.marks, pickSound: ui.pickSound })); } catch (e) {} };
+const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, themes: ui.themes, tab: ui.tab, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan, updates: ui.updates, marks: ui.marks, pickSound: ui.pickSound, welcomed: ui.welcomed })); } catch (e) {} };
 // the open collection's items: the ones owned, the wishlist (items marked wish: true) or the ones sold (sold: true)
 const isWish = i => !!i.wish, isSold = i => !!i.sold, isBorrowed = i => !!i.borrowed, isOwned = i => !i.wish && !i.sold && !i.borrowed, isLent = i => !!i.lentTo && isOwned(i), onLoan = i => isBorrowed(i) || isLent(i);
 const items = () => lib[ui.col].filter(i => ui.shelf === "wish" ? isWish(i) : ui.shelf === "loans" ? onLoan(i) : ui.shelf === "sold" ? isSold(i) : isOwned(i) && inList(i));
@@ -1668,6 +1668,8 @@ const Themes = (() => {
     const b = h("span", {}); b.innerHTML = `<svg class="pv" viewBox="0 0 160 100" aria-hidden="true"><use href="#pv-app"/></svg>`;
     for (const [k, v] of Object.entries(Look.preview(cssOf(id)))) b.firstChild.style.setProperty(k, v); return b.firstChild;
   };
+  // the themes that come with Hakobune, for the welcome page
+  self.tiles = then => Look.BUILT.map(({ id }) => { const b = h("button", { type: "button", className: "tile-btn", onclick: () => { self.pick(id); then(); } }, thumb(id), h("span", { className: "menu-t", textContent: titleOf(id) })); b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String((ui.theme || Look.BUILT[0].id) === id)); return h("div", { className: "theme-tile" }, b); });
   self.pick = id => { if (self.draft !== undefined) shut(); ui.theme = id; keepUi(); applyTheme(); };
   let drawn = "";
   self.show = () => {
@@ -1888,14 +1890,162 @@ $("col-toggles").addEventListener("change", e => {
   keepUi(); render(); syncSettings();
 });
 
+/* ---------- connecting to Hitsu: the same few controls in Settings and on the welcome page. An address, then, when both
+   sides have titles, what should happen to them; afterwards how the connection is doing. ---------- */
+const plural = (n, one, many = one + "s") => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+const allTitles = l => Merge.TABS.reduce((n, c) => n + (Array.isArray(l?.[c]) ? l[c].length : 0), 0);
+const LinkBox = (() => {
+  const boxes = new Set();
+  // the same title, edition and platform on both sides under different ids: perhaps one copy, perhaps two
+  function doubles(theirs) {
+    const mine = new Set(Merge.TABS.flatMap(c => lib[c].map(i => i.id))), ids = new Set(Merge.TABS.flatMap(c => (theirs[c] || []).map(i => i.id))), out = [];
+    for (const c of Merge.TABS) {
+      const by = new Map(); for (const i of theirs[c] || []) if (i.title && !mine.has(i.id)) { const k = exactKey(c, i); by.set(k, [...(by.get(k) || []), i]); }
+      for (const i of lib[c]) if (i.title && !ids.has(i.id)) { const t = by.get(exactKey(c, i))?.shift(); if (t) out.push({ c, mine: i, theirs: t }); }
+    }
+    return out;
+  }
+  function states() {
+    const { kind, text, waiting } = Sync, wait = waiting ? `, ${plural(waiting, "change")} waiting` : "";
+    return kind === "ok" ? ["Connected", "Everything here is on Hitsu too."] : kind === "busy" ? [text || "Connecting", ""] : kind === "away" ? ["Offline" + wait, `${text}. Changes are kept here and sent when it's back.`] : ["Problem" + wait, text];
+  }
+  function mount(box) {
+    let found = null, url = "", busy = false, how = "combine", note = "", typed = "";
+    const say = (t, bad) => { note = t; const n = box.querySelector(".link-note"); if (n) { n.textContent = t; n.classList.toggle("bad", !!bad); } };
+    async function go(run) { if (busy) return; busy = true; for (const b of box.querySelectorAll("button")) b.disabled = true; try { await run(); } catch (e) { busy = false; draw(); say(String(e?.message || e), true); return; } busy = false; draw(); }
+    const connect = same => go(async () => { say("Connecting…"); await Sync.connect(url, found ? how : "combine", found, same); found = null; });
+    function form() {
+      const input = h("input", { type: "text", inputMode: "url", placeholder: "http://192.168.1.10:8550", ariaLabel: "Address of the Hitsu server", autocomplete: "off", spellcheck: false, value: typed }), b = h("button", { type: "button", className: "btn small primary", textContent: "Connect" });
+      const run = () => go(async () => {
+        typed = input.value; say("Looking for Hitsu…"); const at = await Sync.check(typed), there = await Sync.peek(at.url); url = at.url;
+        const n = there ? allTitles(there.lib) : 0, here = allTitles(lib); found = there;
+        if (n && here) { how = "combine"; note = ""; return; }
+        say("Connecting…"); await Sync.connect(url, there && !here ? "theirs" : there ? "mine" : "combine", there); found = null;
+      });
+      b.addEventListener("click", run); input.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); run(); } });
+      return [h("div", { className: "row link-form" }, input, b)];
+    }
+    function choose() {
+      const here = allTitles(lib), there = allTitles(found.lib), pairs = how === "combine" ? doubles(found.lib) : [], same = h("div", { className: "link-same" });
+      const option = (k, title, words) => { const r = h("input", { type: "radio", name: "link-how", value: k, checked: how === k, onchange: () => { how = k; draw(); } }); return h("label", { className: "link-opt" }, r, h("span", {}, h("b", { textContent: title }), h("small", { textContent: words }))); };
+      if (pairs.length) {
+        const all = h("button", { type: "button", className: "link", textContent: "Tick all", onclick: () => { for (const c of same.querySelectorAll("input")) c.checked = true; } });
+        same.append(h("p", { className: "hint" }, `${plural(pairs.length, "title")} ${pairs.length === 1 ? "is" : "are"} on both sides under the same name. Tick what is one and the same copy; the rest stays as two. `, all),
+          h("div", { className: "link-pairs" }, ...pairs.map((p, k) => h("label", { className: "check" }, h("input", { type: "checkbox", dataset: { pair: k } }), h("span", {}, p.mine.title, h("small", { textContent: [COLLECTIONS[p.c].label, COLLECTIONS[p.c].sub(p.mine)].filter(Boolean).join(" · ") }))))));
+      }
+      return [h("p", { className: "hint", textContent: `Both have titles: ${here.toLocaleString()} on this computer, ${there.toLocaleString()} on Hitsu.` }),
+        h("div", { className: "link-opts", role: "radiogroup", ariaLabel: "What happens to the two libraries" },
+          option("combine", "Combine them", "Everything from both. Where a title has different details, this computer's stay."),
+          option("mine", "Use this computer's", `Hitsu's ${plural(there, "title")} ${there === 1 ? "is" : "are"} replaced.`),
+          option("theirs", "Use Hitsu's", `The ${plural(here, "title")} on this computer ${here === 1 ? "is" : "are"} replaced.`)),
+        same, h("p", { className: "hint", textContent: "Whatever you choose, both libraries are first kept in Backups." }),
+        h("div", { className: "row" }, h("button", { type: "button", className: "btn small primary", textContent: "Continue", onclick: () => connect([...same.querySelectorAll("input:checked")].map(c => pairs[c.dataset.pair]).map(p => [p.mine.id, p.theirs.id])) }),
+          h("button", { type: "button", className: "btn small quiet", textContent: "Cancel", onclick: () => { found = null; note = ""; draw(); } }))];
+    }
+    function linked() {
+      const [head, words] = states(), off = h("button", { type: "button", className: "btn small quiet", textContent: "Disconnect" });
+      off.addEventListener("click", () => { if (off.dataset.sure) return go(async () => { await Sync.disconnect(); note = ""; }); off.dataset.sure = "1"; off.textContent = "Disconnect? The library stays here"; });
+      return [h("p", { className: "link-state", dataset: { kind: Sync.kind } }, h("b", { textContent: head }), ` ${Sync.url}`), words && h("p", { className: "hint", textContent: words }), h("div", { className: "row" }, h("button", { type: "button", className: "btn small", textContent: "Sync now", onclick: () => Sync.now() }), off)];
+    }
+    function draw() {
+      if (busy || box.contains(document.activeElement) && document.activeElement.matches("input[type=text]") && !found && !Sync.on) return;
+      box.replaceChildren(...(Sync.on ? linked() : found ? choose() : form()).filter(Boolean), h("p", { className: "hint link-note", role: "status", textContent: Sync.on ? "" : note }));
+    }
+    for (const b of boxes) if (!b.box.isConnected) boxes.delete(b);
+    boxes.add({ box, state: () => { if (!Sync.on) return draw(); if (!busy) { if (!box.querySelector("[data-sure]")) draw(); } else say(states()[0] + "…"); } }); draw();
+  }
+  let was = "";
+  Sync.draw = () => {
+    const now = JSON.stringify([Sync.on, Sync.kind, Sync.text, Sync.waiting]); if (now === was) return; was = now;
+    $("sync-box").hidden = !Sync.on; if (Sync.on) { const [head, words] = states(); $("sync").textContent = `Hitsu: ${head[0].toLowerCase() + head.slice(1)}`; $("sync").title = [Sync.url, words].filter(Boolean).join("\n"); $("sync-box").dataset.kind = Sync.kind; }
+    for (const b of boxes) b.state();
+  };
+  $("sync").addEventListener("click", () => openSettings("library"));
+  // on Hitsu itself: how other devices get here
+  const others = () => [h("p", { className: "hint" }, "This library is on the Hitsu server at ", h("b", { className: "link-at", textContent: location.origin }), ". Changes made on one device show up on the others within half a minute."),
+    h("ul", { className: "plain" }, h("li", {}, h("b", { textContent: "Phone or tablet: " }), "open that address in its browser, then choose “Add to Home Screen”."), h("li", {}, h("b", { textContent: "Computer: " }), "open it in any browser, or connect the Hakobune app under Settings, Library. The app keeps a full copy and works without the server too."))];
+  return { mount, others };
+})();
+if (T) { $("hitsu-h").textContent = "Sync with Hitsu"; LinkBox.mount($("hitsu-set")); $("hitsu-set").before(h("p", { className: "hint", textContent: "Hitsu is Hakobune's server for the home network. Connected to it, this computer, a phone and other computers share one library, and a full copy stays here." })); }
+else if (H) { $("hitsu-h").textContent = "Other devices"; $("hitsu-set").append(...LinkBox.others()); }
+else { $("hitsu-h").hidden = $("hitsu-set").hidden = true; }
+
+/* ---------- the welcome page: shown once, when there's no library yet, and again from Settings → About. Every step
+   changes the real settings at once, so leaving at any point keeps what was chosen. ---------- */
+const Welcome = (() => {
+  const dlg = $("welcome"), body = $("welcome-body"), behind = () => document.querySelectorAll("body > header, body > main, body > aside, body > footer"); let at = 0;
+  const p = (...kids) => h("p", {}, ...kids), draw = {};
+  const press = (label, on, run) => { const b = h("button", { type: "button", className: "choice", textContent: label, onclick: () => run(b) }); b.setAttribute("aria-pressed", String(on)); return b; };
+  draw.start = () => {
+    const tabs = h("div", { className: "choices", role: "group", ariaLabel: "What to keep track of" }), cur = h("div", { className: "choices", role: "group", ariaLabel: "Currency" });
+    const fill = () => {
+      tabs.replaceChildren(...Object.keys(COLLECTIONS).map(c => press(COLLECTIONS[c].label, !ui.hiddenCols.includes(c), () => {
+        const left = Object.keys(COLLECTIONS).filter(x => x === c ? ui.hiddenCols.includes(c) : !ui.hiddenCols.includes(x)); if (!left.length) return;      // one tab always stays
+        ui.hiddenCols = Object.keys(COLLECTIONS).filter(x => !left.includes(x)); if (!left.includes(ui.col)) { ui.col = left[0]; Wall.reset(); } keepUi(); render(); fill();
+      })));
+      cur.replaceChildren(...[["EUR", "Euro €"], ["USD", "US dollar $"], ["JPY", "Yen ¥"]].map(([k, t]) => press(t, ui.money.cur === k, () => { $("money-cur").value = k; $("money-cur").dispatchEvent(new Event("change")); fill(); })));
+    };
+    fill();
+    return ["Welcome to Hakobune", p("A catalogue for the games, consoles, films, music, books and graphic novels on your shelves. A few short steps set it up. Everything can be changed later in Settings."),
+      h("h3", { textContent: "What do you collect?" }), tabs, h("h3", { textContent: "Show prices in" }), cur,
+      h("p", { className: "hint", textContent: H ? "The library and its covers stay on this server. Nothing about them is sent anywhere, except the titles you look up." : "The library and its covers stay in one folder on this computer. Nothing about them is sent anywhere, except the titles you look up." })];
+  };
+  draw.look = () => {
+    const box = h("div", { className: "theme-tiles", role: "radiogroup", ariaLabel: "Theme" }), fill = () => box.replaceChildren(...Themes.tiles(fill)); fill();
+    return ["Choose a theme", p("The whole window changes as you click. Themes of your own can be written later, from the theme button at the top right."), box];
+  };
+  draw.sync = () => {
+    if (H) return ["Your other devices", ...LinkBox.others(), h("p", { className: "hint", textContent: "Hitsu has no sign-in of its own yet: keep it on the home network, or behind something that asks for a login." })];
+    const box = h("div", { className: "link-box" }); setTimeout(() => LinkBox.mount(box), 0);
+    return ["Share it with other devices", p("Hitsu is Hakobune's own server, for a NAS or any computer that stays on. Connected to it, a phone and other computers use the same library, and a full copy stays on this one."),
+      p("No server? Leave this empty. Nothing is missing without it, and it can be connected later in Settings."), T ? box : h("p", { className: "hint", textContent: "Connecting works in the desktop app." })];
+  };
+  draw.library = () => {
+    const now = h("p", { className: "welcome-have", role: "status" }), file = h("input", { type: "file", accept: ".csv,text/csv,.zip,.ged,.db", hidden: true, tabIndex: -1 });
+    const count = () => { const l = Object.keys(COLLECTIONS).filter(c => lib[c].length).map(c => `${COLLECTIONS[c].label} ${lib[c].length.toLocaleString()}`); now.textContent = l.length ? "In the library now: " + l.join(" · ") : ""; now.hidden = !l.length; };
+    const card = (title, words, button, run) => { const b = h("button", { type: "button", className: "btn small", textContent: button }); b.addEventListener("click", async () => { b.disabled = true; try { await run(); } finally { b.disabled = false; count(); } }); return h("div", { className: "way" }, h("b", { textContent: title }), h("p", { textContent: words }), b); };
+    const choose = async () => { file.click(); };
+    file.addEventListener("change", async e => { const f = e.target.files[0]; e.target.value = ""; if (f) { await importOther(f); count(); } }); count();
+    return ["Bring in your collection", p("Already keeping a list somewhere? Its titles can come along. Otherwise go on, and add the first one by hand."), now,
+      h("div", { className: "ways" }, card("PriceCharting", "Download the collection there as a CSV file. Platforms, conditions, what you paid and current values come with it.", "Choose the CSV…", choose),
+        card("Another app or a spreadsheet", "A CSV with at least a Title column, or a GAMEYE backup.", "Choose a file…", choose),
+        card("Another Hakobune", "A zip from “Export everything with covers”.", "Choose the zip…", choose),
+        card("Just looking", "About 100 examples in every tab, to try things out. They can be removed in one go, in Settings.", "Add examples", addExamples)), file];
+  };
+  draw.tour = () => {
+    const card = ([i, title, words]) => h("li", {}, icon(i), h("div", {}, h("b", { textContent: title }), h("p", { textContent: words }))), list = [
+      ["plus", "Add", "Type a title, and its cover and details are looked up. Several at once: scan barcodes with a camera, or paste a list."],
+      ["wall", "Five views", "Wall for browsing covers, Grid and List for finding things, Backlog for what's next, Stats for the numbers."],
+      ["check", "Collection, Wishlist, Loans, Sold", "What you own, what you're after and at which price, what's lent out or borrowed, and what's gone."],
+      ["board", "Backlog", "Line up what to play, watch or read next by dragging. “Pick for me” decides when you can't."],
+      ["stats", "Prices", "Note what you paid. With a PriceCharting import, current values and profit show next to it."],
+      ["gear", "Settings", "Keys for sharper film posters and ratings, barcode services, export, and this page again under About."]];
+    return ["Good to know", h("ul", { className: "tour" }, ...list.map(card)),
+      h("p", { className: "hint", textContent: H ? "A copy of the library is kept every day in the Backups folder on the server." : "A copy of the library is kept every day in the Backups folder, next to the library itself." })];
+  };
+  const STEPS = [["start", "Welcome"], ["look", "Theme"], ["sync", H ? "Devices" : "Sync"], ["library", "Library"], ["tour", "Good to know"]];
+  function show(k, focus = true) {
+    at = Math.max(0, Math.min(STEPS.length - 1, k)); const [title, ...kids] = draw[STEPS[at][0]]();
+    body.replaceChildren(h("h2", { id: "welcome-title", textContent: title }), ...kids.filter(Boolean)); body.dataset.step = STEPS[at][0]; body.scrollTop = 0;
+    $("welcome-steps").replaceChildren(...STEPS.map(([, t], n) => { const b = h("button", { type: "button", onclick: () => show(n) }, h("i", { textContent: n + 1 }), h("span", { textContent: t })); if (n === at) b.setAttribute("aria-current", "step"); b.classList.toggle("done", n < at); return h("li", {}, b); }));
+    const last = at === STEPS.length - 1; $("welcome-back").style.visibility = at ? "" : "hidden"; $("welcome-skip").hidden = last || ui.welcomed; $("welcome-next").textContent = last ? "Open Hakobune" : "Next";
+    if (focus) body.focus({ preventScroll: true });
+  }
+  function close() { if (!dlg.open) return; ui.welcomed = true; keepUi(); dlg.close(); for (const e of behind()) e.inert = e === $("panel") ? !e.classList.contains("open") : false; Wall.reset(); render(); }
+  function open() { if (settings.open) settings.close(); if (ui.sel || ui.isNew) closePanel(); for (const e of behind()) e.inert = true; dlg.show(); show(0); }
+  $("welcome-next").addEventListener("click", () => at === STEPS.length - 1 ? close() : show(at + 1)); $("welcome-back").addEventListener("click", () => show(at - 1)); $("welcome-skip").addEventListener("click", close);
+  $("welcome-again").addEventListener("click", open);
+  return { open, close, show };
+})();
+
 /* ---------- start ---------- */
 (async () => {
-  applyTheme();
+  let fresh = false; applyTheme();
   $("platforms").replaceChildren(...PLATFORMS.map(p => h("option", { value: p })));
   $("makers").replaceChildren(...MAKERS.map(p => h("option", { value: p })));
   $("editions").replaceChildren(...EDITIONS.map(p => h("option", { value: p })));
   try {
-    const got = await Store.load(), saved = got?.lib;
+    const got = await Store.load(), saved = got?.lib; fresh = !saved && !ui.welcomed;
     if (saved) {
       lib = { ...lib, ...saved, version: saved.version || 1 };
       for (const c of Object.keys(COLLECTIONS)) lib[c] = Array.isArray(lib[c]) ? lib[c].filter(i => i && typeof i === "object" && i.id) : [];
@@ -1916,7 +2066,7 @@ $("col-toggles").addEventListener("change", e => {
   Others.start(); PriceUpdates.start(); setTimeout(announceTargets, 1500); setTimeout(Loans.announce, 5000);
   if (ui.hiddenCols.includes(ui.col)) ui.col = Object.keys(COLLECTIONS).find(c => !ui.hiddenCols.includes(c)) || "games";
   if (!COLLECTIONS[ui.col]) ui.col = "games";
-  render();
+  render(); if (fresh) Welcome.open();
 })();
 
 /* ---------- examples: 100 made-up items with generated poster art, to try the Wall and the globe with a full library.

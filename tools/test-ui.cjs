@@ -17,7 +17,19 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   p.on("pageerror", e => errors.push(e.message)); p.on("console", m => { if (m.type() === "error" && !/ERR_|Failed to load/.test(m.text())) errors.push(m.text()); });
   await p.route(/^https:/, r => r.abort());                         // no service is asked anything
   const url = `http://127.0.0.1:${server.address().port}/`, wait = ms => p.waitForTimeout(ms), ev = (f, x) => p.evaluate(f, x);
+  // the welcome page: on a first start, never again after it's been left, and its choices are the real settings
   await p.goto(url); await wait(400);
+  ok("a first start opens the welcome page", await ev(() => $("welcome").open && $("main").inert));
+  await p.click('.choice:has-text("Music")'); await p.click('.choice:has-text("Yen")'); await p.click("#welcome-next");
+  await p.click('#welcome-body .tile-btn:has-text("Washi")'); await p.click("#welcome-next"); await p.click("#welcome-next");
+  await p.setInputFiles("#welcome-body input[type=file]", { name: "mine.csv", mimeType: "text/csv", buffer: Buffer.from("Title,Platform\nIco,PlayStation 2\n") }); await wait(300);
+  ok("an import on the welcome page is counted", await ev(() => /Games 1/.test(document.querySelector(".welcome-have").textContent)), await ev(() => document.querySelector(".welcome-have")?.textContent));
+  await ev(() => document.querySelectorAll("dialog:modal").forEach(d => d.close())); await p.click("#welcome-next"); await p.click("#welcome-next");
+  ok("its choices are kept", await ev(() => !$("welcome").open && !$("main").inert && ui.theme === "washi" && ui.money.cur === "JPY" && ui.hiddenCols.join() === "music"), await ev(() => [ui.theme, ui.money.cur, ui.hiddenCols]));
+  await ev(() => localStorage.removeItem("ma-library")); await p.reload(); await wait(300);
+  ok("it doesn't come back by itself", await ev(() => !$("welcome").open)); await ev(() => { openSettings("about"); $("welcome-again").click(); });
+  ok("Settings opens it again", await ev(() => $("welcome").open && !settings.open)); await ev(() => { localStorage.clear(); localStorage.setItem("ma-ui", '{"welcomed":true}'); }); await p.reload(); await wait(400);
+
 
   // windows close with their Cancel button, under the content policy
   await ev(() => { ui.auto = false; lib.games.push({ id: "a", title: "Alpha", platform: "PlayStation 2", price: 10, priceCur: "EUR", added: today() }); ui.view = "list"; render(); openPanel("a"); });
