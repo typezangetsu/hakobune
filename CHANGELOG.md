@@ -25,6 +25,9 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 - On Hitsu, an open page shows changes from other devices within half a minute, and a save that couldn't get through
   goes out by itself when the server is back.
 
+### Fixed
+- The scroll bar no longer lies over buttons at the edge of a list (seen on Linux).
+
 ## 0.16.1 pre-alpha (2026-12-22)
 
 ### Fixed
