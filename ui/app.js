@@ -1405,7 +1405,7 @@ function looked(item) {
   const cur = shownCur(item), facts = scoreEls(item); $("panel-scores").replaceChildren(...facts); $("panel-scores").hidden = !facts.length;
   const said = f => {
     if (f.k === "keepCur") return ""; if (f.type === "tags") return tagsOf(item).join(", "); if (f.type === "stars") return known(item[f.k]) ? `${starsText(item[f.k])} of 5` : "";
-    const v = item[f.k]; if (!known(v) || v === "") return ""; if (MONEY.has(f.k)) return money(amountIn(item, f.k, cur) ?? v, amountIn(item, f.k, cur) === undefined ? item[f.k + "Cur"] || cur : cur);
+    const v = item[f.k]; if (v === undefined || v === null || v === "") return ""; if (MONEY.has(f.k)) return money(amountIn(item, f.k, cur) ?? v, amountIn(item, f.k, cur) === undefined ? item[f.k + "Cur"] || cur : cur);
     return f.type === "date" ? day(v) : String(f.labels?.[v] ?? v);
   };
   const row = (label, text, wide) => h("div", { className: "field" + (wide ? " wide" : "") }, h("span", { textContent: label }), h("p", { className: "said", textContent: text }));
