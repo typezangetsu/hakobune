@@ -7,6 +7,13 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ## Unreleased
 
+### Added
+- On Hitsu: **somebody else's library**, when its owner shares it. It opens from the menu next to Collection, to look at or to
+  change; a line under the toolbar says whose it is. Sharing is in Settings, Account. The desktop app keeps to your own.
+
+### Fixed
+- Windows: the program can be removed without a window, so `winget uninstall --silent` works.
+
 ## 0.18.0 pre-alpha (2026-12-24)
 
 ### Added

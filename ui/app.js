@@ -253,7 +253,7 @@ const Visit = (() => {
       const now = self.others.find(o => o.id === id); if (!id) return true;
       if (!now) return self.leave("That library isn't shared with you any more. This is your own.");
       Object.assign(self, { name: now.name, edit: now.edit }); document.documentElement.classList.toggle("looking", !now.edit); if (!now.edit) for (const k of ["covers", "barcodes"]) navTabs.splice(navTabs.indexOf($("st-" + k)), 1);
-      $("visit-t").replaceChildren(h("b", { textContent: `${self.whose(now.name)} library` }), now.edit ? " You can change it" : " You can look at it"); $("visit").hidden = false; return true;
+      $("visit-t").replaceChildren(h("b", { textContent: `${self.whose(now.name)} library` }), now.edit ? " Can change" : " Look only"); $("visit").hidden = false; return true;
     },
     // starts over in the other library; never comes back
     leave(say) { keep(KEY); if (say) keep(SAY, say); location.reload(); return new Promise(() => {}); },
@@ -1409,7 +1409,7 @@ function looked(item) {
     return f.type === "date" ? day(v) : String(f.labels?.[v] ?? v);
   };
   const row = (label, text, wide) => h("div", { className: "field" + (wide ? " wide" : "") }, h("span", { textContent: label }), h("p", { className: "said", textContent: text }));
-  const out = fieldsFor(item).filter(f => !f.fact && f.k !== "title").map(f => [f, said(f)]).filter(x => x[1]).map(([f, t]) => row(f.label, t, f.wide || f.type === "textarea" || t.length > 24));
+  const out = fieldsFor(item).filter(f => !f.fact && f.k !== "title").map(f => [f, said(f)]).filter(x => x[1]).map(([f, t]) => row(f.k === "rating" ? "Rating" : f.label, t, f.wide || f.type === "textarea" || t.length > 24));
   if (listOf(item)) out.unshift(row("Collection", listName(listOf(item)), true)); return out;
 }
 // the item's fields, and with more than one collection, which one it's in

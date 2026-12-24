@@ -45,6 +45,9 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "windows": {
+      "nsis": { "installerHooks": "hooks.nsh" }
+    },
     "macOS": {
       "signingIdentity": "-",
       "hardenedRuntime": false
