@@ -19,6 +19,7 @@ browser on your network. For Docker, Windows, macOS and Linux.
 
 - Accounts, each with a library of its own: a username and password, or signing in with an OIDC provider (Authentik,
   Authelia, Keycloak, Pocket ID and others)
+- Share a library with somebody else who has an account, to look at or to change
 - The whole Hakobune interface in a browser: look-ups, barcodes, all views, stats and themes
 - The [Hakobune](https://github.com/typezangetsu/hakobune) desktop app (0.18.0 or newer) connects to it under Settings → Library, keeps a
   full copy and sends its changes when the server can be reached
@@ -26,8 +27,6 @@ browser on your network. For Docker, Windows, macOS and Linux.
 - One program with the interface built in, or a Docker image of about 20 MB that runs as user 1000
 - Changes from two devices are combined; when both changed the same thing, the replaced version is kept in `Backups`
 - Everything goes through a small [HTTP API](docs/api.md)
-
-Coming: sharing a library between accounts.
 
 ## Installation
 

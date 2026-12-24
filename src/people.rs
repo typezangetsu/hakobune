@@ -75,6 +75,22 @@ struct Invite {
     until: u64,
 }
 
+/// A library somebody else may open: whose, who may, and whether they may change it.
+#[derive(Clone, Serialize, Deserialize)]
+struct Share {
+    owner: String,
+    person: String,
+    edit: bool,
+}
+
+/// One side of a share, as the other side sees it.
+#[derive(Debug, PartialEq)]
+pub struct Shared {
+    pub id: String,
+    pub name: String,
+    pub edit: bool,
+}
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Book {
     version: u32,
@@ -85,6 +101,8 @@ struct Book {
     tokens: Vec<Token>,
     #[serde(default)]
     invites: Vec<Invite>,
+    #[serde(default)]
+    shares: Vec<Share>,
 }
 
 /// What a request proved: whose it is, and by what.
@@ -539,6 +557,51 @@ impl People {
         })
     }
 
+    /* ---------- sharing a library ---------- */
+
+    /// → who may open this person's library, and whose libraries this person may open
+    pub fn shares(&self, person: &str) -> Result<(Vec<Shared>, Vec<Shared>), No> {
+        let b = self.book()?;
+        let seen = |id: &str, edit: bool| b.0.person(id).map(|p| Shared { id: p.id.clone(), name: p.name.clone(), edit });
+        Ok((
+            b.0.shares.iter().filter(|s| s.owner == person).filter_map(|s| seen(&s.person, s.edit)).collect(),
+            b.0.shares.iter().filter(|s| s.person == person).filter_map(|s| seen(&s.owner, s.edit)).collect(),
+        ))
+    }
+
+    /// Lets the account with this name open the owner's library, or changes what it may do there. The name is typed, not
+    /// picked: who else has an account here is for admins to know.
+    pub fn share(&self, owner: &str, name: &str, edit: bool) -> Result<(), No> {
+        self.change(|b| {
+            let Some(person) = b.people.iter().find(|p| same(&p.name, name.trim())).map(|p| p.id.clone()) else {
+                return Err(No::Said(format!("There's no account called {}.", name.trim())));
+            };
+            if person == owner {
+                return said("That's your own account.");
+            }
+            match b.shares.iter_mut().find(|s| s.owner == owner && s.person == person) {
+                Some(s) => s.edit = edit,
+                None => b.shares.push(Share { owner: owner.into(), person, edit }),
+            }
+            Ok(())
+        })
+    }
+
+    /// Ends a share. Either side can: the owner takes it back, the other one leaves.
+    pub fn unshare(&self, owner: &str, person: &str) -> Result<(), No> {
+        self.change(|b| {
+            b.shares.retain(|s| !(s.owner == owner && s.person == person));
+            Ok(())
+        })
+    }
+
+    /// The owner of a library this person may open, and whether they may change it.
+    pub fn shared(&self, owner: &str, person: &str) -> Result<Option<(Person, bool)>, No> {
+        let b = self.book()?;
+        let share = b.0.shares.iter().find(|s| s.owner == owner && s.person == person);
+        Ok(share.and_then(|s| Some((b.0.person(owner)?.clone(), s.edit))))
+    }
+
     /* ---------- people, for admins ---------- */
 
     pub fn all(&self) -> Result<Vec<(Person, bool)>, No> {
@@ -619,6 +682,7 @@ impl People {
             b.sessions.retain(|s| s.person != person);
             b.tokens.retain(|t| t.person != person);
             b.invites.retain(|i| i.person != person);
+            b.shares.retain(|s| s.person != person && s.owner != person);
             Ok(())
         })
     }
@@ -747,6 +811,30 @@ mod tests {
         p.remove(&ann, &bob).unwrap();
         assert!(p.login(Some(&s), None).unwrap().is_none());
         assert!(d.join("people").join(format!("removed-{bob}")).join("library.json").exists() && !dir.exists());
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn a_library_is_shared_one_way_and_ends_with_the_account() {
+        let d = place("share");
+        let p = People::open(&d);
+        let a = p.first("ann", PW, "").unwrap();
+        let ann = p.login(Some(&a), None).unwrap().unwrap().person.id;
+        let (bob, _) = p.add("bob", false).unwrap();
+        assert!(p.shared(&ann, &bob).unwrap().is_none());
+        assert!(p.share(&ann, "carl", false).is_err() && p.share(&ann, "ann", false).is_err());
+        p.share(&ann, " BOB ", false).unwrap();
+        assert!(!p.shared(&ann, &bob).unwrap().unwrap().1 && p.shared(&bob, &ann).unwrap().is_none());
+        p.share(&ann, "bob", true).unwrap();
+        assert!(p.shared(&ann, &bob).unwrap().unwrap().1);
+        let (to, from) = p.shares(&ann).unwrap();
+        assert!(to.len() == 1 && to[0].name == "bob" && from.is_empty() && p.shares(&bob).unwrap().1[0].name == "ann");
+        p.unshare(&ann, &bob).unwrap();
+        assert!(p.shared(&ann, &bob).unwrap().is_none());
+        p.share(&ann, "bob", true).unwrap();
+        p.share(&bob, "ann", true).unwrap();
+        p.remove(&ann, &bob).unwrap();
+        assert!(p.shares(&ann).unwrap() == (vec![], vec![]));
         fs::remove_dir_all(d).unwrap();
     }
 

@@ -11,7 +11,7 @@ The rules for versions are at the top of [CHANGELOG.md](CHANGELOG.md).
 | `src/oidc.rs` | Signing in with an OIDC provider |
 | `hakobune/core/`, `hakobune/ui/` | A copy of Hakobune's shared core and interface, pinned to one version (`hakobune/SOURCE`) |
 | `docs/api.md` | The HTTP API |
-| `tools/` | `sync-hakobune.sh` refreshes the copy; `test-hitsu.cjs` checks the server in headless Chromium, `test-desktop.cjs` two desktop apps connected to it, `test-logins.cjs` that every route needs a login, `test-oidc.cjs` and `test-oidc-page.cjs` OIDC against a small provider (`provider.cjs`) |
+| `tools/` | `sync-hakobune.sh` refreshes the copy; `test-hitsu.cjs` checks the server in headless Chromium, `test-desktop.cjs` two desktop apps connected to it, `test-logins.cjs` that every route needs a login, `test-sharing.cjs` a library shared between two people, `test-oidc.cjs` and `test-oidc-page.cjs` OIDC against a small provider (`provider.cjs`) |
 | `Dockerfile`, `compose.yaml` | The Docker image and an example to run it |
 | `packaging/art/` | The logo |
 | `.github/workflows/build.yml` | Builds and tests for all three systems and Docker on every push to `main` and on pull requests |

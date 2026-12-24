@@ -348,11 +348,49 @@ fn answer(hitsu: &Hitsu, request: &mut Request) -> Answer {
     if let Some(a) = accounts(hitsu, request, &method, &parts, &login) {
         return a;
     }
+    if let ["shared", owner, rest @ ..] = parts.as_slice() {
+        return shared(hitsu, request, &method, owner, rest, &url, &login);
+    }
     let dir = login.person.dir(&hitsu.dir);
     if let Err(e) = std::fs::create_dir_all(dir.join("covers").join("small")) {
         return Answer::text(500, format!("this account's folder can't be used: {e}"));
     }
-    library(hitsu, request, &method, &parts, &url, &dir, &login)
+    library(hitsu, request, &method, &parts, &url, &dir, &login, None)
+}
+
+/// Somebody else's library, at shared/<their id>/…: the library and its covers, nothing more. Looking is `GET`; everything
+/// else needs their leave to change it. Asked for anew at each request, so a share that ended is over at once.
+fn shared(hitsu: &Hitsu, request: &mut Request, method: &Method, owner: &str, parts: &[&str], url: &str, me: &Login) -> Answer {
+    // a token was made for one library, before or without this share
+    if matches!(me.by, By::Token(_)) {
+        return Answer::text(403, "A token opens only the library of the person who made it.");
+    }
+    if !matches!(parts, ["library" | "covers", ..]) {
+        return Answer::text(404, "no such API");
+    }
+    let (person, edit) = match hitsu.people.shared(owner, &me.person.id) {
+        Ok(Some(s)) => s,
+        Ok(None) => return not_shared(),
+        Err(no) => return refused(no),
+    };
+    if !edit && method != &Method::Get {
+        return only_looking();
+    }
+    let dir = person.dir(&hitsu.dir);
+    if edit {
+        if let Err(e) = std::fs::create_dir_all(dir.join("covers").join("small")) {
+            return Answer::text(500, format!("this account's folder can't be used: {e}"));
+        }
+    }
+    library(hitsu, request, method, parts, url, &dir, me, Some(owner))
+}
+
+fn not_shared() -> Answer {
+    Answer::text(410, "This library isn't shared with you any more.")
+}
+
+fn only_looking() -> Answer {
+    Answer::text(403, "You can look at this library, not change it.")
 }
 
 /// The secret in a "Bearer" header. Other kinds belong to a reverse proxy in front and mean nothing here.
@@ -645,6 +683,17 @@ fn accounts(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str
             Answer::json(json!({ "code": secret })).with("Cache-Control", "no-store")
         }
         (Method::Delete, ["account", "devices", which]) => done(people.drop_device(id, which)),
+        // who may open this library, and whose this person may open
+        (Method::Get, ["account", "shares"]) => match people.shares(id) {
+            Ok((to, from)) => {
+                let list = |l: Vec<people::Shared>| l.into_iter().map(|s| json!({ "id": s.id, "name": s.name, "edit": s.edit })).collect::<Vec<_>>();
+                Answer::json(json!({ "to": list(to), "from": list(from) })).with("Cache-Control", "no-store")
+            }
+            Err(no) => refused(no),
+        },
+        (Method::Post, ["account", "shares"]) => done(people.share(id, s("name"), ask["edit"] == true)),
+        (Method::Delete, ["account", "shares", "to", who]) => done(people.unshare(id, who)),
+        (Method::Delete, ["account", "shares", "from", who]) => done(people.unshare(who, id)),
         (Method::Get, ["people"]) => match people.all() {
             Ok(all) => Answer::json(json!(all
                 .iter()
@@ -667,8 +716,9 @@ fn accounts(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str
     })
 }
 
-/// A library and what it's looked up with. `dir` is the signed-in person's own folder.
-fn library(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str], url: &str, dir: &Path, me: &Login) -> Answer {
+/// A library and what it's looked up with. `dir` is the signed-in person's own folder, or that of `owner`, who shares it.
+#[allow(clippy::too_many_arguments)]
+fn library(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str], url: &str, dir: &Path, me: &Login, owner: Option<&str>) -> Answer {
     match (method, parts) {
         (Method::Get, ["library"]) => match core::read_library(dir) {
             Ok(None) => Answer::none(),
@@ -680,7 +730,7 @@ fn library(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str]
             Ok(Some(seen)) => Answer::json(json!({ "seen": format!("{seen:016x}") })),
             Err(e) => Answer::text(500, e),
         },
-        (Method::Put, ["library"]) => save_library(hitsu, request, dir, me),
+        (Method::Put, ["library"]) => save_library(hitsu, request, dir, me, owner),
         (Method::Get, ["covers"]) => Answer::json(json!(core::covers(dir))),
         (Method::Get, ["covers", "small"]) => Answer::json(json!(core::small_covers(dir))),
         (Method::Get, ["covers", "small", name]) => file(core::small_path(dir, name), name),
@@ -742,7 +792,7 @@ fn library(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str]
 /// library as it is now, for the page to combine with its own and send again (X-Hitsu-Merge: 1 says it can; a page from
 /// before 0.2.0 gets a sentence to show). X-Hitsu-Keep: 1 keeps the version this save replaces in Backups, for when both
 /// sides had changed the same thing; the answer names it.
-fn save_library(hitsu: &Hitsu, request: &mut Request, dir: &Path, me: &Login) -> Answer {
+fn save_library(hitsu: &Hitsu, request: &mut Request, dir: &Path, me: &Login, owner: Option<&str>) -> Answer {
     let seen = header(request, "X-Hitsu-Seen").and_then(|s| u64::from_str_radix(s.trim(), 16).ok());
     let date = header(request, "X-Hitsu-Date").unwrap_or("").to_string();
     let merges = header(request, "X-Hitsu-Merge") == Some("1");
@@ -759,6 +809,14 @@ fn save_library(hitsu: &Hitsu, request: &mut Request, dir: &Path, me: &Login) ->
     // removed while this was on its way: nothing is written into a folder that was just set aside
     if !matches!(login(hitsu, request), Ok(Some(l)) if l.person.id == me.person.id) {
         return Answer::text(401, "Sign in to Hitsu first.");
+    }
+    if let Some(owner) = owner {
+        match hitsu.people.shared(owner, &me.person.id) {
+            Ok(Some((_, true))) => {}
+            Ok(Some(_)) => return only_looking(),
+            Ok(None) => return not_shared(),
+            Err(no) => return refused(no),
+        }
     }
     match core::library_seen(dir) {
         Ok(now) if now.is_none() || now == seen => {}

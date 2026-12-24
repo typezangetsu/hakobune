@@ -57,6 +57,29 @@ const jar = r => r.set.split(";")[0];
     const admin = []; for (const [m, p] of closed.filter(r => r[1].startsWith("people"))) admin.push((await ask(m, p, { cookie: bob, body: m === "GET" || m === "DELETE" ? undefined : {} })).status);
     ok("what admins do is closed to Bob", admin.length >= 5 && admin.every(x => x === 403), admin);
 
+    // sharing: Ann's library, for Bob
+    const annId = (await ask("GET", "session", { cookie: ann })).json.person.id, at = p => `shared/${annId}/${p}`, put2 = (p, how, body, headers = {}) => ask("PUT", at(p), { ...how, body, headers });
+    const lib = async how => (await ask("GET", at("library"), how)), share = (cookie, name, edit) => ask("POST", "account/shares", { cookie, body: { name, edit } });
+    await ask("PUT", "covers/ann.png", { cookie: ann, body: "anns picture" });
+    ok("a library that isn't shared can't be opened, by its owner's id either", (await lib({ cookie: bob })).status === 410 && (await ask("GET", at("covers/ann.png"), { cookie: bob })).status === 410 && (await put2("library", { cookie: bob }, { version: 2 })).status === 410);
+    ok("a stranger gets nowhere near it", (await lib({})).status === 401);
+    ok("sharing needs an account by that name, and not one's own", (await share(ann, "nobody", false)).status === 400 && (await share(ann, name, false)).status === 400);
+    ok("Ann lets Bob look", (await share(ann, "bob", false)).status === 204 && (await ask("GET", "account/shares", { cookie: bob })).json.from[0].id === annId);
+    const look = await lib({ cookie: bob });
+    ok("Bob sees her library and covers", look.text.includes("Ico") && (await ask("GET", at("covers/ann.png"), { cookie: bob })).text === "anns picture", look);
+    const no = []; for (const [m, p] of [["PUT", "library"], ["PUT", "covers/x.png"], ["DELETE", "covers/ann.png"], ["PUT", "covers/small/ann.png"]]) no.push((await ask(m, at(p), { cookie: bob, body: m === "PUT" ? { version: 2 } : undefined, headers: { "X-Hitsu-Seen": look.json.seen } })).status);
+    ok("looking changes nothing", no.every(x => x === 403) && (await ask("GET", "covers/ann.png", { cookie: ann })).status === 200, no);
+    const past = []; for (const p of ["account", "people", "games/status", "fetch/image?url=x", "shared/" + annId + "/library", "covers/../accounts.json", "covers/%2e%2e%2faccounts.json"]) past.push((await ask("GET", at(p), { cookie: bob })).status);
+    ok("a share opens the library and its covers, nothing else", past.every(x => x >= 400), past);
+    ok("it goes one way", (await ask("GET", `shared/${add.json.id}/library`, { cookie: ann })).status === 410);
+    await share(ann, "bob", true); const wrote = await put2("library", { cookie: bob }, { version: 2, games: [{ id: "a", title: "Ico" }, { id: "c", title: "Okami" }] }, { "X-Hitsu-Seen": look.json.seen, "X-Hitsu-Person": add.json.id });
+    ok("Bob can change it when she says so, and his own stays as it was", wrote.status === 200 && (await ask("GET", "library", { cookie: ann })).text.includes("Okami") && !(await ask("GET", "library", { cookie: bob })).text.includes("Okami"), wrote);
+    ok("changes from both are noticed", (await put2("library", { cookie: bob }, { version: 2, games: [] }, { "X-Hitsu-Seen": look.json.seen, "X-Hitsu-Merge": "1" })).status === 409);
+    const bobTok = await ask("POST", "account/tokens", { cookie: bob, body: { name: "t" } }); ok("a token opens only its owner's library", (await lib({ token: bobTok.json.token })).status === 403);
+    for (const t of (await ask("GET", "account", { cookie: bob })).json.tokens) await ask("DELETE", "account/devices/" + t.id, { cookie: bob });
+    await ask("DELETE", "account/shares/to/" + add.json.id, { cookie: ann }); ok("a share that ended is over at once", (await lib({ cookie: bob })).status === 410);
+    await share(ann, "bob", true); await ask("DELETE", "account/shares/from/" + annId, { cookie: bob }); ok("Bob can leave by himself", (await lib({ cookie: bob })).status === 410 && !(await ask("GET", "account/shares", { cookie: ann })).json.to.length);
+
     // tokens
     const tok = (await ask("POST", "account/tokens", { cookie: bob, body: { name: "phone" } })).json.token;
     ok("a token opens the library of the person who made it", (await ask("GET", "library", { token: tok })).text.includes("Rez"));

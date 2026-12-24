@@ -6,6 +6,10 @@ up for something new or changed, the last for fixes and packaging.
 
 ## Unreleased
 
+### Added
+- **Sharing a library.** Settings, Account: type a username and choose whether they can look or can change it. They open it from
+  the menu next to Collection, and their own stays separate. Either side can end it, at once.
+
 ## 0.3.0 pre-alpha (2026-12-24)
 
 Serves Hakobune 0.18.0. The desktop app has to be updated to 0.18.0 as well: older versions can't sign in.

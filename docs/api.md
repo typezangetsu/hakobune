@@ -59,6 +59,20 @@ Only with the cookie. People is for admins.
 | `PUT /api/v1/people/<id>` | Body `{"admin":true}` or `false`. |
 | `DELETE /api/v1/people/<id>` | Removes the account and keeps its library on the server. |
 
+## Sharing
+
+Only with the cookie. Everybody decides about their own library.
+
+| Request | Answer |
+|---|---|
+| `GET /api/v1/account/shares` | `{"to":[…],"from":[…]}`, each `{"id","name","edit"}`: who may open this library, and whose libraries this person may open. |
+| `POST /api/v1/account/shares` | Body `{"name","edit"}`: lets that account open this library; with `edit` true also change it. Again with the same name changes `edit`. |
+| `DELETE /api/v1/account/shares/to/<id>` | Stops sharing with them. |
+| `DELETE /api/v1/account/shares/from/<id>` | Leaves their library. |
+
+A shared library answers at `/api/v1/shared/<owner's id>/…`, with everything under Library (except `info`) and Covers below.
+`403`: it may only be looked at, or a token was used. `410`: it isn't shared, or not any more.
+
 ## Library
 
 | Request | Answer |
