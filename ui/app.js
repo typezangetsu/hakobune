@@ -236,15 +236,47 @@ const CHECK_TEXT = { platform: "Platform unknown: the import couldn't tell which
 // Hitsu's version, from the meta tag it adds; the Hakobune version it carries is in meta "hakobune"), or this browser's
 // storage (development preview). Hitsu has its own repository.
 const T = window.__TAURI__, H = !T && document.querySelector('meta[name="hitsu"]')?.content || "";
+/* Somebody else's library, open in this tab in place of one's own: its owner shares it (Settings, Account). It has an
+   address of its own on Hitsu, shared/<their id>/, so nothing here can end up in the wrong one. Opening another library starts the
+   page over. looking: it may be seen and not changed. Hitsu refuses changes then; the page only leaves out what makes them. */
+const Visit = (() => {
+  const KEY = "ma-visit", SAY = "ma-said", keep = (k, v) => { try { if (v) sessionStorage.setItem(k, v); else sessionStorage.removeItem(k); } catch (e) {} };
+  let id = ""; try { id = H && sessionStorage.getItem(KEY) || ""; } catch (e) {}
+  const self = {
+    id, name: "", edit: false, others: [], get looking() { return !!id && !self.edit; }, tail: id && "-" + id, whose: name => /s$/i.test(name) ? name + "’" : name + "’s",
+    path: p => id && /^(library|covers)(\/|$)/.test(p) ? `shared/${encodeURIComponent(id)}/${p}` : p,
+    // after signing in: which libraries this person may open, and whether the one that is open still is one of them
+    async start() {
+      if (!H) return true;
+      let say = ""; try { say = sessionStorage.getItem(SAY) || ""; } catch (e) {} keep(SAY); if (say) setTimeout(() => toast(say), 600);
+      try { self.others = (await Hitsu.ask("account/shares")).from; } catch (e) { if (id) throw e; return true; }
+      const now = self.others.find(o => o.id === id); if (!id) return true;
+      if (!now) return self.leave("That library isn't shared with you any more. This is your own.");
+      Object.assign(self, { name: now.name, edit: now.edit }); document.documentElement.classList.toggle("looking", !now.edit); if (!now.edit) for (const k of ["covers", "barcodes"]) navTabs.splice(navTabs.indexOf($("st-" + k)), 1);
+      $("visit-t").replaceChildren(h("b", { textContent: `${self.whose(now.name)} library` }), now.edit ? " You can change it" : " You can look at it"); $("visit").hidden = false; return true;
+    },
+    // starts over in the other library; never comes back
+    leave(say) { keep(KEY); if (say) keep(SAY, say); location.reload(); return new Promise(() => {}); },
+    async go(to) {
+      if (to === id) return; flushEdit(); if (ui.sel || ui.isNew) closePanel(); await saving.catch(() => {});
+      if (unsaved) return toast("The last change here isn't saved yet, so the other library stays closed until it is.", true);
+      keep(KEY, to); location.reload();
+    },
+    // what they may do changed while the page was open
+    changed: gone => gone ? self.leave(`${self.whose(self.name)} library isn't shared with you any more. This is your own.`) : (keep(SAY, `You can look at ${self.whose(self.name)} library now, not change it.`), location.reload()),
+  };
+  return self;
+})();
 // Hitsu's API, next to the page. Changes carry X-Hitsu, which another site's page can't send. base and seen: the library
 // as last read or saved here, and its fingerprint. When someone else saved in between, Hitsu refuses the save and sends
 // what it has; both sets of changes are then combined (merge.js) and saved together.
 const Hitsu = (() => {
   let seen = "", base = null;
   async function ask(path, { method = "GET", body, headers = {}, as = "json" } = {}) {
-    const r = await fetch("api/v1/" + path, { method, body, cache: path === "library" ? "no-store" : "default", headers: { ...(method === "GET" ? {} : { "X-Hitsu": "1" }), ...(Sign.me ? { "X-Hitsu-Person": Sign.me.id } : {}), ...headers } });
+    const at = Visit.path(path), r = await fetch("api/v1/" + at, { method, body, cache: path === "library" ? "no-store" : "default", headers: { ...(method === "GET" ? {} : { "X-Hitsu": "1" }), ...(Sign.me ? { "X-Hitsu-Person": Sign.me.id } : {}), ...headers } });
     if (r.status === 204) return null;
     if (r.status === 401 && Sign.me) Sign.again();      // signed out elsewhere, or too long ago
+    if (at !== path && Visit.name && (r.status === 410 || r.status === 403 && !Visit.looking)) Visit.changed(r.status === 410);
     if (r.status === 409 && as === "save") return { stale: await r.json() };
     // a plain sentence, as the desktop app's errors are
     if (!r.ok) throw (await r.text()).slice(0, 300) || `Hitsu answered ${r.status}`;
@@ -255,7 +287,7 @@ const Hitsu = (() => {
   function takeIn(r) { const theirs = JSON.parse(r.text), m = Merge.combine(base, lib, theirs); adopt(m.lib); base = theirs; seen = r.seen; return m.clashes.length > 0; }
   return {
     ask,
-    where: async () => { const i = await ask("info"); return `Hitsu ${i.version} (${location.host}), in ${i.data}`; },
+    where: async () => { const i = await ask("info"); return `Hitsu ${i.version} (${location.host}), in ${Visit.id ? `${Visit.whose(Visit.name)} library` : i.data}`; },
     load: async () => { const r = await ask("library"); if (!r) return null; seen = r.seen; base = JSON.parse(r.text); return { lib: JSON.parse(r.text), note: r.note }; },
     // → the name a replaced version is kept under when both sides had changed the same thing, or ""
     save: async () => {
@@ -277,7 +309,7 @@ const Hitsu = (() => {
     getCover: name => ask("covers/" + file(name), { as: "bytes" }),
     delCover: name => ask("covers/" + file(name), { method: "DELETE" }),
     smallCovers: () => ask("covers/small"),
-    putSmall: (name, bytes) => ask("covers/small/" + file(name), { method: "PUT", body: bytes }),
+    putSmall: async (name, bytes) => { if (Visit.looking) throw "only looking"; return ask("covers/small/" + file(name), { method: "PUT", body: bytes }); },
     // on a server, exports are downloads
     exportFile: async (name, text) => { const a = h("a", { href: URL.createObjectURL(new Blob([text], { type: "text/csv" })), download: name }); a.click(); return name; },
     exportBytes: async (name, bytes) => { const a = h("a", { href: URL.createObjectURL(new Blob([bytes])), download: name }); a.click(); return name; },
@@ -288,8 +320,8 @@ const Hitsu = (() => {
     gamesStatus: async () => JSON.stringify(await ask("games/status")),
     gamesFetch: date => ask("games/fetch?date=" + encodeURIComponent(date), { method: "POST" }),
     gamesPlatform: async name => JSON.stringify(await ask("games/platform?name=" + encodeURIComponent(name))),
-    coverURL: name => "api/v1/covers/" + file(name),
-    smallURL: name => "api/v1/covers/small/" + file(name),
+    coverURL: name => "api/v1/" + Visit.path("covers/" + file(name)),
+    smallURL: name => "api/v1/" + Visit.path("covers/small/" + file(name)),
   };
 })();
 const Store = H ? Hitsu : T ? {
@@ -393,6 +425,7 @@ const picturesOf = i => [i.cover, ...(Array.isArray(i.photos) ? i.photos : [])].
 
 let saving = Promise.resolve(), queued = null, unread = "", unsaved = false;      // unread: why the library couldn't be opened; nothing is saved over it then
 function persist() {
+  if (Visit.looking) return Promise.resolve();
   // one save at a time; whatever changes while one runs goes out together in the next, so the newest state ends up on disk
   return queued ||= saving = saving.then(async () => {
     queued = null;
@@ -701,7 +734,7 @@ const initials = t => (t || "").trim() ? t.trim().split(/\s+/).slice(0, 3).map(w
 const Trash = (() => {
   let last = null;
   const covers = l => l.flatMap(([, i]) => picturesOf(i));
-  const note = names => { try { if (names.length) localStorage.setItem("ma-trash", JSON.stringify(names)); else localStorage.removeItem("ma-trash"); } catch (e) {} };
+  const note = names => { try { if (names.length) localStorage.setItem("ma-trash" + Visit.tail, JSON.stringify(names)); else localStorage.removeItem("ma-trash" + Visit.tail); } catch (e) {} };
   function empty(names) {
     const used = new Set([...(ui.draft ? picturesOf(ui.draft) : []), ...Object.keys(COLLECTIONS).flatMap(c => lib[c].flatMap(picturesOf))]);
     for (const n of names) if (typeof n === "string" && !used.has(n)) { Store.delCover(n).catch(() => {}); dropCopies(n); }
@@ -720,7 +753,7 @@ const Trash = (() => {
     await persist(); render(); toast(back.length === 1 ? `${back[0][1].title || "Item"} is back` : `${back.length} items are back`);
   }
   const said = msg => toast(msg, false, { label: "Undo", run: undo });
-  return { take, undo, said, held: () => last ? covers(last.items) : [], get full() { return !!last; }, start() { try { const l = JSON.parse(localStorage.getItem("ma-trash") || "[]"); if (Array.isArray(l) && l.length) empty(l); } catch (e) {} } };
+  return { take, undo, said, held: () => last ? covers(last.items) : [], get full() { return !!last; }, start() { if (Visit.looking) return; try { const l = JSON.parse(localStorage.getItem("ma-trash" + Visit.tail) || "[]"); if (Array.isArray(l) && l.length) empty(l); } catch (e) {} } };
 })();
 async function shrink(file, most = 900) {
   const bmp = await createImageBitmap(file);
@@ -842,7 +875,10 @@ function render() {
     $("empty-title").textContent = `No ${col.many || col.label.toLowerCase()} in ${listName(ui.list)}`;
     $("empty-text").textContent = owned0(ui.col) ? `To put some here: choose ${listName(ui.list)} under Collection in an item's panel, or select several in the List view.` : `Add a ${col.one} and it goes here, and into Collection.`;
   }
-  const strays = empty && ui.col === "comics" && ui.shelf === "owned" ? lib.books.filter(isComic) : []; $("empty-move").hidden = !strays.length;
+  if (empty && Visit.id && ui.shelf === "wish") $("empty-title").textContent = "The wishlist is empty";
+  if (empty && Visit.looking) $("empty-text").textContent = "";
+  $("empty-add").hidden = empty && Visit.looking;
+  const strays = empty && !Visit.looking && ui.col === "comics" && ui.shelf === "owned" ? lib.books.filter(isComic) : []; $("empty-move").hidden = !strays.length;
   $("empty-move").textContent = `Move ${strays.length} here from Books`;
   $("empty-add").textContent = empty ? `Add a ${ui.shelf === "loans" ? "borrowed " : ""}${col.one}` : "Show all"; $("empty-add").dataset.act = empty ? "add" : "clear";
 
@@ -1364,8 +1400,21 @@ function fieldEl(f, item) {
 }
 
 const madeText = i => { const cur = shownCur(i), m = madeIn(i, cur); return m !== undefined ? `${m < 0 ? "Loss" : "Profit"} ${money(Math.abs(m), cur)}${known(i.soldCosts) ? " after costs" : ""}` : known(i.soldFor) ? "Enter what you paid to see the profit" : ""; };
+// in a library that may only be looked at: what is known about the item, as text
+function looked(item) {
+  const cur = shownCur(item), facts = scoreEls(item); $("panel-scores").replaceChildren(...facts); $("panel-scores").hidden = !facts.length;
+  const said = f => {
+    if (f.k === "keepCur") return ""; if (f.type === "tags") return tagsOf(item).join(", "); if (f.type === "stars") return known(item[f.k]) ? `${starsText(item[f.k])} of 5` : "";
+    const v = item[f.k]; if (!known(v) || v === "") return ""; if (MONEY.has(f.k)) return money(amountIn(item, f.k, cur) ?? v, amountIn(item, f.k, cur) === undefined ? item[f.k + "Cur"] || cur : cur);
+    return f.type === "date" ? day(v) : String(f.labels?.[v] ?? v);
+  };
+  const row = (label, text, wide) => h("div", { className: "field" + (wide ? " wide" : "") }, h("span", { textContent: label }), h("p", { className: "said", textContent: text }));
+  const out = fieldsFor(item).filter(f => !f.fact && f.k !== "title").map(f => [f, said(f)]).filter(x => x[1]).map(([f, t]) => row(f.label, t, f.wide || f.type === "textarea" || t.length > 24));
+  if (listOf(item)) out.unshift(row("Collection", listName(listOf(item)), true)); return out;
+}
 // the item's fields, and with more than one collection, which one it's in
 function panelFields(item) {
+  if (Visit.looking) return looked(item);
   const all = fieldsFor(item), out = all.filter(f => !f.fact).map(f => fieldEl(f, item)), facts = scoreEls(item);
   $("panel-scores").replaceChildren(...facts); $("panel-scores").hidden = !facts.length;       // right under the title
   if (lib.lists.length && isOwned(item)) out.splice(1, 0, h("label", { className: "field wide" }, h("span", { textContent: "Collection" }),
@@ -1620,7 +1669,7 @@ $("empty-move").addEventListener("click", async () => {
     const here = new Set(lib.books), back = was.books.filter(i => here.has(i) || out.has(i)), before = new Set(was.books); lib.books = [...back, ...lib.books.filter(i => !before.has(i))]; renumber(queue("books")); if (ui.sel && !current()) closePanel(); await persist(); render();
   } });
 });
-const startAdd = () => openPanel(null, true);
+const startAdd = () => { if (!Visit.looking) openPanel(null, true); };
 $("add").addEventListener("click", startAdd);
 $("empty-add").addEventListener("click", e => { if (e.currentTarget.dataset.act === "clear") { $("q").value = ui.q = ""; delete ui.show[ui.col]; render(); } else startAdd(); });
 for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("click", () => {
@@ -2168,8 +2217,19 @@ const Account = (() => {
   const invite = code => (Sign.url ? Sign.url + "/" : location.origin + location.pathname) + "#invite=" + code;
   let made = null;      // the token or invite just made, shown until Settings is left
 
+  const MAY = [["", "Can look"], ["1", "Can change"]];
+  // who may open this library, and whose are open to this person
+  function sharing({ to, from }, again) {
+    const n = note(), name = input({ type: "text", placeholder: "Username", ariaLabel: "Username of the person to share with", maxLength: 40, autocomplete: "off" }), may = (edit, props) => h("select", props, ...MAY.map(([v, t]) => h("option", { value: v, textContent: t, selected: !!v === edit })));
+    const act = async run => { try { await run(); await again(); } catch (e) { say(n, String(e), true); } }, post = (name, edit) => Hitsu.ask("account/shares", { method: "POST", body: JSON.stringify({ name, edit }) }), end = (side, s) => () => act(async () => { await Hitsu.ask(`account/shares/${side}/${s.id}`, { method: "DELETE" }); if (side === "from") { if (s.id === Visit.id) await Visit.leave(); Visit.others = Visit.others.filter(o => o.id !== s.id); } });
+    const pick = may(false, { ariaLabel: "What they can do" }), add = () => name.value.trim() ? act(() => post(name.value, !!pick.value)) : name.focus();
+    return [h("h3", { textContent: "Share your library" }), h("p", { className: "hint", textContent: "Somebody with an account here can open it next to their own. They see all of it, with prices, loans and notes." }),
+      to.length && h("ul", { className: "rows" }, ...to.map(s => line(s.name, "", may(s.edit, { ariaLabel: `What ${s.name} can do`, onchange: e => act(() => post(s.name, !!e.target.value)) }), sure("Stop", "Stop sharing?", end("to", s))))),
+      enter(h("div", { className: "row link-form" }, name, pick, btn("Share", add, "primary")), add), n,
+      ...(from.length ? [h("h3", { textContent: "Shared with you" }), h("ul", { className: "rows" }, ...from.map(s => line(`${Visit.whose(s.name)} library`, s.edit ? "You can change it" : "You can look at it", s.id === Visit.id ? btn("Close", () => Visit.go("")) : btn("Open", () => Visit.go(s.id)), sure("Leave", "Leave?", end("from", s)))))] : [])];
+  }
   async function account(box) {
-    const a = await Hitsu.ask("account"), again = () => draw("account"), pass = note(), tok = note(), oid = note(), by = Sign.oidc?.name;
+    const [a, shares] = await Promise.all([Hitsu.ask("account"), Hitsu.ask("account/shares")]), again = () => draw("account"), pass = note(), tok = note(), oid = note(), by = Sign.oidc?.name;
     const old = input({ type: "password", placeholder: "Current password", ariaLabel: "Current password", autocomplete: "current-password" }), now = input({ type: "password", placeholder: "New password", ariaLabel: "New password", autocomplete: "new-password" }), twice = input({ type: "password", placeholder: "New password again", ariaLabel: "New password again", autocomplete: "new-password" });
     const change = async () => { if (now.value.length < 8) return say(pass, "The password needs at least 8 characters.", true); if (now.value !== twice.value) return say(pass, "The two new passwords aren't the same.", true); try { await Hitsu.ask("account/password", { method: "PUT", body: JSON.stringify({ old: old.value, new: now.value }) }); old.value = now.value = ""; await again(); toast("Password changed. Your other browsers and desktop apps are signed out."); } catch (e) { say(pass, String(e), true); } };
     const name = input({ type: "text", placeholder: "What it's for", ariaLabel: "What the token is for", maxLength: 60, autocomplete: "off" });
@@ -2182,6 +2242,7 @@ const Account = (() => {
     const words = Sign.passwords ? [h("h3", { textContent: "Password" }), enter(h("div", { className: "row link-form" }, h("input", { type: "text", autocomplete: "username", value: a.name, hidden: true }), a.password && old, now, twice, btn("Change", change, "primary")), change), pass] : [];
     box.replaceChildren(h("h3", { textContent: "Signed in" }), h("div", { className: "me" }, h("p", {}, h("b", { textContent: a.name }), a.admin ? " · admin" : ""), btn("Sign out", Sign.out)),
       ...words, ...other,
+      ...sharing(shares, again),
       h("h3", { textContent: "Signed-in devices" }), h("ul", { className: "rows" }, ...a.browsers.sort((x, y) => y.here - x.here || y.seen - x.seen).map(b => line(browser(b.agent), b.here ? "This browser" : `Used ${day(b.seen)}`, !b.here && btn("Sign out", drop(b)))), ...apps.map(t => line(t.name, `Hakobune app, used ${day(t.seen)}`, btn("Sign out", drop(t))))),
       h("h3", { textContent: "Tokens" }), h("p", { className: "hint", textContent: "For a script or another app that reads or changes this library. A token can't open Account or People." }), made?.tab === "account" && once(made.words, made.value),
       tokens.length && h("ul", { className: "rows" }, ...tokens.map(t => line(t.name, `Used ${day(t.seen)}`, sure("Remove", "Remove for good?", drop(t))))), enter(h("div", { className: "row link-form" }, name, btn("Make a token", make)), make), tok);
@@ -2191,7 +2252,7 @@ const Account = (() => {
     const link = (who, code, isNew) => { made = { tab: "people", words: `Send this link to ${who}. It opens a page to ${Sign.passwords ? `choose ${isNew ? "a" : "a new"} password` : `sign in with ${Sign.oidc.name}`}, works once, and ends after 7 days.`, value: invite(code) }; };
     const add = async () => { if (!name.value.trim()) return name.focus(); try { const r = await Hitsu.ask("people", { method: "POST", body: JSON.stringify({ name: name.value }) }); link(name.value.trim(), r.code, true); await again(); } catch (e) { say(n, String(e), true); } };
     const act = run => async () => { try { await run(); await again(); } catch (e) { say(n, String(e), true); } };
-    box.replaceChildren(h("h3", { textContent: "People" }), h("p", { className: "hint", textContent: "Everyone here has a library of their own, which the others don't see." }), made?.tab === "people" && once(made.words, made.value),
+    box.replaceChildren(h("h3", { textContent: "People" }), h("p", { className: "hint", textContent: "Everyone here has a library of their own. The others see it only when its owner shares it." }), made?.tab === "people" && once(made.words, made.value),
       h("ul", { className: "rows" }, ...all.map(p => { const me = p.id === Sign.me.id; return line(p.name, [me && "You", p.admin && "Admin", !p.ready && (p.invited ? "Hasn't used the invite link yet" : "The invite link is too old")].filter(Boolean).join(" · ") || "Member",
         !me && btn(p.ready && Sign.passwords ? "New password link" : "New invite link", act(async () => link(p.name, (await Hitsu.ask(`people/${p.id}/invite`, { method: "POST" })).code, !p.ready))),
         !me && btn(p.admin ? "Make member" : "Make admin", act(() => Hitsu.ask("people/" + p.id, { method: "PUT", body: JSON.stringify({ admin: !p.admin }) }))),
@@ -2296,11 +2357,13 @@ const Welcome = (() => {
 /* ---------- start ---------- */
 (async () => {
   let fresh = false; applyTheme(); const made = await Sign.start(); if (made) ui.welcomed = false;
+  try { await Visit.start(); } catch (e) { unread = String(e.message || e); }
   $("platforms").replaceChildren(...PLATFORMS.map(p => h("option", { value: p })));
   $("makers").replaceChildren(...MAKERS.map(p => h("option", { value: p })));
   $("editions").replaceChildren(...EDITIONS.map(p => h("option", { value: p })));
   try {
-    const got = await Store.load(), saved = got?.lib; if (made && saved) { ui.welcomed = true; keepUi(); location.reload(); return; } fresh = !saved && !ui.welcomed;
+    if (unread) throw unread;
+    const got = await Store.load(), saved = got?.lib; if (made && saved) { ui.welcomed = true; keepUi(); location.reload(); return; } fresh = !saved && !ui.welcomed && !Visit.id;
     if (saved) {
       lib = { ...lib, ...saved, version: saved.version || 1 };
       for (const c of Object.keys(COLLECTIONS)) lib[c] = Array.isArray(lib[c]) ? lib[c].filter(i => i && typeof i === "object" && i.id) : [];
@@ -2318,7 +2381,7 @@ const Welcome = (() => {
   const number = T ? await T.app.getVersion().catch(() => "") : H ? document.querySelector('meta[name="hakobune"]')?.content || "" : "browser preview", version = number + " " + STAGE; Updates.start(number); if (!unread) Sync.start().then(Trash.start); $("version-t").textContent = version;
   try { $("about").textContent = `Version ${version}. Your library and covers live in the data folder${T ? "" : H ? " on the Hitsu server" : " of this browser"}: ${$("where").textContent.replace(/^Saved in /, "")}`; } catch (e) {}
   if (ui.money.ratesOn !== today()) refreshRates().then(ok => ok && render());   // once a day, for the conversions
-  Others.start(); PriceUpdates.start(); setTimeout(announceTargets, 1500); setTimeout(Loans.announce, 5000);
+  Others.start(); if (!Visit.id) { PriceUpdates.start(); setTimeout(announceTargets, 1500); setTimeout(Loans.announce, 5000); }      // the owner is told these
   if (ui.hiddenCols.includes(ui.col)) ui.col = Object.keys(COLLECTIONS).find(c => !ui.hiddenCols.includes(c)) || "games";
   if (!COLLECTIONS[ui.col]) ui.col = "games";
   render(); if (fresh) Welcome.open(); else if (made) Welcome.close();
@@ -2972,7 +3035,7 @@ const ListMenu = (() => {
     mode = m;
     const open = ui.shelf !== "owned" ? null : ui.list, one = lib.lists.find(l => l.id === open);
     const entry = (id, name, note) => row(name, () => { close(); showShelf("owned", id); }, { ariaCurrent: String(id === open) }, ...(note ? [h("span", { className: "n", textContent: note })] : []), h("span", { className: "n", textContent: inListCount(id) || "" }));
-    const kids = [entry("all", "Collection", "Everything you own"), ...(lib.lists.length ? [h("div", { className: "menu-head", textContent: "Your collections" }), ...[...lib.lists].sort((a, b) => byName(a.name, b.name)).map(l => entry(l.id, l.name))] : []), h("hr")];
+    const kids = [entry("all", "Collection", Visit.id ? "" : "Everything you own"), ...(lib.lists.length ? [h("div", { className: "menu-head", textContent: Visit.id ? "Collections" : "Your collections" }), ...[...lib.lists].sort((a, b) => byName(a.name, b.name)).map(l => entry(l.id, l.name))] : []), ...(Visit.looking ? [] : [h("hr")])];
     if (mode === "new") kids.push(nameForm("", "Create", async name => { const id = addList(name); close(); showShelf("owned", id); await save(); toast(`Created ${name}`); }));
     else if (mode === "rename" && one) kids.push(nameForm(one.name, "Rename", async name => { one.name = name; close(); await save(); }));
     else if (mode === "delete" && one) {
@@ -2983,11 +3046,12 @@ const ListMenu = (() => {
           for (const c of Object.keys(COLLECTIONS)) for (const i of lib[c]) if (i.list === gone) putIn(i, "");
           lib.lists = lib.lists.filter(l => l.id !== gone); close(); showShelf("owned", "all"); await save(); toast(`Deleted ${one.name}`);
         } }), h("button", { type: "button", className: "btn small quiet", textContent: "Cancel", onclick: () => draw("") }))));
-    } else {
+    } else if (!Visit.looking) {
       kids.push(row("New collection…", () => draw("new")));
       if (one) kids.push(row(`Rename ${one.name}…`, () => draw("rename")));
       if (one) kids.push(row(`Delete ${one.name}…`, () => draw("delete"), { className: "menu-row danger" }));
     }
+    if (!mode && Visit.others.length) kids.push(h("hr"), h("div", { className: "menu-head", textContent: "Libraries" }), ...[{ id: "", name: "" }, ...Visit.others].map(o => row(o.id ? Visit.whose(o.name) : "Mine", () => { close(); Visit.go(o.id); }, { ariaCurrent: String(o.id === Visit.id) }, o.id && !o.edit ? h("span", { className: "n", textContent: "Look only" }) : "")));
     box.replaceChildren(...kids);
   }
   function open() {
@@ -3088,6 +3152,7 @@ const Board = (() => {
     $("lane-now-t").textContent = F.nowT; $("lane-wait-t").textContent = F.wait;
     for (const [k, l] of [["now", now], ["next", next], ["wait", wait]]) { $("lane-" + k + "-n").textContent = l.length || ""; place($("lane-" + k), l.map(i => line(i, k))); $("lane-" + k + "-none").hidden = l.length > 0; }
     const un = list.filter(i => !i.status).length, narrowed = filterCount() > 0 || ui.q.trim();
+    if (Visit.looking) { for (const k of ["now", "next", "wait"]) $("lane-" + k + "-none").textContent = "Nothing here."; return; }
     $("lane-now-none").textContent = narrowed ? "Nothing here with these filters." : `Drag something here, or press its Start button.`;
     $("lane-next-none").textContent = narrowed ? "Nothing here with these filters." : `Drag something here, or press + in ${F.wait}.`;
     $("lane-wait-none").textContent = narrowed ? "Nothing here with these filters." : un ? `${un} ${un === 1 ? COLLECTIONS[ui.col].one + " has" : (COLLECTIONS[ui.col].many || COLLECTIONS[ui.col].label.toLowerCase()) + " have"} no status. Set it to ${F.wait} in the panel, or for many at once in the List.` : "Nothing waiting.";
@@ -3113,6 +3178,7 @@ const Board = (() => {
   /* Dragging: a copy of the line hangs on the pointer and a gap shows where it lands. With a mouse from anywhere on the line,
      with a finger by its handle, so the lists still scroll. Only Up next has an order of its own; the other two take it as a whole. */
   board.addEventListener("pointerdown", e => {
+    if (Visit.looking) return;
     const row = e.target.closest(".line"), grip = e.target.closest(".grip"); if (!row || e.button || !e.isPrimary || (!grip && (e.pointerType !== "mouse" || e.target.closest("[data-do]")))) return;
     const id = row.dataset.id, from = zoneOf(row), r0 = row.getBoundingClientRect(), gap = h("div", { className: "line-gap" }); let x = e.clientX, y = e.clientY, ghost = null, raf = 0;
     if (grip) e.preventDefault();
@@ -3276,6 +3342,7 @@ const Sale = (() => {
   }
   return { open, back };
 })();
+if (H) $("visit-back").addEventListener("click", () => Visit.go(""));
 const pickedNow = () => items().filter(i => ui.picked.has(i.id));
 $("sell").addEventListener("click", () => { const i = current(); if (i) Sale.open([i]); });
 $("unsell").addEventListener("click", () => { const i = current(); if (i?.sold) Sale.back([i]); });
@@ -3521,7 +3588,7 @@ function renderBulk() {
   if ($("bulk-list").dataset.sig !== sig) { $("bulk-list").replaceChildren(h("option", { value: "", textContent: "Leave as it is" }), ...lib.lists.map(l => h("option", { value: l.id, textContent: l.name })), h("option", { value: "none", textContent: "None" })); $("bulk-list").dataset.sig = sig; }
 }
 $("list").addEventListener("click", e => {
-  const box = e.target.closest("input.pick-one, input.pick-all, td.pick, th.pick"); if (!box) return;
+  const box = e.target.closest("input.pick-one, input.pick-all, td.pick, th.pick"); if (!box || Visit.looking) return;
   e.stopPropagation();                                          // ticking never opens the panel
   const list = visible();
   if (box.matches(".pick-all, th.pick")) {
@@ -4570,7 +4637,7 @@ const Batch = (() => {
   }
   const KIND = { games: "Game", consoles: "Console", movies: "Movie or series", music: "Music", books: "Book", comics: "Graphic novel" };
   let scans = [], tab = "games", working = false, cam = null, camSeen = new Map(), audio;
-  const keepScans = () => { try { localStorage.setItem("ma-scan", JSON.stringify(scans.map(r => ({ code: r.code, colKey: r.colKey, fixed: r.fixed, typed: r.typed, copy: r.copy, wish: r.wish, loan: r.loan, list: r.list })))); } catch (e) {} };
+  const keepScans = () => { try { localStorage.setItem("ma-scan" + Visit.tail, JSON.stringify(scans.map(r => ({ code: r.code, colKey: r.colKey, fixed: r.fixed, typed: r.typed, copy: r.copy, wish: r.wish, loan: r.loan, list: r.list })))); } catch (e) {} };
   const showing = () => mode === "scan" && dlg.open;
   function beep(good) {
     if (!ui.scan.sound) return;
@@ -4676,7 +4743,7 @@ const Batch = (() => {
   }
   function scanMany() {
     open(); mode = "scan"; tab = ui.col; if (ui.sel || ui.isNew) closePanel(); head.textContent = "Scan many";
-    if (!scans.length) { try { scans = JSON.parse(localStorage.getItem("ma-scan") || "[]").map(r => ({ ...r, matches: [], at: NONE, done: false })); } catch (e) { scans = []; } }
+    if (!scans.length) { try { scans = JSON.parse(localStorage.getItem("ma-scan" + Visit.tail) || "[]").map(r => ({ ...r, matches: [], at: NONE, done: false })); } catch (e) { scans = []; } }
     else for (const r of scans) r.el = null;
     const input = h("input", { id: "scan-many", inputMode: "numeric", autocomplete: "off", spellcheck: false, placeholder: "Scan here, one after another", ariaLabel: "Barcode" });
     input.addEventListener("keydown", e => { if (e.key !== "Enter" && e.key !== "Tab" || e.key === "Tab" && !input.value) return; e.preventDefault(); const v = input.value; input.value = ""; take(v); });

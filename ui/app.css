@@ -1096,3 +1096,12 @@ body.view-wall.panel-open main { padding-right: 0; }
 .wave i { position: absolute; left: 0; right: 0; height: 3px; top: 38%; opacity: 0; background: linear-gradient(90deg, transparent 12%, #19e3ff 30%, transparent 46%, #ff3d9a 62%, transparent 84%); animation: wave-tear .26s steps(3) .42s 2; } .wave i:nth-child(2) { top: 52%; height: 8px; animation-delay: .5s; } .wave i:nth-child(3) { top: 67%; height: 2px; animation-delay: .46s; }
 @keyframes wave-tear { from { transform: translateX(-6%); opacity: .55; } to { transform: translateX(5%); opacity: 0; } }
 .wall.waving { animation: wave-shake .24s steps(2) .44s; } @keyframes wave-shake { 0%, 100% { transform: none; } 30% { transform: translateX(-4px) skewX(.35deg); } 65% { transform: translateX(3px); } }
+
+/* ---------- somebody else's library ---------- */
+.visit { flex: none; display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .375rem 1.25rem; background: var(--surface); box-shadow: 0 1px 0 var(--line); font-size: .8125rem; color: var(--ink2); }
+.visit[hidden] { display: none; } .visit p { margin: 0; min-width: 0; overflow-wrap: anywhere; } .visit b { margin-right: .5rem; color: var(--ink); font-weight: 600; } .visit .btn { flex: none; }
+/* only looking: what changes a library isn't there. Hitsu refuses it as well. */
+.looking :is(#add, #delete, #got-it, #sell, #unsell, #lend, #returned, #queue, #create, .cover-actions, #photo-clear, .shot-label, #shot-cover, #shot-remove, #bulk, #remind, th.pick, td.pick, .grip, .line [data-do], #pick-queue, #pick-start, #st-covers, #st-barcodes, #csv-import-label, #csv-example, #csv-hint) { display: none !important; }
+.looking #sp-data > :nth-child(n+4) { display: none; }
+.said { margin: 0; font-size: .875rem; color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; user-select: text; }
+.rows select, .link-form select { flex: none; }
