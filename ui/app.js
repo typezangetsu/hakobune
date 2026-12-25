@@ -1470,7 +1470,7 @@ function openPanel(id, isNew) {
   openPanel.last = isNew ? null : id;
   const p = $("panel"); p.inert = false; p.classList.add("open");
   render();
-  if (isNew) setTimeout(() => $("form").elements.title.focus(), 60);
+  if (isNew) setTimeout(() => $("fields").contains(document.activeElement) || $("form").elements.title.focus(), 60);      // not away from a field somebody is typing in already
   else if (ui.view === "wall") Wall.focus(id);
   else document.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }

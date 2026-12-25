@@ -226,6 +226,10 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   await ev(() => { closePanel(); showShelf("owned", "all"); startAdd(); }); await put("title", "Gone"); ok("a sold one doesn't count", !await twin());
   ok("a book by someone else doesn't count", await ev(() => twinsOf("books", { title: "It", author: "Other" }).length === 0 && twinsOf("books", { title: "it" }).length === 1 && twinsOf("games", { title: "箱" }).length === 0));
 
+  // somebody quick, or a slow computer: the title takes the cursor only while no other field has it
+  await ev(() => { closePanel(); startAdd(); document.querySelector(".tags input").focus(); }); await wait(150); ok("the cursor stays in a field that's in use", await ev(() => document.activeElement === document.querySelector(".tags input")));
+  await ev(() => { closePanel(); startAdd(); }); await wait(150); ok("otherwise it goes to the title", await ev(() => document.activeElement === $("form").elements.title));
+
   // tags: typed, taken off, one spelling, filtered, in bulk, in a CSV and back
   await put("title", "Tagged"); await p.fill(".tags input", "Co-op"); await p.keyboard.press("Enter"); await p.locator(".tags input").pressSequentially("signed, co-OP,"); ok("Enter and commas add tags, once each", await ev(() => ui.isNew && ui.draft.tags === "Co-op, signed"), await ev(() => ui.draft?.tags));
   await p.keyboard.press("Backspace"); await p.fill(".tags input", "Left <b>over"); await p.click("#create"); await wait(60); ok("what's still typed is kept", await ev(() => current()?.tags === "Co-op, Left <b>over"), await ev(() => current()?.tags));

@@ -340,9 +340,12 @@ pub fn fetch_image(url: &str) -> Result<Vec<u8>, String> {
     let resp = web(Some(90)).get(url).call().map_err(|e| e.to_string())?;
     let mut bytes = Vec::new();
     resp.into_reader()
-        .take(15_000_000)
+        .take(15_000_001)
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
+    if bytes.len() > 15_000_000 {
+        return Err("that picture is too large".into()); // half of it would be saved as a broken cover
+    }
     Ok(bytes)
 }
 

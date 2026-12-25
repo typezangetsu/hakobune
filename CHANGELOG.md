@@ -13,6 +13,10 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ### Fixed
 - Windows: the program can be removed without a window, so `winget uninstall --silent` works.
+- Adding a title: the cursor no longer jumps to Title when another field is in use already, which on a slow computer cut
+  off what was being typed.
+- A picture over 15 MB from the web is refused with a message; before, half of it was saved as a broken cover.
+- Screen readers: the number of days for the price reminder has a name.
 
 ## 0.18.0 pre-alpha (2026-12-24)
 
