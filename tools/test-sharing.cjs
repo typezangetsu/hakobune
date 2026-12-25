@@ -46,7 +46,7 @@ const games = [["Ico", "PlayStation 2", "Finished"], ["Okami", "PlayStation 2", 
     ok("allowed to change it, Bob has all the buttons", await ev(() => $("add").checkVisibility() && /Can change/.test($("visit-t").innerText)));
     await ev(async () => { lib.games.push({ id: "n", title: "Vib-Ribbon", platform: "PlayStation" }); await persist(); }); ok("his change is in Ann's library, not in his", (await lib(ann)).games.some(g => g.title === "Vib-Ribbon") && !(await lib(bob)).games.some(g => g.title === "Vib-Ribbon"));
     await a.evaluate(async () => { await Others.look(); }); ok("Ann's open page gets it", await a.evaluate(() => lib.games.some(g => g.title === "Vib-Ribbon")));
-    await a.selectOption('[aria-label="What bob can do"]', ""); await a.waitForTimeout(400); await ev(() => { lib.games[0].title = "No"; persist(); }); await until(p, () => typeof Visit !== "undefined" && Visit.name && Visit.looking && lib.games[0].title === "Ico"); ok("when he may only look again, the page says so and shows what is there", (await lib(ann)).games[0].title === "Ico");
+    await a.selectOption('[aria-label="What bob can do"]', ""); await a.waitForTimeout(400); await ev(() => { lib.games[0].title = "No"; persist(); }); await until(p, () => typeof Visit !== "undefined" && Visit.name && Visit.looking && lib.games[0]?.title === "Ico"); ok("when he may only look again, the page says so and shows what is there", (await lib(ann)).games[0].title === "Ico");
     await p.click("#visit-back"); await until(p, () => typeof Visit !== "undefined" && Sign.me && !Visit.id && lib.games[0]?.title === "Tetris"); ok("Back to mine opens his own", true);
 
     // it ends
