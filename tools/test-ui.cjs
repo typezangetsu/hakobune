@@ -312,6 +312,13 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   u = await ask('{"version":"<img>"}', { checkedOn: "" }); ok("an odd answer changes nothing", u[1] === "0.12.0 is out", u); u = await ask('{"version":"0.9.9"}', { checkedOn: "" }); ok("an older number isn't new", u[0], u);
   u = await ask('{"version":"0.13.0"}', { checkedOn: "", on: false }); ok("turned off, nothing is asked", u[3] === 4 && u[0], u); await ev(() => { ui.updates.on = true; $("toast").hidden = true; });
 
+  // the list: a new column starts as the Sort menu has it, a second click turns it round; a score nobody has gets no column
+  const heads = await ev(() => { const keep = lib.movies, sort = ui.sort, dir = ui.dir; lib.movies = [{ id: "m1", title: "A", tmdb: 80, added: today() }, { id: "m2", title: "B", added: today() }]; Object.assign(ui, { col: "movies", view: "list", shelf: "owned", list: "all", sort: {}, dir: {} }); render();
+    const click = k => { $("list-head").querySelector(`th[data-k="${k}"]`).click(); return dirOf(sortKey()); }, seen = [click("tmdb"), click("tmdb"), click("title"), columnsNow(COLLECTIONS.movies).includes("tmdb")];
+    delete lib.movies[0].tmdb; seen.push(columnsNow(COLLECTIONS.movies).includes("tmdb")); lib.movies = keep; ui.sort = sort; ui.dir = dir; render(); return seen; });
+  ok("list columns start newest or best first, and empty scores hide", JSON.stringify(heads) === "[-1,1,1,true,false]", heads);
+  ok("charts of counts use whole numbers", await ev(() => [1, 2, 3, 7, 10, 90].every(n => Number.isInteger(countStep(n)) && countStep(n) > 0)));
+
   // speed with a big library
   await p.setViewportSize({ width: 1400, height: 900 });
   const t = await ev(() => { lib.movies = Array.from({ length: 2000 }, (_, k) => ({ id: "m" + k, title: "Film " + (k * 7919 % 2000), format: "DVD", price: k % 40, priceCur: "EUR", added: today() })); Object.assign(ui, { theme: "sumi", col: "movies", view: "list", shelf: "owned" }); applyTheme();
@@ -324,6 +331,7 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   ok("an unreadable library isn't overwritten", await ev(() => localStorage.getItem("ma-library") === '{"games":[{"id"' && /Not saved/.test($("toast").textContent)));
   await ev(() => localStorage.setItem("ma-library", '{"version":2,"games":[null,{"id":"k","title":"Kept"}],"books":"x"}')); await p.reload(); await wait(400);
   ok("a library with odd parts opens", await ev(() => lib.games.length === 1 && Array.isArray(lib.books) && Array.isArray(lib.movies)));
+  for (const kept of ["null", '{"col":"nothing"}', "{"]) { const q = await b.newPage(); q.on("pageerror", e => errors.push(e.message)); await q.addInitScript(k => localStorage.setItem("ma-ui", k), kept); await q.goto(p.url()); await wait(400); ok("damaged settings still open: " + kept, await q.evaluate(() => ui.col === "games")); await q.close(); }
   ok("no errors in the page", !errors.length, errors.slice(0, 5));
   await b.close(); server.close(); console.log(bad ? `${bad} failed` : "all passed"); process.exitCode = bad ? 1 : 0;
 })().catch(e => { console.error(e); process.exit(1); });

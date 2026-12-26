@@ -95,14 +95,16 @@ pub fn get_cover(dir: &Path, name: &str) -> Result<Vec<u8>, String> {
 
 pub fn put_small(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
     fs::create_dir_all(dir.join("covers").join("small")).map_err(|e| e.to_string())?;
-    fs::write(small_path(dir, name)?, bytes).map_err(|e| e.to_string())
+    // whole or not at all, as with the covers: a half-written one would stay, as nobody makes it again
+    let (path, tmp) = (small_path(dir, name)?, dir.join("covers").join("small").join(format!(".{name}.tmp")));
+    fs::write(&tmp, bytes).and_then(|_| fs::rename(&tmp, path)).map_err(|e| e.to_string())
 }
 
 pub fn small_covers(dir: &Path) -> Vec<String> {
     let Ok(files) = fs::read_dir(dir.join("covers").join("small")) else {
         return Vec::new();
     };
-    files.flatten().filter_map(|f| f.file_name().into_string().ok()).collect()
+    files.flatten().filter_map(|f| f.file_name().into_string().ok()).filter(|n| plain_name(n).is_ok()).collect()
 }
 
 /// Removes a cover and its small copy; one that's already gone is fine.
@@ -417,6 +419,17 @@ mod tests {
     }
     fn backups(dir: &Path, kind: &str) -> usize {
         fs::read_dir(dir.join(BACKUPS)).map_or(0, |d| d.flatten().filter(|f| f.file_name().to_string_lossy().starts_with(kind)).count())
+    }
+
+    #[test]
+    fn small_copies_are_whole_and_listed() {
+        let dir = folder("small");
+        put_small(&dir, "a.jpg", b"one").unwrap();
+        put_small(&dir, "a.jpg", b"two").unwrap();
+        fs::write(dir.join("covers").join("small").join(".b.jpg.tmp"), "ha").unwrap();
+        assert_eq!(small_covers(&dir), ["a.jpg"]);
+        assert_eq!(fs::read(small_path(&dir, "a.jpg").unwrap()).unwrap(), b"two");
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

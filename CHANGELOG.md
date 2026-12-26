@@ -10,6 +10,15 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 ### Changed
 - Settings: the server isn't described as something for home only.
 
+### Fixed
+- List: a click on Added, IMDb, Rotten Tomatoes or TMDB starts with the newest or best, as the Sort menu does, and the TMDB
+  column hides while no film has a score, like the other two.
+- Stats: charts that count titles show whole numbers only on their scale.
+- Scan many: closing the window while it adds and pressing Add again no longer adds titles twice.
+- Settings kept by the browser that are damaged no longer stop the app from opening.
+- Small copies of covers are written whole or not at all, so a cut-off one can't stay.
+- Server: the last admin who can sign in can't be made a normal user while the only other admin hasn't used the invite yet.
+
 ## 0.19.0 pre-alpha (2026-12-26)
 
 ### Changed

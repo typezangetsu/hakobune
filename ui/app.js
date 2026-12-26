@@ -269,6 +269,8 @@ const Visit = (() => {
 // The server's API, next to the page. Changes carry X-Hakobune, which another site's page can't send. base and seen: the library
 // as last read or saved here, and its fingerprint. When someone else saved in between, the server refuses the save and sends
 // what it has; both sets of changes are then combined (merge.js) and saved together.
+// a file the browser saves; the address is let go once it has had time to
+function download(name, blob) { const a = h("a", { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return name; }
 const Server = (() => {
   let seen = "", base = null;
   async function ask(path, { method = "GET", body, headers = {}, as = "json" } = {}) {
@@ -310,8 +312,8 @@ const Server = (() => {
     smallCovers: () => ask("covers/small"),
     putSmall: async (name, bytes) => { if (Visit.looking) throw "only looking"; return ask("covers/small/" + file(name), { method: "PUT", body: bytes }); },
     // on a server, exports are downloads
-    exportFile: async (name, text) => { const a = h("a", { href: URL.createObjectURL(new Blob([text], { type: "text/csv" })), download: name }); a.click(); return name; },
-    exportBytes: async (name, bytes) => { const a = h("a", { href: URL.createObjectURL(new Blob([bytes])), download: name }); a.click(); return name; },
+    exportFile: async (name, text) => download(name, new Blob([text], { type: "text/csv" })),
+    exportBytes: async (name, bytes) => download(name, new Blob([bytes])),
     showExports: async () => {},
     fetchImage: url => ask("fetch/image?url=" + encodeURIComponent(url), { as: "bytes" }),
     openImport: async bytes => ask("import", { method: "POST", body: bytes }),
@@ -350,8 +352,8 @@ const Store = H ? Server : T ? {
   delCover: async name => localStorage.removeItem("ma-cover-" + name),
   smallCovers: async () => [], putSmall: async () => {},
   // browser preview: a download instead of the Exports folder
-  exportFile: async (name, text) => { const a = h("a", { href: URL.createObjectURL(new Blob([text], { type: "text/csv" })), download: name }); a.click(); return name; },
-  exportBytes: async (name, bytes) => { const a = h("a", { href: URL.createObjectURL(new Blob([bytes])), download: name }); a.click(); return name; },
+  exportFile: async (name, text) => download(name, new Blob([text], { type: "text/csv" })),
+  exportBytes: async (name, bytes) => download(name, new Blob([bytes])),
   showExports: async () => {},
   fetchImage: async url => (await fetch(url)).arrayBuffer(),
   openImport: async () => { throw new Error("zips and GAMEYE backups open in the desktop app; in the browser, unzip the CSV first"); },
@@ -364,8 +366,8 @@ const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onl
 
 /* ---------- state ---------- */
 let lib = { version: 2, lists: [], games: [], consoles: [], movies: [], music: [], books: [], comics: [] };
-const pref = (() => { try { return JSON.parse(localStorage.getItem("ma-ui") || "{}"); } catch (e) { return {}; } })();
-const ui = { shelf: ["wish", "loans", "sold"].includes(pref.shelf) ? pref.shelf : "owned", col: pref.col || "games", view: pref.view || "wall", ...Look.prefs(pref), tab: pref.tab || "themes", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
+const pref = (() => { try { return JSON.parse(localStorage.getItem("ma-ui")) || {}; } catch (e) { return {}; } })();
+const ui = { shelf: ["wish", "loans", "sold"].includes(pref.shelf) ? pref.shelf : "owned", col: Object.hasOwn(COLLECTIONS, pref.col) ? pref.col : "games", view: pref.view || "wall", ...Look.prefs(pref), tab: pref.tab || "themes", sort: pref.sort || { games: "title", books: "title" }, dir: pref.dir || {},
              money: { cur: "EUR", rates: {}, ratesOn: "", remind: true, remindDays: 30, remindedOn: "", ...(pref.money || {}) },
              keys: { pricecharting: "", googlebooks: "", upcdatabase: "", goupc: "", barcodelookup: "", tmdb: "", omdb: "", tvdb: "", tvdbPin: "", ...(pref.keys || {}) },
              scan: { region: "", condition: "", completeness: "", sound: true, ...(pref.scan || {}) },
@@ -412,7 +414,7 @@ const loanWho = i => isLent(i) ? `Lent to ${i.lentTo}` : i.borrowed ? (i.borrowe
 const loanText = i => onLoan(i) ? loanWho(i) + (i.dueOn ? ` · ${isLate(i) ? "was due" : "due"} ${day(i.dueOn)}` : "") : "";
 // List columns: the wishlist swaps what was paid and the profit for the target price and whether it's been reached
 const SOLD_COLS = ["title", "platform", "manufacturer", "author", "artist", "number", "format", "edition", "condition"];
-const columnsNow = col => (ui.shelf === "sold" ? [...col.columns.filter(c => SOLD_COLS.includes(c)), "price", "soldFor", "soldCosts", "made", "soldOn", "soldTo"] : ui.shelf === "loans" ? ["title", "loan", "loanOn", "dueOn", ...col.columns.filter(c => c !== "title" && !["price", "value", "profit"].includes(c))] : ui.shelf === "wish" ? [...col.columns.filter(c => !["price", "profit", "status", "rating"].includes(c)), "target", "reached"] : col.columns).filter(c => (c !== "imdb" && c !== "rt") || lib[ui.col].some(i => known(i[c])));
+const columnsNow = col => (ui.shelf === "sold" ? [...col.columns.filter(c => SOLD_COLS.includes(c)), "price", "soldFor", "soldCosts", "made", "soldOn", "soldTo"] : ui.shelf === "loans" ? ["title", "loan", "loanOn", "dueOn", ...col.columns.filter(c => c !== "title" && !["price", "value", "profit"].includes(c))] : ui.shelf === "wish" ? [...col.columns.filter(c => !["price", "profit", "status", "rating"].includes(c)), "target", "reached"] : col.columns).filter(c => !SCORES.includes(c) || lib[ui.col].some(i => known(i[c])));
 const reached = i => { if (!i.wish) return false; const cur = ui.money.cur, v = amountIn(i, "value", cur), t = amountIn(i, "target", cur); return v !== undefined && t !== undefined && v <= t; };
 
 function toast(msg, err, act) {                   // act: { label, run }, a button in the message
@@ -1685,7 +1687,7 @@ for (const b of document.querySelectorAll(".seg button[data-view]")) b.addEventL
 $("q").addEventListener("input", e => { ui.q = e.target.value; render(); });
 $("list-head").addEventListener("click", e => {
   const k = e.target.closest("th")?.dataset.k; if (!k) return;
-  ui.dir[sortId()] = sortKey() === k ? -dirOf(k) : ["rating", "hours", "soldOn", "soldFor", "made"].includes(k) ? -1 : 1; ui.sort[sortId()] = k; keepUi(); render();
+  if (sortKey() === k) ui.dir[sortId()] = -dirOf(k); else { delete ui.dir[sortId()]; ui.sort[sortId()] = k; }      // a new column starts the way dirOf has it keepUi(); render();
 });
 $("main").addEventListener("click", e => { const t = e.target.closest("[data-id]"); if (t && !t.classList.contains("tile")) openPanel(t.dataset.id); });
 $("list-body").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.id) openPanel(e.target.dataset.id); });
@@ -3399,6 +3401,7 @@ function announceTargets() {
    worth item by item, and purchases by year. Every mark has a tooltip; colours come from CSS tokens per theme. ---------- */
 const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const niceStep = (span, n) => { const raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw || 1))); return [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= raw) || p * 10; };
+const countStep = max => Math.max(1, Math.ceil(niceStep(max, 4)));      // lines of a chart that counts items: whole numbers only
 function donut(title, rows) {          // rows: [[label, count]] sorted desc
   const total = rows.reduce((a, r) => a + r[1], 0); if (!total) return "";
   const top = rows.slice(0, 7), rest = rows.slice(7).reduce((a, r) => a + r[1], 0);
@@ -3424,7 +3427,7 @@ function histogram(title, values, fmt, diverging) {
   const bins = Array.from({ length: nb }, (_, b) => ({ a: start + b * step, n: 0 }));
   for (const v of values) bins[Math.min(nb - 1, Math.floor((v - start) / step))].n++;
   const W = Box.w, H = Box.h, L = 30, B = 22, max = Math.max(...bins.map(b => b.n)), bw = (W - L) / nb;
-  const yStep = niceStep(max, 4); let grid = "";
+  const yStep = countStep(max); let grid = "";
   for (let y = 0; y <= max; y += yStep) { const yy = H - B - y / max * (H - B - 10); grid += `<line x1="${L}" x2="${W}" y1="${yy}" y2="${yy}" class="st-grid-l"/><text x="${L - 6}" y="${yy + 3}" class="st-ax" text-anchor="end">${y}</text>`; }
   const bars = bins.map((b, k) => {
     const h0 = b.n / max * (H - B - 10), x = L + k * bw + 1, cls = diverging ? (b.a + step / 2 < 0 ? "c-neg" : "c-pos") : "c1";
@@ -3470,7 +3473,7 @@ function scatter(all, cur) {
 function columns(title, rows) {
   if (!rows.length) return "";
   const W = Box.w, H = Box.h, L = 26, B = 22, max = Math.max(...rows.map(r => r[1])), bw = (W - L) / rows.length;
-  const st = niceStep(max, 4); let grid = "";
+  const st = countStep(max); let grid = "";
   for (let v = 0; v <= max; v += st) { const yy = H - B - v / max * (H - B - 10); grid += `<line x1="${L}" x2="${W}" y1="${yy}" y2="${yy}" class="st-grid-l"/><text x="${L - 6}" y="${yy + 3}" class="st-ax" text-anchor="end">${v}</text>`; }
   const every = Math.ceil(rows.length / 8);
   const bars = rows.map(([k, n], idx) => { const h0 = n / max * (H - B - 10), xx = L + idx * bw + 1;
@@ -4522,7 +4525,7 @@ function readLine(line, colKey) {              // "Title (PS4)", "Title, PS4", "
   return out;
 }
 const Batch = (() => {
-  const dlg = $("batch"), body = $("batch-body"), foot = $("batch-foot"), head = $("batch-title"); let run = 0, rows = [], mode = "add", busy = false;
+  const dlg = $("batch"), body = $("batch-body"), foot = $("batch-foot"), head = $("batch-title"); let run = 0, rows = [], mode = "add", busy = false, adding = false;
   const btn = (text, cls, fn) => h("button", { type: "button", className: "btn " + cls, textContent: text, onclick: fn });
   const plural = (n, c) => `${n} ${n === 1 ? COLLECTIONS[c].one : COLLECTIONS[c].many || COLLECTIONS[c].label.toLowerCase()}`;
   const foots = (...kids) => foot.replaceChildren(h("span", { className: "grow batch-note", id: "batch-note" }), ...kids);
@@ -4728,7 +4731,9 @@ const Batch = (() => {
   }
   dlg.addEventListener("close", camOff);
   async function addScans() {
-    const me = run, todo = scans.filter(r => r.done && r.on && r.item.title); if (!todo.length || busy) return; let done = 0, covers = 0, failed = 0; busy = true;
+    const me = run, todo = scans.filter(r => r.done && r.on && r.item.title); if (!todo.length || busy) return; let done = 0, covers = 0, failed = 0;
+    if (adding) { $("scan-said").textContent = "Still adding the ones from before. One moment."; return; }      // closed and opened again meanwhile
+    busy = adding = true;
     for (const r of scans) drawScan(r); $("batch-go").disabled = true;
     for (const c of ["movies", "consoles"]) await enrichWiki(todo.filter(r => r.colKey === c && r.at !== NONE).map(r => r.matches[r.at]), c).catch(() => {});
     const queue = [...todo], worker = async () => { for (let r; (r = queue.shift()); ) {
@@ -4736,7 +4741,7 @@ const Batch = (() => {
       for (const k of ["region", "condition", "completeness"]) if (ui.scan[k] && !r.item[k] && COLLECTIONS[r.colKey].fields.find(f => f.k === k)?.options?.includes(ui.scan[k])) r.item[k] = ui.scan[k];
       lib[r.colKey].push(r.item); scans = scans.filter(x => x !== r); r.el?.remove(); done++; if (run === me) say(`Adding ${Math.min(done + 1, todo.length)} of ${todo.length}…`);
     } };
-    await Promise.all([worker(), worker(), worker()]); busy = false; keepScans(); await persist(); Wall.reset(); render();
+    try { await Promise.all([worker(), worker(), worker()]); } finally { adding = false; if (run === me) busy = false; } keepScans(); await persist(); Wall.reset(); render();
     toast([`Added ${done}`, `${covers} cover${covers === 1 ? "" : "s"}`, failed && `${failed} covers couldn't be downloaded: try Fill in missing covers in Settings`].filter(Boolean).join(" · "), failed > 0);
     if (showing()) { for (const r of scans) drawScan(r); $("scan-said").textContent = scans.length ? "These are left." : "All added. Scan more, or close."; tally(); $("scan-many").focus(); pump(); }
   }

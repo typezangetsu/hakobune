@@ -661,8 +661,9 @@ impl People {
 
     pub fn set_admin(&self, person: &str, admin: bool) -> Result<(), No> {
         self.change(|b| {
-            if !admin && !b.people.iter().any(|p| p.admin && p.id != person) {
-                return said("The server needs at least one admin.");
+            // somebody invited who never signed in can't look after the server yet
+            if !admin && !b.people.iter().any(|p| p.admin && p.id != person && (p.password.is_some() || p.oidc.is_some())) {
+                return said("The server needs at least one admin who can sign in.");
             }
             b.person_mut(person)?.admin = admin;
             Ok(())
@@ -805,6 +806,7 @@ mod tests {
         let a = p.first("ann", PW, "").unwrap();
         let ann = p.login(Some(&a), None).unwrap().unwrap().person.id;
         let (bob, code) = p.add("bob", true).unwrap();
+        assert!(p.set_admin(&ann, false).is_err(), "bob is an admin too, but can't sign in yet");
         let s = p.accept(&code, PW, "").unwrap();
         let dir = d.join("people").join(&bob);
         fs::create_dir_all(&dir).unwrap();
