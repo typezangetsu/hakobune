@@ -11,12 +11,18 @@ up for something new or changed, the last for fixes and packaging.
   the menu next to Collection, and their own stays separate. Either side can end it, at once.
 
 ### Fixed
+- Adding a title: the cursor no longer jumps to Title when another field is in use already.
+
+## 0.3.1 pre-alpha (2026-12-26)
+
+Serves Hakobune 0.18.0. A security fix: please update.
+
+### Fixed
 - **Anybody who could reach Hitsu could stop it**, without signing in: one request that claimed to be enormous ended the whole
   server. It's refused now and nothing else happens.
 - Clients that send only part of a request, or never take the answer, no longer keep everybody else waiting. A connection
   nothing moves on is closed.
 - A full disk no longer keeps people from opening their library.
-- Adding a title: the cursor no longer jumps to Title when another field is in use already.
 
 ## 0.3.0 pre-alpha (2026-12-24)
 
