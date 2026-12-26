@@ -2076,7 +2076,7 @@ const LinkBox = (() => {
     h("ul", { className: "plain" }, h("li", {}, h("b", { textContent: "Phone or tablet: " }), "open that address in its browser, then choose “Add to Home Screen”."), h("li", {}, h("b", { textContent: "Computer: " }), "open it in any browser, or connect the Hakobune app under Settings, Library. The app keeps a full copy and works without the server too."))];
   return { mount, others };
 })();
-if (T) { $("server-h").textContent = "Connect to a server"; LinkBox.mount($("server-set")); $("server-set").before(h("p", { className: "hint", textContent: "A Hakobune server runs on a NAS or any computer at home that stays on. Connected to it, this computer, a phone and other computers share one library, and a full copy stays here." })); }
+if (T) { $("server-h").textContent = "Connect to a server"; LinkBox.mount($("server-set")); $("server-set").before(h("p", { className: "hint", textContent: "A Hakobune server runs on a NAS or any computer that stays on. Connected to it, this computer, a phone and other computers share one library, and a full copy stays here." })); }
 else if (H) { $("server-h").textContent = "Other devices"; $("server-set").append(...LinkBox.others()); }
 else { $("server-h").hidden = $("server-set").hidden = true; }
 
