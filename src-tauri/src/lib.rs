@@ -1,6 +1,6 @@
 //! Hakobune's desktop side: where the data folder is, and the commands the interface (ui/) reaches it through. The
 //! work itself (reading and writing the library and covers, look-ups, the game list, imports) is in hakobune-core,
-//! which the Hitsu server shares.
+//! which the server shares.
 
 use hakobune_core::{self as core, Seen};
 use std::{
@@ -19,7 +19,7 @@ const DATA_FOLDER: &str = "Hakobune Data";
 const OLD_DATA_FOLDERS: [&str; 2] = ["Hako Data", "Memory Archive Data"];
 
 struct DataDir(PathBuf);
-/// The system's folder for this user and app, for what mustn't travel with a portable data folder: Hitsu's token.
+/// The system's folder for this user and app, for what mustn't travel with a portable data folder: the server's token.
 struct Keys(PathBuf);
 
 /// Portable first: a "Hakobune Data" folder next to the app (next to the .exe, the .AppImage, or the .app on
@@ -246,12 +246,12 @@ async fn games_platform(dir: State<'_, DataDir>, name: String) -> Result<String,
     hakobune_core::gamesdb::platform(&dir.0, &name)
 }
 
-/// The connection to a Hitsu server: everything the page asks of it, by name (see core::hitsu).
+/// The connection to a server: everything the page asks of it, by name (see core::server).
 #[tauri::command]
-async fn hitsu(dir: State<'_, DataDir>, keys: State<'_, Keys>, what: String, with: serde_json::Value) -> Result<serde_json::Value, String> {
+async fn server(dir: State<'_, DataDir>, keys: State<'_, Keys>, what: String, with: serde_json::Value) -> Result<serde_json::Value, String> {
     let (dir, keys) = (dir.0.clone(), keys.0.clone());
     tauri::async_runtime::spawn_blocking(move || {
-        let answer = core::hitsu::call(&dir, &keys, &what, &with)?;
+        let answer = core::server::call(&dir, &keys, &what, &with)?;
         // signing in happens in the browser; without one the page shows the address to open by hand
         if what == "signin" {
             let _ = answer["open"].as_str().map(open_page);
@@ -289,7 +289,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             info, covers_dir, load, save, put_cover, get_cover, del_cover, put_small, small_covers, export_file, show_exports, fetch_image,
             open_import, fetch_text, open_search, export_bytes, games_status, games_fetch,
-            games_platform, hitsu
+            games_platform, server
         ])
         .run(tauri::generate_context!())
         .expect("Hakobune failed to start");

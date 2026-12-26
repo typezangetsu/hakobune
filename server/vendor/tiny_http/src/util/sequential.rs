@@ -111,7 +111,7 @@ impl<W: Write + Send> Iterator for SequentialWriterBuilder<W> {
 }
 
 impl<R: Read + Send> SequentialReader<R> {
-    /// Hitsu: blocks until the readers before this one are done, without reading anything yet.
+    /// Hakobune: blocks until the readers before this one are done, without reading anything yet.
     pub fn wait(&mut self) {
         if let SequentialReaderInner::Waiting(ref recv) = self.inner {
             let reader = recv.recv().unwrap();

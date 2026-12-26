@@ -1035,7 +1035,7 @@ body.view-wall.panel-open main { padding-right: 0; }
 
 #panel-scores { padding: 0 1.25rem .5rem; } #panel-scores[hidden] { display: none; }
 
-/* ---- the connection to Hitsu: Settings, Library, and the welcome page ---- */
+/* ---- the connection to a server: Settings, Library, and the welcome page ---- */
 .link-box { display: grid; gap: .625rem; } .link-box .row { display: flex; flex-wrap: wrap; gap: .5rem; }
 .link-form input { flex: 1 1 12rem; min-width: 0; height: 1.75rem; padding: 0 .5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--ink); font-size: .8125rem; }
 .link-note:empty { display: none; } .link-note.bad { color: var(--danger) !important; }
@@ -1072,7 +1072,7 @@ body.view-wall.panel-open main { padding-right: 0; }
   .welcome-body { padding: 1.25rem 0; } .welcome-body h2 { font-size: 1.375rem; } .ways, .tour { grid-template-columns: minmax(0, 1fr); } .tour { gap: 1rem; } .welcome-body .theme-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* ---- signing in to Hitsu, and Settings, Account and People ---- */
+/* ---- signing in to a server, and Settings, Account and People ---- */
 .unsigned > * { visibility: hidden; }
 .sign { z-index: 42; overflow: auto; } .sign[open] { display: grid; } .sign[open] ~ .toast { z-index: 43; }
 .sign-in { width: min(22rem, calc(100% - 2rem)); margin: auto; padding: 2rem 0; display: grid; gap: 1rem; } .sign-in img { image-rendering: pixelated; } :root:not([data-theme="vhs"]) .sign-in img { content: url("mark-bars.png"); }
@@ -1100,7 +1100,7 @@ body.view-wall.panel-open main { padding-right: 0; }
 /* ---------- somebody else's library ---------- */
 .visit { flex: none; display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .375rem 1.25rem; background: var(--surface); box-shadow: 0 1px 0 var(--line); font-size: .8125rem; color: var(--ink2); }
 .visit[hidden] { display: none; } .visit p { margin: 0; min-width: 0; overflow-wrap: anywhere; } .visit b { margin-right: .5rem; color: var(--ink); font-weight: 600; } .visit .btn { flex: none; }
-/* only looking: what changes a library isn't there. Hitsu refuses it as well. */
+/* only looking: what changes a library isn't there. The server refuses it as well. */
 .looking :is(#add, #delete, #got-it, #sell, #unsell, #lend, #returned, #queue, #create, .cover-actions, #photo-clear, .shot-label, #shot-cover, #shot-remove, #bulk, #remind, th.pick, td.pick, .grip, .line [data-do], #pick-queue, #pick-start, #st-covers, #st-barcodes, #csv-import-label, #csv-example, #csv-hint, .panel-foot) { display: none !important; }
 .looking #sp-data > :nth-child(n+4) { display: none; }
 .said { margin: 0; font-size: .875rem; color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; user-select: text; }

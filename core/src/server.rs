@@ -1,22 +1,22 @@
-//! The desktop app's side of a connection to Hitsu, the self-hosted server. The page decides what to combine and when
+//! The desktop app's side of a connection to a Hakobune server (server/). The page decides what to combine and when
 //! (ui/app.js, Sync; ui/merge.js); this asks the server, moves covers, and remembers in the data folder:
-//!   hitsu.json       the address, the fingerprint of the library both last agreed on, and covers still to remove there
-//!   hitsu-base.json  that library, which later changes on either side are compared with
-//! Without a hitsu.json nothing here is used. The token it signs in with is kept apart from these (signin.rs).
+//!   server.json       the address, the fingerprint of the library both last agreed on, and covers still to remove there
+//!   server-base.json  that library, which later changes on either side are compared with
+//! Without a server.json nothing here is used. The token it signs in with is kept apart from these (signin.rs).
 
 use crate::{cover_path, get_cover, plain_name, put_cover, set_aside, signin, USER_AGENT};
 use serde_json::{json, Value};
 use std::{fs, io::Read, path::Path, time::Duration};
 
-const STATE: &str = "hitsu.json";
-const BASE: &str = "hitsu-base.json";
+const STATE: &str = "server.json";
+const BASE: &str = "server-base.json";
 const MAX_LIBRARY: u64 = 64_000_000;
 const MAX_FILE: u64 = 40_000_000;
 /// How an error starts when the server simply isn't there, as opposed to answering with a problem.
-pub const AWAY: &str = "Hitsu can't be reached";
-const SIGN_IN: &str = "Something in front of Hitsu asks for a sign-in of its own, which Hakobune can't pass. Use Hitsu's own address on your network, such as http://192.168.1.10:8550";
+pub const AWAY: &str = "The server can't be reached";
+const SIGN_IN: &str = "Something in front of the server asks for a sign-in of its own, which Hakobune can't pass. Use the server's own address on your network, such as http://192.168.1.10:8550";
 /// How an error starts when signing in again is what helps.
-pub const OUT: &str = "Signed out of Hitsu";
+pub const OUT: &str = "Signed out of the server";
 
 /// "192.168.1.10:8550" or a pasted page address → scheme and host only.
 pub fn address(typed: &str) -> Result<String, String> {
@@ -63,18 +63,18 @@ impl Way {
     /// is settled (see claim), nothing is asked, or one person's titles would be taken for changes to the other's.
     fn connected(dir: &Path, keys: &Path) -> Result<Way, String> {
         let s = state(dir);
-        let way = Way::to(dir, keys, s["url"].as_str().ok_or("not connected to Hitsu")?.to_string());
+        let way = Way::to(dir, keys, s["url"].as_str().ok_or("not connected to a server")?.to_string());
         if s["person"]["id"].as_str().unwrap_or("") != way.person { Err(OUT.into()) } else { Ok(way) }
     }
 }
 
 fn ask(way: &Way, method: &str, path: &str, headers: &[(&str, &str)], body: Option<&[u8]>, max: u64) -> Result<Reply, String> {
     let url = &way.url;
-    let mut r = agent().request(method, &format!("{url}/api/v1/{path}")).set("X-Hitsu", "1");
+    let mut r = agent().request(method, &format!("{url}/api/v1/{path}")).set("X-Hakobune", "1");
     if let Some(t) = &way.token {
         r = r.set("Authorization", &format!("Bearer {t}"));
         if !way.person.is_empty() {
-            r = r.set("X-Hitsu-Person", &way.person);
+            r = r.set("X-Hakobune-Person", &way.person);
         }
     }
     for (k, v) in headers {
@@ -102,7 +102,7 @@ fn ask(way: &Way, method: &str, path: &str, headers: &[(&str, &str)], body: Opti
         .read_to_end(&mut bytes)
         .map_err(|e| format!("{AWAY} at {url}: {e}"))?;
     if bytes.len() as u64 > max {
-        return Err("Hitsu sent more than Hakobune can take".into());
+        return Err("The server sent more than Hakobune can take".into());
     }
     if matches!(status, 502..=504) {
         return Err(format!("{AWAY} at {url}: it answers {status}"));
@@ -111,41 +111,40 @@ fn ask(way: &Way, method: &str, path: &str, headers: &[(&str, &str)], body: Opti
 }
 
 impl Reply {
-    /// The answer when all went well; what Hitsu said when it didn't.
+    /// The answer when all went well; what the server said when it didn't.
     fn good(self) -> Result<Option<Vec<u8>>, String> {
         match self.status {
             200 => Ok(Some(self.body)),
             204 => Ok(None),
             s => {
                 let said: String = String::from_utf8_lossy(&self.body).trim().chars().take(300).collect();
-                Err(if said.is_empty() || said.starts_with('<') { format!("Hitsu answered {s}") } else { said })
+                Err(if said.is_empty() || said.starts_with('<') { format!("The server answered {s}") } else { said })
             }
         }
     }
     fn json(self) -> Result<Value, String> {
         match self.good()? {
-            Some(b) => serde_json::from_slice(&b).map_err(|_| "That address answers, but it isn't Hitsu".to_string()),
+            Some(b) => serde_json::from_slice(&b).map_err(|_| "That address answers, but it isn't a Hakobune server".to_string()),
             None => Ok(Value::Null),
         }
     }
 }
 
-/// Is this Hitsu, and can it combine changes? Without a port, Hitsu's usual one is tried as well.
+/// Is this a Hakobune server? Without a port, its usual one is tried as well.
 fn check(typed: &str) -> Result<Value, String> {
     let url = address(typed)?;
     let port = url.rsplit(']').next().unwrap_or("").matches(':').count() > usize::from(!url.contains(']'));
     let look = |url: &str| -> Result<Value, String> {
         let way = Way { url: url.into(), token: None, person: String::new() };
         let info = ask(&way, "GET", "info", &[], None, 100_000)?.json()?;
-        if info["app"] != "Hitsu" {
-            return Err("That address answers, but it isn't Hitsu".into());
+        if info["app"] == "Hitsu" {
+            return Err("This server still runs Hitsu, its name before 0.19.0. Update the server to Hakobune first.".into());
+        }
+        if info["app"] != "Hakobune" {
+            return Err("That address answers, but it isn't a Hakobune server".into());
         }
         let version = info["version"].as_str().unwrap_or("?");
-        let logins = info["logins"] == true;
-        if !logins && ask(&way, "GET", "library/seen", &[], None, 100_000)?.status == 404 {
-            return Err(format!("This is Hitsu {version}. Connecting needs Hitsu 0.2.0 or newer, so update the server first."));
-        }
-        Ok(json!({ "url": url, "version": version, "hakobune": info["hakobune"], "logins": logins }))
+        Ok(json!({ "url": url, "version": version, "logins": info["logins"] }))
     };
     match look(&url) {
         Err(e) if !port && url.starts_with("http://") => look(&format!("{url}:8550")).map_err(|_| e),
@@ -180,7 +179,7 @@ fn forget(dir: &Path, name: &str) -> Result<(), String> {
 fn change(dir: &Path, key: &str, value: Value) -> Result<(), String> {
     let mut s = state(dir);
     if s.is_null() {
-        return Err("not connected to Hitsu".into());
+        return Err("not connected to a server".into());
     }
     s[key] = value;
     write(dir, STATE, &s.to_string())
@@ -192,7 +191,7 @@ fn signed_in(dir: &Path, keys: &Path, url: &str, code: &str, secret: &str) -> Re
     let body = json!({ "code": code, "verifier": secret }).to_string();
     let got = ask(&open, "POST", "session/app", &[("Content-Type", "application/json")], Some(body.as_bytes()), 100_000)?.json()?;
     let (Some(token), Some(id), Some(name)) = (got["token"].as_str(), got["person"]["id"].as_str(), got["person"]["name"].as_str()) else {
-        return Err("That address answers, but it isn't Hitsu".into());
+        return Err("That address answers, but it isn't a Hakobune server".into());
     };
     let (new, s) = (Way { url: url.into(), token: Some(token.into()), person: id.into() }, state(dir));
     let whose = &s["person"];
@@ -220,6 +219,13 @@ fn sign_out(dir: &Path, keys: &Path, url: &str) -> Result<(), String> {
 pub fn call(dir: &Path, keys: &Path, what: &str, with: &Value) -> Result<Value, String> {
     let text = |k: &str| with[k].as_str().ok_or_else(|| format!("missing {k}"));
     let way = || Way::connected(dir, keys);
+    // the names these files had before 0.19.0, when the server was called Hitsu
+    for (folder, old, new) in [(dir, "hitsu.json", STATE), (dir, "hitsu-base.json", BASE), (keys, "hitsu-token.json", signin::FILE)] {
+        if !folder.join(new).exists() && folder.join(old).exists() {
+            // another request may have just done it
+            fs::rename(folder.join(old), folder.join(new)).or_else(|e| if folder.join(new).exists() { Ok(()) } else { Err(e.to_string()) })?;
+        }
+    }
     match what {
         "state" => Ok(state(dir)),
         "check" => check(text("url")?),
@@ -243,7 +249,7 @@ pub fn call(dir: &Path, keys: &Path, what: &str, with: &Value) -> Result<Value, 
         }
         // signed in, but not connected after all
         "signout" => sign_out(dir, keys, &address(text("url")?)?).map(|_| Value::Null),
-        // connected before Hitsu had accounts: from now on it's this person's library. What both sides last agreed on may
+        // connected before the server had accounts (0.18.0): from now on it's this person's library. What both sides last agreed on may
         // have been another one, so it's forgotten and the two are combined afresh: nothing is taken for deleted.
         "claim" => {
             let s = state(dir);
@@ -269,7 +275,7 @@ pub fn call(dir: &Path, keys: &Path, what: &str, with: &Value) -> Result<Value, 
             change(dir, "seen", json!(text("seen")?)).map(|_| Value::Null)
         }
         "gone" => change(dir, "gone", with["names"].clone()).map(|_| Value::Null),
-        "keep" => set_aside(dir, if with["theirs"] == true { "library-hitsu" } else { "library-before-hitsu" }, text("text")?.as_bytes()).map(|n| json!(n)),
+        "keep" => set_aside(dir, if with["theirs"] == true { "library-server" } else { "library-before-server" }, text("text")?.as_bytes()).map(|n| json!(n)),
         "mine" => Ok(json!(crate::covers(dir))),
         "seen" => ask(&way()?, "GET", "library/seen", &[], None, 100_000)?.json().map(|v| v["seen"].clone()),
         // given an address, the library there before connecting to it
@@ -281,9 +287,9 @@ pub fn call(dir: &Path, keys: &Path, what: &str, with: &Value) -> Result<Value, 
             ask(&at, "GET", "library", &[], None, MAX_LIBRARY * 2)?.json()
         }
         "save" => {
-            let mut headers = vec![("Content-Type", "application/json"), ("X-Hitsu-Merge", "1"), ("X-Hitsu-Seen", text("seen")?), ("X-Hitsu-Date", text("date")?)];
+            let mut headers = vec![("Content-Type", "application/json"), ("X-Hakobune-Merge", "1"), ("X-Hakobune-Seen", text("seen")?), ("X-Hakobune-Date", text("date")?)];
             if with["keep"] == true {
-                headers.push(("X-Hitsu-Keep", "1"));
+                headers.push(("X-Hakobune-Keep", "1"));
             }
             let r = ask(&way()?, "PUT", "library", &headers, Some(text("text")?.as_bytes()), MAX_LIBRARY * 2)?;
             if r.status == 409 { Ok(json!({ "stale": true })) } else { r.json() }
@@ -327,8 +333,8 @@ mod tests {
     fn addresses_are_a_scheme_and_a_host() {
         for (typed, url) in [
             ("192.168.1.10:8550", "http://192.168.1.10:8550"),
-            (" http://Hitsu.lan:8550/index.html?x#y ", "http://hitsu.lan:8550"),
-            ("https://hitsu.example.com", "https://hitsu.example.com"),
+            (" http://Hako.lan:8550/index.html?x#y ", "http://hako.lan:8550"),
+            ("https://hakobune.example.com", "https://hakobune.example.com"),
             ("[fd00::1]:8550", "http://[fd00::1]:8550"),
         ] {
             assert_eq!(address(typed).unwrap(), url);
@@ -336,6 +342,22 @@ mod tests {
         for bad in ["", "ftp://x", "http://", "me@host", "a b", "file:///etc/passwd", "http://a@b/"] {
             assert!(address(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_connection_from_before_the_new_name_goes_on() {
+        let dir = std::env::temp_dir().join(format!("hako-old-{}", std::process::id()));
+        fs::create_dir_all(dir.join("keys")).unwrap();
+        fs::write(dir.join("hitsu.json"), r#"{"url":"http://127.0.0.1:9","person":{"id":"1","name":"Ann"},"seen":"ab","gone":[]}"#).unwrap();
+        fs::write(dir.join("hitsu-base.json"), "{}").unwrap();
+        fs::write(dir.join("keys/hitsu-token.json"), json!({ signin::key(&dir, "http://127.0.0.1:9"): { "token": "hitsu_x", "person": { "id": "1", "name": "Ann" } } }).to_string()).unwrap();
+        let ask = |what: &str| call(&dir, &dir.join("keys"), what, &json!({}));
+        assert_eq!((ask("state").unwrap()["seen"].clone(), ask("base").unwrap()), (json!("ab"), json!("{}")));
+        assert!(ask("seen").unwrap_err().starts_with(AWAY), "signed in still");
+        assert!(!dir.join("hitsu.json").exists() && dir.join("server.json").exists() && dir.join("keys/server-token.json").exists());
+        ask("disconnect").unwrap();
+        assert_eq!(ask("state").unwrap(), Value::Null);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -353,18 +375,18 @@ mod tests {
         assert!(ask("seen", json!({})).unwrap_err().starts_with(AWAY));
         assert!(ask("send_cover", json!({ "name": "../x" })).is_err() && ask("fetch_cover", json!({ "name": "../x" })).is_err());
         // a token of somebody the folder isn't connected as is never used
-        let ann = json!({ "token": "hitsu_x", "person": { "id": "1", "name": "Ann" } });
+        let ann = json!({ "token": "hakobune_x", "person": { "id": "1", "name": "Ann" } });
         signin::keep(&dir.join("keys"), &dir, "http://127.0.0.1:9", Some(ann)).unwrap();
         assert_eq!(ask("seen", json!({})).unwrap_err(), OUT);
         ask("claim", json!({})).unwrap();
         assert!(ask("seen", json!({})).unwrap_err().starts_with(AWAY));
         let s = ask("state", json!({})).unwrap();
         assert_eq!((&s["person"]["name"], &s["seen"], ask("base", json!({})).unwrap()), (&json!("Ann"), &json!(""), Value::Null));
-        assert!(!s.to_string().contains("hitsu_x"), "the token stays out of the data folder");
+        assert!(!s.to_string().contains("hakobune_x"), "the token stays out of the data folder");
         #[cfg(unix)]
-        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&fs::metadata(dir.join("keys/hitsu-token.json")).unwrap().permissions()) & 0o777, 0o600);
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&fs::metadata(dir.join("keys/server-token.json")).unwrap().permissions()) & 0o777, 0o600);
         ask("disconnect", json!({})).unwrap();
-        assert!(!fs::read_to_string(dir.join("keys/hitsu-token.json")).unwrap().contains("hitsu_x"));
+        assert!(!fs::read_to_string(dir.join("keys/server-token.json")).unwrap().contains("hakobune_x"));
         assert_eq!((ask("state", json!({})).unwrap(), ask("base", json!({})).unwrap()), (Value::Null, Value::Null));
         let _ = fs::remove_dir_all(&dir);
     }

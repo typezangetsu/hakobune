@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "people": [
+    {
+      "id": "e39727c25734b07e",
+      "name": "ann",
+      "admin": true,
+      "first": true,
+      "password": "$argon2id$v=19$m=19456,t=2,p=1$zaFl2lNnVez+Jm6+nu0hBQ$tGUDKmu0csC3XOHzFY7MI0Uu0KVlFBD2PvQpVc111v4",
+      "oidc": null,
+      "made": 1798290819
+    },
+    {
+      "id": "c29276bfa9329e99",
+      "name": "bob",
+      "admin": false,
+      "first": false,
+      "password": "$argon2id$v=19$m=19456,t=2,p=1$iR5jM7mYwuhFFWuHW6hkNw$k/uCAsNXbYAqwDwFpxGg+8tZT4sCC9VgHftPO+ocST8",
+      "oidc": null,
+      "made": 1798290820
+    }
+  ],
+  "sessions": [
+    {
+      "id": "22230a29b0db24ef",
+      "hash": "9UNJYW50LEkgLLAqIK36aFYRgzbf4OES5hG_kgQxE2E",
+      "person": "e39727c25734b07e",
+      "agent": "node",
+      "made": 1798290819,
+      "seen": 1798290819
+    },
+    {
+      "id": "2a05d03bd899039f",
+      "hash": "0ryJ2dBJQwyKmDfm7J_34alw5vDcxgRmbfEzinWmGCI",
+      "person": "c29276bfa9329e99",
+      "agent": "node",
+      "made": 1798290820,
+      "seen": 1798290820
+    }
+  ],
+  "tokens": [
+    {
+      "id": "abe671bfb0837d84",
+      "hash": "Sc2aNqqz-qbzWDXOCQ8zZVTzc3h4GXYSIftKMRTQ-J8",
+      "person": "e39727c25734b07e",
+      "name": "a script",
+      "desktop": false,
+      "made": 1798290820,
+      "seen": 1798290820
+    }
+  ],
+  "invites": []
+}

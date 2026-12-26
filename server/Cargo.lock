@@ -253,6 +253,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "hakobune-server"
+version = "0.18.0"
+dependencies = [
+ "argon2",
+ "base64",
+ "flate2",
+ "hakobune-core",
+ "include_dir",
+ "ring",
+ "serde",
+ "serde_json",
+ "tiny_http",
+ "ureq",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -268,22 +284,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8fe4badf6aa94b0c8888a01da97c6c5b5757556ca683880f3bc77ff3ca3d2aae"
 dependencies = [
  "hashbrown",
-]
-
-[[package]]
-name = "hitsu"
-version = "0.3.1"
-dependencies = [
- "argon2",
- "base64",
- "flate2",
- "hakobune-core",
- "include_dir",
- "ring",
- "serde",
- "serde_json",
- "tiny_http",
- "ureq",
 ]
 
 [[package]]

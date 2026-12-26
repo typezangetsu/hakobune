@@ -1,7 +1,7 @@
 /* A small OIDC provider for the tests, on 127.0.0.1. Whoever visits it is signed in at once as `who`; `spoil` changes
-   the ID token before or after it's signed, for the forgeries Hitsu has to refuse. */
+   the ID token before or after it's signed, for the forgeries the server has to refuse. */
 const http = require("http"), crypto = require("crypto");
-module.exports = async ({ client = "hitsu", secret = "s3cret/+ %" } = {}) => {
+module.exports = async ({ client = "hakobune", secret = "s3cret/+ %" } = {}) => {
   const b64 = x => Buffer.from(x).toString("base64url"), pair = () => crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
   const self = { who: { sub: "1", preferred_username: "ann" }, spoil: {}, codes: new Map(), seen: [], kid: "k1", key: pair(), names: "token", down: false, deny: false };
   self.rotate = () => { self.key = pair(); self.kid += "x"; };
@@ -33,6 +33,6 @@ module.exports = async ({ client = "hitsu", secret = "s3cret/+ %" } = {}) => {
     a.writeHead(404); a.end();
   });
   await new Promise(r => server.listen(0, "127.0.0.1", r)); self.origin = "http://127.0.0.1:" + server.address().port; self.issuer = self.origin + "/app/";
-  self.pair = pair; self.close = () => { server.closeAllConnections(); server.close(); }; self.env = { HITSU_OIDC_ISSUER: self.issuer, HITSU_OIDC_CLIENT_ID: client, HITSU_OIDC_CLIENT_SECRET: secret, HITSU_OIDC_NAME: "Testhentik" };
+  self.pair = pair; self.close = () => { server.closeAllConnections(); server.close(); }; self.env = { HAKOBUNE_OIDC_ISSUER: self.issuer, HAKOBUNE_OIDC_CLIENT_ID: client, HAKOBUNE_OIDC_CLIENT_SECRET: secret, HAKOBUNE_OIDC_NAME: "Testhentik" };
   return self;
 };

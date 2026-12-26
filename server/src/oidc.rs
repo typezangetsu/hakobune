@@ -19,7 +19,7 @@ pub const CALLBACK: &str = "/api/v1/oidc/callback";
 
 /// Settings, all from the environment.
 pub struct Oidc {
-    /// Hitsu's own address, scheme and host, without a slash at the end
+    /// The server's own address, scheme and host, without a slash at the end
     pub url: String,
     issuer: String,
     client: String,
@@ -85,24 +85,24 @@ impl Oidc {
     /// None when nothing about OIDC is set; an error names exactly what is missing or wrong.
     pub fn from(get: impl Fn(&str) -> Option<String>) -> Result<Option<Oidc>, String> {
         let get = |k: &str| get(k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
-        const ALL: [&str; 3] = ["HITSU_OIDC_ISSUER", "HITSU_OIDC_CLIENT_ID", "HITSU_OIDC_CLIENT_SECRET"];
+        const ALL: [&str; 3] = ["HAKOBUNE_OIDC_ISSUER", "HAKOBUNE_OIDC_CLIENT_ID", "HAKOBUNE_OIDC_CLIENT_SECRET"];
         if ALL.iter().all(|k| get(k).is_none()) {
             return Ok(None);
         }
-        let missing: Vec<&str> = ["HITSU_URL"].iter().chain(&ALL).filter(|k| get(k).is_none()).copied().collect();
+        let missing: Vec<&str> = ["HAKOBUNE_URL"].iter().chain(&ALL).filter(|k| get(k).is_none()).copied().collect();
         if !missing.is_empty() {
             return Err(format!("Signing in with OIDC is off until {} {} set.", missing.join(", "), if missing.len() == 1 { "is" } else { "are" }));
         }
         let v = |k: &str| get(k).unwrap_or_default();
-        let url = origin(&v("HITSU_URL")).ok_or("Signing in with OIDC is off: HITSU_URL isn't an address like https://hitsu.example.com.")?;
-        origin(&v("HITSU_OIDC_ISSUER")).ok_or("Signing in with OIDC is off: HITSU_OIDC_ISSUER isn't an address like https://auth.example.com.")?;
+        let url = origin(&v("HAKOBUNE_URL")).ok_or("Signing in with OIDC is off: HAKOBUNE_URL isn't an address like https://hakobune.example.com.")?;
+        origin(&v("HAKOBUNE_OIDC_ISSUER")).ok_or("Signing in with OIDC is off: HAKOBUNE_OIDC_ISSUER isn't an address like https://auth.example.com.")?;
         Ok(Some(Oidc {
             url,
-            issuer: v("HITSU_OIDC_ISSUER"),
-            client: v("HITSU_OIDC_CLIENT_ID"),
-            secret: v("HITSU_OIDC_CLIENT_SECRET"),
-            name: get("HITSU_OIDC_NAME").unwrap_or_else(|| "OIDC".into()).chars().take(40).collect(),
-            signup: on(get("HITSU_OIDC_SIGNUP"), false),
+            issuer: v("HAKOBUNE_OIDC_ISSUER"),
+            client: v("HAKOBUNE_OIDC_CLIENT_ID"),
+            secret: v("HAKOBUNE_OIDC_CLIENT_SECRET"),
+            name: get("HAKOBUNE_OIDC_NAME").unwrap_or_else(|| "OIDC".into()).chars().take(40).collect(),
+            signup: on(get("HAKOBUNE_OIDC_SIGNUP"), false),
             waiting: Default::default(),
             provider: Default::default(),
         }))
@@ -130,7 +130,7 @@ impl Oidc {
         let s = |k: &str| d[k].as_str().map(str::to_string).ok_or(format!("{at} has no {k}"));
         let issuer = s("issuer")?;
         if issuer.trim_end_matches('/') != self.issuer.trim_end_matches('/') {
-            return Err(format!("the provider calls itself {issuer}, but HITSU_OIDC_ISSUER is {}", self.issuer));
+            return Err(format!("the provider calls itself {issuer}, but HAKOBUNE_OIDC_ISSUER is {}", self.issuer));
         }
         let ways = d["token_endpoint_auth_methods_supported"].as_array();
         let mut p = Provider {
@@ -266,8 +266,8 @@ fn signed(token: &str, keys: &[Value]) -> Result<Value, String> {
         "RS256" | "RS384" | "RS512" | "PS256" => "RSA",
         "ES256" | "ES384" => "EC",
         "EdDSA" => "OKP",
-        "HS256" => return Err("the provider signs with a shared secret (HS256): choose a signing key or certificate for Hitsu there".into()),
-        _ => return Err(format!("the ID token is signed with {alg:?}, which Hitsu doesn't take")),
+        "HS256" => return Err("the provider signs with a shared secret (HS256): choose a signing key or certificate for the server there".into()),
+        _ => return Err(format!("the ID token is signed with {alg:?}, which the server doesn't take")),
     };
     let mine: Vec<&Value> = keys
         .iter()
@@ -304,7 +304,7 @@ fn signed(token: &str, keys: &[Value]) -> Result<Value, String> {
 }
 
 fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(8)).user_agent(concat!("Hitsu/", env!("CARGO_PKG_VERSION"))).build()
+    ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(8)).user_agent(concat!("Hakobune/", env!("CARGO_PKG_VERSION"))).build()
 }
 
 fn keys(at: &str) -> Result<Vec<Value>, String> {
@@ -345,11 +345,11 @@ mod tests {
 
     #[test]
     fn settings_that_are_missing_are_named() {
-        assert!(with(&[]).unwrap().is_none() && with(&[("HITSU_URL", "https://h.example")]).unwrap().is_none());
-        assert_eq!(with(&[("HITSU_OIDC_ISSUER", "https://a.example"), ("HITSU_OIDC_CLIENT_ID", " ")]).err().unwrap(), "Signing in with OIDC is off until HITSU_URL, HITSU_OIDC_CLIENT_ID, HITSU_OIDC_CLIENT_SECRET are set.");
-        let all = |url, issuer| with(&[("HITSU_URL", url), ("HITSU_OIDC_ISSUER", issuer), ("HITSU_OIDC_CLIENT_ID", "a"), ("HITSU_OIDC_CLIENT_SECRET", "b")]);
-        assert!(all("hitsu.example", "https://a.example").err().unwrap().contains("HITSU_URL"));
-        assert!(all("https://h.example", "a.example").err().unwrap().contains("HITSU_OIDC_ISSUER"));
+        assert!(with(&[]).unwrap().is_none() && with(&[("HAKOBUNE_URL", "https://h.example")]).unwrap().is_none());
+        assert_eq!(with(&[("HAKOBUNE_OIDC_ISSUER", "https://a.example"), ("HAKOBUNE_OIDC_CLIENT_ID", " ")]).err().unwrap(), "Signing in with OIDC is off until HAKOBUNE_URL, HAKOBUNE_OIDC_CLIENT_ID, HAKOBUNE_OIDC_CLIENT_SECRET are set.");
+        let all = |url, issuer| with(&[("HAKOBUNE_URL", url), ("HAKOBUNE_OIDC_ISSUER", issuer), ("HAKOBUNE_OIDC_CLIENT_ID", "a"), ("HAKOBUNE_OIDC_CLIENT_SECRET", "b")]);
+        assert!(all("hakobune.example", "https://a.example").err().unwrap().contains("HAKOBUNE_URL"));
+        assert!(all("https://h.example", "a.example").err().unwrap().contains("HAKOBUNE_OIDC_ISSUER"));
         let o = all("https://H.example/", "https://a.example/x/").unwrap().unwrap();
         assert_eq!((o.url.as_str(), o.signup, o.name.as_str()), ("https://h.example", false, "OIDC"));
     }

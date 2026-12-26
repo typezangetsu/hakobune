@@ -1,5 +1,5 @@
-//! Who may use this Hitsu: accounts, passwords, signed-in browsers, tokens and invites. Everything is in accounts.json
-//! in the data folder, readable by Hitsu only. Passwords are kept as Argon2id; cookies, tokens and invites as SHA-256 of
+//! Who may use this server: accounts, passwords, signed-in browsers, tokens and invites. Everything is in accounts.json
+//! in the data folder, readable by the server only. Passwords are kept as Argon2id; cookies, tokens and invites as SHA-256 of
 //! a random 256-bit secret, so nobody can sign in with what the file holds. It isn't part of backups or exports.
 
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
@@ -261,7 +261,7 @@ impl People {
         Some((m.modified().ok()?, m.len()))
     }
 
-    /// The accounts as they are now; read again when the file changed (hitsu reset-password on the server). A file that
+    /// The accounts as they are now; read again when the file changed (hakobune-server reset-password on the server). A file that
     /// is there but can't be read, or was there and is gone, is an error and never "no accounts yet": that would offer
     /// the library to whoever comes first.
     fn book(&self) -> Result<MutexGuard<'_, Held>, No> {
@@ -272,7 +272,7 @@ impl People {
                 Ok(b) => {
                     let book: Book = serde_json::from_slice(&b).map_err(|e| No::Broken(format!("{FILE} is damaged: {e}")))?;
                     if book.version != 1 {
-                        return Err(No::Broken(format!("{FILE} comes from a newer Hitsu")));
+                        return Err(No::Broken(format!("{FILE} comes from a newer version")));
                     }
                     if book.people.is_empty() {
                         return Err(No::Broken(format!("{FILE} holds no accounts")));
@@ -286,7 +286,7 @@ impl People {
         Ok(held)
     }
 
-    /// Changes the accounts and writes them. The lock file keeps the server and `hitsu reset-password` apart.
+    /// Changes the accounts and writes them. The lock file keeps the server and `hakobune-server reset-password` apart.
     fn change<T>(&self, f: impl FnOnce(&mut Book) -> Result<T, No>) -> Result<T, No> {
         let broken = |e: std::io::Error| No::Broken(format!("{FILE} can't be saved: {e}"));
         let lock = private(&self.data.join("accounts.lock")).map_err(broken)?;
@@ -301,7 +301,7 @@ impl People {
         let mut file = private(&tmp).map_err(broken)?;
         file.write_all(serde_json::to_string_pretty(&book).map_err(|e| No::Broken(e.to_string()))?.as_bytes()).and_then(|_| file.sync_all()).map_err(broken)?;
         drop(file);
-        // `hitsu reset-password` run as root mustn't leave a file the server can't read
+        // `hakobune-server reset-password` run as root mustn't leave a file the server can't read
         #[cfg(unix)]
         if let Ok(m) = fs::metadata(&self.data) {
             use std::os::unix::fs::{chown, MetadataExt};
@@ -323,12 +323,12 @@ impl People {
         let name = good_name(name)?;
         good_password(password)?;
         if !self.none_yet()? {
-            return said("This Hitsu has an account already.");
+            return said("This server has an account already.");
         }
         let hash = { let _one = hold(&self.hashing); hashed(password)? };
         self.change(|b| {
             if !b.people.is_empty() {
-                return said("This Hitsu has an account already.");
+                return said("This server has an account already.");
             }
             let p = Person { id: id(), name, admin: true, first: true, password: Some(hash), oidc: None, made: now() };
             let secret = b.session(&p.id, agent);
@@ -427,7 +427,7 @@ impl People {
                 Ok(())
             });
             if let Err(No::Broken(e)) = noted {
-                eprintln!("Hitsu's accounts: {e}");
+                eprintln!("The server's accounts: {e}");
             }
         }
         Ok(Some(Login { person, by }))
@@ -468,7 +468,7 @@ impl People {
         if name.is_empty() {
             return said("Give the token a name, such as the app it's for.");
         }
-        let secret = format!("hitsu_{}", random(32));
+        let secret = format!("hakobune_{}", random(32));
         self.change(|b| {
             b.person_mut(person)?;
             if b.tokens.iter().filter(|t| t.person == person).count() >= 50 {
@@ -482,7 +482,7 @@ impl People {
 
     /* ---------- the login at an OIDC provider ---------- */
 
-    /// Signs in the account that belongs to this login at the provider. On a new Hitsu it makes the first account; with
+    /// Signs in the account that belongs to this login at the provider. On a new server it makes the first account; with
     /// `signup` it makes one for somebody new. `None`: nobody here has this login.
     pub fn oidc(&self, who: &(String, String), name: &str, signup: bool, agent: &str) -> Result<Option<String>, No> {
         self.change(|b| {
@@ -662,7 +662,7 @@ impl People {
     pub fn set_admin(&self, person: &str, admin: bool) -> Result<(), No> {
         self.change(|b| {
             if !admin && !b.people.iter().any(|p| p.admin && p.id != person) {
-                return said("Hitsu needs at least one admin.");
+                return said("The server needs at least one admin.");
             }
             b.person_mut(person)?.admin = admin;
             Ok(())
@@ -676,7 +676,7 @@ impl People {
                 return said("You can't remove your own account.");
             }
             if b.person_mut(person)?.first {
-                return said("The first account can't be removed: its library is Hitsu's own data folder.");
+                return said("The first account can't be removed: its library is the server's own data folder.");
             }
             let dir = self.data.join("people").join(person);
             if dir.exists() {
@@ -692,7 +692,7 @@ impl People {
     }
 }
 
-/// A file only Hitsu's own user may read.
+/// A file only the server's own user may read.
 fn private(path: &Path) -> std::io::Result<fs::File> {
     let mut o = fs::OpenOptions::new();
     o.create(true).truncate(true).write(true);
@@ -706,7 +706,7 @@ mod tests {
     use super::*;
 
     fn place(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("hitsu-people-{name}-{}", random(6)));
+        let d = std::env::temp_dir().join(format!("hako-people-{name}-{}", random(6)));
         fs::create_dir_all(&d).unwrap();
         d
     }
@@ -848,7 +848,7 @@ mod tests {
         let at = |s: &str| ("https://auth.example".to_string(), s.to_string());
         let who = |s: Option<String>| p.login(s.as_deref(), None).unwrap().unwrap().person;
         let ann = who(p.oidc(&at("1"), "ann", false, "").unwrap());
-        assert!(ann.admin && ann.first && ann.password.is_none(), "a new Hitsu: the first account");
+        assert!(ann.admin && ann.first && ann.password.is_none(), "a new server: the first account");
         assert!(p.oidc(&at("2"), "ann", false, "").unwrap().is_none(), "a matching name is not a matching account");
         let other = who(p.oidc(&at("2"), "Ann", true, "").unwrap());
         assert!(other.id != ann.id && other.name == "Ann 2" && !other.admin && !other.first);

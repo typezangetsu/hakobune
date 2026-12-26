@@ -1,23 +1,23 @@
-//! Hitsu: the self-hosted server for Hakobune. One program that keeps a library in a data folder (the same
+//! Hakobune's server. One program that keeps a library in a data folder (the same
 //! library.json, covers and Backups as the desktop app, so a library moves either way) and serves it to browsers: the
-//! Hakobune interface itself (hakobune/ui, built in) and a small HTTP API under /api/v1. The work is done by
-//! hakobune-core, the same code the desktop app runs; both are a copy from the Hakobune repo (tools/sync-hakobune.sh).
+//! Hakobune interface itself (ui/, built in) and a small HTTP API under /api/v1. The work is done by
+//! hakobune-core, the same code the desktop app runs; see core/.
 //!
 //! Settings come from the environment:
-//!   HITSU_DATA   the data folder (default ./hitsu-data; /data in the container)
-//!   HITSU_ADDR   where to listen (default 0.0.0.0:8550)
-//!   HITSU_HOSTS  names it may be reached by besides IP addresses and localhost, comma-separated (hitsu.example.com)
-//!   HITSU_URL    its address as people type it, https://hitsu.example.com; its name is answered to as well
-//!   HITSU_OIDC_ISSUER, HITSU_OIDC_CLIENT_ID, HITSU_OIDC_CLIENT_SECRET   signing in with an OIDC provider (oidc.rs),
-//!                with HITSU_URL + /api/v1/oidc/callback as the redirect address there
-//!   HITSU_OIDC_NAME    what its button says: Sign in with ...
-//!   HITSU_OIDC_SIGNUP  on: whoever the provider lets in gets an account (default off)
-//!   HITSU_PASSWORDS    off: signing in with OIDC only (default on)
-//!   HITSU_PROXIES  addresses of reverse proxies in front of it, comma-separated: from these X-Forwarded-For is believed
+//!   HAKOBUNE_DATA   the data folder (default ./hakobune-data; /data in the container)
+//!   HAKOBUNE_ADDR   where to listen (default 0.0.0.0:8550)
+//!   HAKOBUNE_HOSTS  names it may be reached by besides IP addresses and localhost, comma-separated (hakobune.example.com)
+//!   HAKOBUNE_URL    its address as people type it, https://hakobune.example.com; its name is answered to as well
+//!   HAKOBUNE_OIDC_ISSUER, HAKOBUNE_OIDC_CLIENT_ID, HAKOBUNE_OIDC_CLIENT_SECRET   signing in with an OIDC provider (oidc.rs),
+//!                with HAKOBUNE_URL + /api/v1/oidc/callback as the redirect address there
+//!   HAKOBUNE_OIDC_NAME    what its button says: Sign in with ...
+//!   HAKOBUNE_OIDC_SIGNUP  on: whoever the provider lets in gets an account (default off)
+//!   HAKOBUNE_PASSWORDS    off: signing in with OIDC only (default on)
+//!   HAKOBUNE_PROXIES  addresses of reverse proxies in front of it, comma-separated: from these X-Forwarded-For is believed
 //!
-//! Everything needs a login (people.rs) except the page itself, signing in, and asking whether this is a Hitsu. Each
+//! Everything needs a login (people.rs) except the page itself, signing in, and asking whether this is a server. Each
 //! account has a library folder of its own; the game list is shared.
-//!   hitsu reset-password <name>   prints a link to choose a new password with
+//!   hakobune-server reset-password <name>   prints a link to choose a new password with
 
 mod oidc;
 mod people;
@@ -38,23 +38,21 @@ use std::{
 };
 use tiny_http::{Header, Method, Request, Response, Server};
 
-/// Hitsu's own icon: the browser tab, and the home screen of a phone.
-static ICON: &[u8] = include_bytes!("icon.png");
-static UI: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/hakobune/ui");
+/// The app's icon: the browser tab, and the home screen of a phone.
+static ICON: &[u8] = include_bytes!("../../src-tauri/icons/128x128.png");
+static UI: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../ui");
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-/// The Hakobune version the interface and core in hakobune/ come from (tools/sync-hakobune.sh).
-const HAKOBUNE: &str = include_str!("../hakobune/VERSION");
 const WORKERS: usize = 8;
 const MAX_LIBRARY: u64 = 64_000_000;
 const MAX_FILE: u64 = 40_000_000;
 const MAX_IMPORT: u64 = 250_000_000;
 
-struct Hitsu {
+struct Hakobune {
     dir: PathBuf,
     hosts: Vec<String>,
     proxies: Vec<IpAddr>,
     people: People,
-    /// Hitsu's own address, when it was told (HITSU_URL)
+    /// The server's own address, when it was told (HAKOBUNE_URL)
     url: Option<String>,
     oidc: Option<Oidc>,
     passwords: bool,
@@ -116,8 +114,8 @@ fn refused(no: No) -> Answer {
         No::Said(s) => Answer::text(400, s),
         No::Wait(s) => Answer::text(429, format!("Too many wrong passwords. Try again in {s} seconds.")).with("Retry-After", s.to_string()),
         No::Broken(s) => {
-            eprintln!("Hitsu's accounts: {s}");
-            Answer::text(500, "Hitsu can't read or save its accounts. Its log says why.")
+            eprintln!("The server's accounts: {s}");
+            Answer::text(500, "The server can't read or save its accounts. Its log says why.")
         }
     }
 }
@@ -127,12 +125,12 @@ fn list(name: &str) -> Vec<String> {
     all.split(',').map(|h| h.trim().to_ascii_lowercase()).filter(|h| !h.is_empty()).collect()
 }
 
-/// `hitsu` alone is the server; anything after it is one of these.
+/// `hakobune-server` alone is the server; anything after it is one of these.
 fn command(dir: &Path, args: &[String]) -> i32 {
     match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
-        ["--version" | "-V"] => println!("Hitsu {VERSION} (Hakobune {})", HAKOBUNE.trim()),
+        ["--version" | "-V"] => println!("Hakobune server {VERSION}"),
         ["reset-password", name] => match People::open(dir).invite_by_name(name) {
-            Ok(code) => println!("Open Hitsu in a browser with this at the end of its address, within 7 days:\n\n  /#invite={code}\n\nIt works once. {name} chooses a new password there and is signed out everywhere else."),
+            Ok(code) => println!("Open Hakobune in a browser with this at the end of its address, within 7 days:\n\n  /#invite={code}\n\nIt works once. {name} chooses a new password there and is signed out everywhere else."),
             Err(No::Said(s) | No::Broken(s)) => {
                 eprintln!("{s}");
                 return 1;
@@ -140,7 +138,7 @@ fn command(dir: &Path, args: &[String]) -> i32 {
             Err(No::Wait(_)) => return 1,
         },
         _ => {
-            println!("Hitsu {VERSION}: the self-hosted server for Hakobune\n\n  hitsu                          run the server (its settings are HITSU_... in the environment, see the README)\n  hitsu reset-password <name>    a link to choose a new password with\n  hitsu --version");
+            println!("Hakobune server {VERSION}\n\n  hakobune-server                          run the server (its settings are HAKOBUNE_... in the environment, see the README)\n  hakobune-server reset-password <name>    a link to choose a new password with\n  hakobune-server --version");
             return i32::from(!matches!(args.first().map(String::as_str), Some("--help" | "-h" | "help")));
         }
     }
@@ -148,15 +146,21 @@ fn command(dir: &Path, args: &[String]) -> i32 {
 }
 
 fn main() {
-    let dir = PathBuf::from(std::env::var("HITSU_DATA").unwrap_or_else(|_| "hitsu-data".into()));
-    let addr = std::env::var("HITSU_ADDR").unwrap_or_else(|_| "0.0.0.0:8550".into());
+    // settings from before 0.19.0: going on without them could mean an empty data folder and no login
+    let old: Vec<String> = std::env::vars_os().filter_map(|(k, _)| k.into_string().ok()?.strip_prefix("HITSU_").map(|k| format!("  HITSU_{k} is now HAKOBUNE_{k}"))).collect();
+    if !old.is_empty() {
+        eprintln!("Hitsu is called Hakobune now, and its settings have new names. Change them, then start again:\n{}", old.join("\n"));
+        std::process::exit(1);
+    }
+    let dir = PathBuf::from(std::env::var("HAKOBUNE_DATA").unwrap_or_else(|_| "hakobune-data".into()));
+    let addr = std::env::var("HAKOBUNE_ADDR").unwrap_or_else(|_| "0.0.0.0:8550".into());
     let args: Vec<String> = std::env::args().skip(1).collect();
     if !args.is_empty() {
         std::process::exit(command(&dir, &args));
     }
-    let mut hosts = list("HITSU_HOSTS");
+    let mut hosts = list("HAKOBUNE_HOSTS");
     let env = |k: &str| std::env::var(k).ok();
-    let url = env("HITSU_URL").and_then(|u| oidc::origin(&u));
+    let url = env("HAKOBUNE_URL").and_then(|u| oidc::origin(&u));
     if let Some(name) = url.as_deref().and_then(|u| u.split_once("://")).map(|(_, h)| h.split(':').next().unwrap_or(h)) {
         hosts.push(name.to_string());
     }
@@ -164,37 +168,37 @@ fn main() {
         eprintln!("{e}");
         None
     });
-    let mut passwords = oidc::on(env("HITSU_PASSWORDS"), true);
+    let mut passwords = oidc::on(env("HAKOBUNE_PASSWORDS"), true);
     if !passwords && oidc.is_none() {
-        eprintln!("HITSU_PASSWORDS is off, but so is signing in with OIDC: passwords stay on, or nobody could sign in.");
+        eprintln!("HAKOBUNE_PASSWORDS is off, but so is signing in with OIDC: passwords stay on, or nobody could sign in.");
         passwords = true;
     }
-    let proxies = list("HITSU_PROXIES").iter().filter_map(|p| p.parse().map_err(|_| eprintln!("HITSU_PROXIES: {p} isn't an IP address")).ok()).collect();
+    let proxies = list("HAKOBUNE_PROXIES").iter().filter_map(|p| p.parse().map_err(|_| eprintln!("HAKOBUNE_PROXIES: {p} isn't an IP address")).ok()).collect();
     if let Err(e) = std::fs::create_dir_all(dir.join("covers").join("small")) {
-        eprintln!("Hitsu can't use the data folder {}: {e}", dir.display());
+        eprintln!("The server can't use the data folder {}: {e}", dir.display());
         std::process::exit(1);
     }
     let server = match Server::http(&addr) {
         Ok(s) => Arc::new(s),
         Err(e) => {
-            eprintln!("Hitsu can't listen on {addr}: {e}");
+            eprintln!("The server can't listen on {addr}: {e}");
             std::process::exit(1);
         }
     };
-    let hitsu = Arc::new(Hitsu { people: People::open(&dir), dir, url, oidc, passwords, apps: Default::default(), hosts, proxies, saving: Mutex::new(()), games: Arc::new(gamesdb::Progress::default()) });
-    eprintln!("Hitsu {VERSION} (Hakobune {}) on http://{addr}, data in {}", HAKOBUNE.trim(), hitsu.dir.display());
-    match hitsu.people.none_yet() {
-        Ok(true) => eprintln!("There are no accounts yet: open Hitsu in a browser and make the first one now. Whoever does becomes its admin."),
-        Err(No::Broken(e)) => eprintln!("Hitsu's accounts: {e}. Nobody can sign in until that's put right."),
+    let hako = Arc::new(Hakobune { people: People::open(&dir), dir, url, oidc, passwords, apps: Default::default(), hosts, proxies, saving: Mutex::new(()), games: Arc::new(gamesdb::Progress::default()) });
+    eprintln!("Hakobune server {VERSION} on http://{addr}, data in {}", hako.dir.display());
+    match hako.people.none_yet() {
+        Ok(true) => eprintln!("There are no accounts yet: open Hakobune in a browser and make the first one now. Whoever does becomes its admin."),
+        Err(No::Broken(e)) => eprintln!("The server's accounts: {e}. Nobody can sign in until that's put right."),
         _ => {}
     }
     let workers: Vec<_> = (0..WORKERS)
         .map(|_| {
-            let (server, hitsu) = (Arc::clone(&server), Arc::clone(&hitsu));
+            let (server, hako) = (Arc::clone(&server), Arc::clone(&hako));
             thread::spawn(move || {
                 for request in server.incoming_requests() {
                     // a mistake in one answer mustn't cost a worker
-                    let _ = catch_unwind(AssertUnwindSafe(|| serve(&hitsu, request)));
+                    let _ = catch_unwind(AssertUnwindSafe(|| serve(&hako, request)));
                 }
             })
         })
@@ -204,8 +208,8 @@ fn main() {
     }
 }
 
-fn serve(hitsu: &Hitsu, mut request: Request) {
-    let answer = packed(answer(hitsu, &mut request), header(&request, "Accept-Encoding"), header(&request, "If-None-Match"));
+fn serve(hako: &Hakobune, mut request: Request) {
+    let answer = packed(answer(hako, &mut request), header(&request, "Accept-Encoding"), header(&request, "If-None-Match"));
     let mut resp = Response::from_data(answer.body).with_status_code(answer.status);
     let mut headers = vec![
         ("Content-Type", answer.kind.to_string()),
@@ -260,9 +264,9 @@ fn header<'a>(request: &'a Request, name: &'static str) -> Option<&'a str> {
         .map(|h| h.value.as_str())
 }
 
-/// Only names Hitsu was told about, IP addresses and localhost: a web page somewhere else that points a name of its
+/// Only names the server was told about, IP addresses and localhost: a web page somewhere else that points a name of its
 /// own at this server's address (DNS rebinding) is turned away, so it can't read the library through your browser.
-fn host_allowed(hitsu: &Hitsu, host: Option<&str>) -> bool {
+fn host_allowed(hako: &Hakobune, host: Option<&str>) -> bool {
     let Some(host) = host else { return false };
     let host = host.trim().to_ascii_lowercase();
     let name = if let Some(rest) = host.strip_prefix('[') {
@@ -270,7 +274,7 @@ fn host_allowed(hitsu: &Hitsu, host: Option<&str>) -> bool {
     } else {
         host.rsplit_once(':').map_or(host.as_str(), |(n, port)| if port.chars().all(|c| c.is_ascii_digit()) { n } else { host.as_str() }).to_string()
     };
-    name == "localhost" || name.parse::<IpAddr>().is_ok() || hitsu.hosts.contains(&name)
+    name == "localhost" || name.parse::<IpAddr>().is_ok() || hako.hosts.contains(&name)
 }
 
 fn body(request: &mut Request, max: u64) -> Result<Vec<u8>, Answer> {
@@ -321,9 +325,9 @@ fn decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn answer(hitsu: &Hitsu, request: &mut Request) -> Answer {
-    if !host_allowed(hitsu, header(request, "Host")) {
-        return Answer::text(421, "Hitsu doesn't answer to this name. Add it to HITSU_HOSTS.");
+fn answer(hako: &Hakobune, request: &mut Request) -> Answer {
+    if !host_allowed(hako, header(request, "Host")) {
+        return Answer::text(421, "The server doesn't answer to this name. Add it to HAKOBUNE_HOSTS.");
     }
     let url = request.url().to_string();
     let path = url.split('?').next().unwrap_or("").to_string();
@@ -331,42 +335,43 @@ fn answer(hitsu: &Hitsu, request: &mut Request) -> Answer {
     let Some(api) = path.strip_prefix("/api/v1/") else {
         return if method == Method::Get || method == Method::Head { page(&path) } else { Answer::text(405, "not here") };
     };
-    // Changes need a header a plain form or another site's page can't send without asking first (CORS), and Hitsu never
+    // Changes need a header a plain form or another site's page can't send without asking first (CORS), and the server never
     // says yes to another site.
-    if method != Method::Get && method != Method::Head && header(request, "X-Hitsu") != Some("1") {
-        return Answer::text(403, "missing the X-Hitsu header");
+    if method != Method::Get && method != Method::Head && header(request, "X-Hakobune") != Some("1") {
+        let old = header(request, "X-Hitsu").is_some();
+        return Answer::text(403, if old { "This server needs Hakobune 0.19.0 or newer. Update the app." } else { "missing the X-Hakobune header" });
     }
     let method = if method == Method::Head { Method::Get } else { method };
     let parts: Vec<&str> = api.split('/').collect();
-    if let Some(a) = open_to_all(hitsu, request, &method, &parts) {
+    if let Some(a) = open_to_all(hako, request, &method, &parts) {
         return a;
     }
-    let login = match login(hitsu, request) {
+    let login = match login(hako, request) {
         Ok(Some(l)) => l,
-        Ok(None) => return Answer::text(401, "Sign in to Hitsu first. The Hakobune app needs version 0.18.0 or newer for that."),
+        Ok(None) => return Answer::text(401, "Sign in first. The Hakobune app needs version 0.19.0 or newer for that."),
         Err(no) => return refused(no),
     };
     // The page says whose library it holds. When somebody else has signed in meanwhile (another tab of the same browser),
     // one person's titles must not end up in the other's library.
-    if header(request, "X-Hitsu-Person").is_some_and(|p| p != login.person.id) {
-        return Answer::text(401, "Somebody else is signed in to Hitsu in this browser now.");
+    if header(request, "X-Hakobune-Person").is_some_and(|p| p != login.person.id) {
+        return Answer::text(401, "Somebody else is signed in here in this browser now.");
     }
-    if let Some(a) = accounts(hitsu, request, &method, &parts, &login) {
+    if let Some(a) = accounts(hako, request, &method, &parts, &login) {
         return a;
     }
     if let ["shared", owner, rest @ ..] = parts.as_slice() {
-        return shared(hitsu, request, &method, owner, rest, &url, &login);
+        return shared(hako, request, &method, owner, rest, &url, &login);
     }
-    let dir = login.person.dir(&hitsu.dir);
+    let dir = login.person.dir(&hako.dir);
     if let Err(e) = std::fs::create_dir_all(dir.join("covers").join("small")) {
         return Answer::text(500, format!("this account's folder can't be used: {e}"));
     }
-    library(hitsu, request, &method, &parts, &url, &dir, &login, None)
+    library(hako, request, &method, &parts, &url, &dir, &login, None)
 }
 
 /// Somebody else's library, at shared/<their id>/…: the library and its covers, nothing more. Looking is `GET`; everything
 /// else needs their leave to change it. Asked for anew at each request, so a share that ended is over at once.
-fn shared(hitsu: &Hitsu, request: &mut Request, method: &Method, owner: &str, parts: &[&str], url: &str, me: &Login) -> Answer {
+fn shared(hako: &Hakobune, request: &mut Request, method: &Method, owner: &str, parts: &[&str], url: &str, me: &Login) -> Answer {
     // a token was made for one library, before or without this share
     if matches!(me.by, By::Token(_)) {
         return Answer::text(403, "A token opens only the library of the person who made it.");
@@ -374,7 +379,7 @@ fn shared(hitsu: &Hitsu, request: &mut Request, method: &Method, owner: &str, pa
     if !matches!(parts, ["library" | "covers", ..]) {
         return Answer::text(404, "no such API");
     }
-    let (person, edit) = match hitsu.people.shared(owner, &me.person.id) {
+    let (person, edit) = match hako.people.shared(owner, &me.person.id) {
         Ok(Some(s)) => s,
         Ok(None) => return not_shared(),
         Err(no) => return refused(no),
@@ -382,13 +387,13 @@ fn shared(hitsu: &Hitsu, request: &mut Request, method: &Method, owner: &str, pa
     if !edit && method != &Method::Get {
         return only_looking();
     }
-    let dir = person.dir(&hitsu.dir);
+    let dir = person.dir(&hako.dir);
     if edit {
         if let Err(e) = std::fs::create_dir_all(dir.join("covers").join("small")) {
             return Answer::text(500, format!("this account's folder can't be used: {e}"));
         }
     }
-    library(hitsu, request, method, parts, url, &dir, me, Some(owner))
+    library(hako, request, method, parts, url, &dir, me, Some(owner))
 }
 
 fn not_shared() -> Answer {
@@ -411,7 +416,7 @@ fn over_https(request: &Request) -> bool {
 
 /// Over https the browser itself makes sure that no other name under the same domain can set this cookie (__Host-).
 fn cookie_name(request: &Request) -> &'static str {
-    if over_https(request) { "__Host-hitsu" } else { "hitsu" }
+    if over_https(request) { "__Host-hakobune" } else { "hakobune" }
 }
 
 fn cookie(request: &Request, name: &str) -> Option<String> {
@@ -430,31 +435,31 @@ fn with_cookie(a: Answer, request: &Request, secret: Option<&str>) -> Answer {
 
 /// Holds the state of a sign-in that is on its way to the provider and back.
 fn state_name(request: &Request) -> &'static str {
-    if over_https(request) { "__Host-hitsu-oidc" } else { "hitsu-oidc" }
+    if over_https(request) { "__Host-hakobune-oidc" } else { "hakobune-oidc" }
 }
 
 /// Begins signing in with the provider: {for: "invite", code} uses an invite, {for: "link", password} connects the login
 /// to the account that is signed in, nothing signs in. → {url}, where the page then goes.
-fn oidc_start(hitsu: &Hitsu, request: &Request, ask: &Value) -> Answer {
-    let Some(oidc) = &hitsu.oidc else { return Answer::text(404, "Signing in with OIDC isn't set up on this Hitsu.") };
+fn oidc_start(hako: &Hakobune, request: &Request, ask: &Value) -> Answer {
+    let Some(oidc) = &hako.oidc else { return Answer::text(404, "Signing in with OIDC isn't set up on this server.") };
     let s = |k: &str| ask[k].as_str().unwrap_or("");
     let purpose = match s("for") {
         "" => For::SignIn,
-        "invite" => match hitsu.people.invited(s("code")) {
+        "invite" => match hako.people.invited(s("code")) {
             Ok(_) => For::Invite(s("code").to_string()),
             Err(no) => return refused(no),
         },
-        "link" => match login(hitsu, request) {
+        "link" => match login(hako, request) {
             Ok(Some(me)) if matches!(me.by, By::Session(_)) => {
                 // with passwords off nobody can type one, and the login at the provider is what counts
-                if hitsu.passwords {
-                    if let Err(no) = hitsu.people.prove(&me, s("password"), &from(hitsu, request)) {
+                if hako.passwords {
+                    if let Err(no) = hako.people.prove(&me, s("password"), &from(hako, request)) {
                         return refused(no);
                     }
                 }
                 For::Link(me.person.id)
             }
-            Ok(_) => return Answer::text(401, "Sign in to Hitsu first."),
+            Ok(_) => return Answer::text(401, "Sign in first."),
             Err(no) => return refused(no),
         },
         _ => return Answer::text(400, "for: invite, link or nothing"),
@@ -463,24 +468,24 @@ fn oidc_start(hitsu: &Hitsu, request: &Request, ask: &Value) -> Answer {
         Ok((url, state)) => set_cookie(Answer::json(json!({ "url": url })), request, state_name(request), &state, 600),
         Err(e) => {
             eprintln!("OIDC: {e}");
-            Answer::text(502, format!("{} can't be reached or isn't set up right. Hitsu's log says why.", oidc.name))
+            Answer::text(502, format!("{} can't be reached or isn't set up right. The server's log says why.", oidc.name))
         }
     }
 }
 
 /// The browser comes back from the provider. It goes on to the page; when something went wrong, with one word for what
 /// (#oidc=...), which the page has a sentence for. The details are in the log only.
-fn oidc_back(hitsu: &Hitsu, request: &Request) -> Answer {
+fn oidc_back(hako: &Hakobune, request: &Request) -> Answer {
     let go = |word: &str| {
         let to = if word.is_empty() { "/".to_string() } else { format!("/#oidc={word}") };
         Answer::new(302, "text/plain", Vec::new()).with("Location", to).with("Cache-Control", "no-store")
     };
     let end = |a: Answer| set_cookie(a, request, state_name(request), "", 0);
-    let Some(oidc) = &hitsu.oidc else { return go("failed") };
+    let Some(oidc) = &hako.oidc else { return go("failed") };
     let url = request.url();
     let q = |k: &str| query(url, k);
     let code = q("code").filter(|_| q("error").is_none());
-    let from = from(hitsu, request);
+    let from = from(hako, request);
     let (who, purpose) = match oidc.finish(&q("state").unwrap_or_default(), cookie(request, state_name(request)).as_deref(), q("iss").as_deref(), code.as_deref()) {
         Ok(x) => x,
         Err(_) if q("error").as_deref() == Some("access_denied") => return end(go("cancelled")),
@@ -492,12 +497,12 @@ fn oidc_back(hitsu: &Hitsu, request: &Request) -> Answer {
     };
     let agent = header(request, "User-Agent").unwrap_or("");
     let login_there = (who.issuer, who.subject);
-    let people = &hitsu.people;
+    let people = &hako.people;
     let r = match purpose {
         For::SignIn => people.oidc(&login_there, &who.name, oidc.signup, agent),
         For::Invite(code) => people.accept_oidc(&code, &login_there, agent).map(Some),
         // only while the same person is still signed in here
-        For::Link(id) => match login(hitsu, request) {
+        For::Link(id) => match login(hako, request) {
             Ok(Some(me)) if me.person.id == id => return end(match people.connect(&id, &login_there) {
                 Ok(()) => go("linked"),
                 Err(No::Said(_)) => go("taken"),
@@ -517,18 +522,18 @@ fn oidc_back(hitsu: &Hitsu, request: &Request) -> Answer {
     })
 }
 
-fn login(hitsu: &Hitsu, request: &Request) -> Result<Option<Login>, No> {
+fn login(hako: &Hakobune, request: &Request) -> Result<Option<Login>, No> {
     match bearer(request) {
-        Some(token) => hitsu.people.login(None, Some(&token)),
-        None => hitsu.people.login(cookie(request, cookie_name(request)).as_deref(), None),
+        Some(token) => hako.people.login(None, Some(&token)),
+        None => hako.people.login(cookie(request, cookie_name(request)).as_deref(), None),
     }
 }
 
 /// Where a request comes from, for counting wrong passwords: the last address a known proxy vouches for.
-fn from(hitsu: &Hitsu, request: &Request) -> String {
+fn from(hako: &Hakobune, request: &Request) -> String {
     let Some(peer) = request.remote_addr().map(|a| a.ip().to_canonical()) else { return "?".into() };
-    let said = header(request, "X-Forwarded-For").filter(|_| hitsu.proxies.contains(&peer));
-    let real = said.and_then(|f| f.split(',').rev().filter_map(|a| a.trim().parse::<IpAddr>().ok()).find(|a| !hitsu.proxies.contains(a)));
+    let said = header(request, "X-Forwarded-For").filter(|_| hako.proxies.contains(&peer));
+    let real = said.and_then(|f| f.split(',').rev().filter_map(|a| a.trim().parse::<IpAddr>().ok()).find(|a| !hako.proxies.contains(a)));
     match real.unwrap_or(peer).to_canonical() {
         // one connection at home or a server has a whole /64 of these: all of it counts as one place
         IpAddr::V6(a) if !a.is_loopback() => {
@@ -544,9 +549,9 @@ fn asked(request: &mut Request) -> Result<Value, Answer> {
     serde_json::from_slice(&b).map_err(|e| Answer::text(400, e.to_string()))
 }
 
-/// What works without a login: is this a Hitsu, and signing in.
-fn open_to_all(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str]) -> Option<Answer> {
-    let people = &hitsu.people;
+/// What works without a login: is this a server, and signing in.
+fn open_to_all(hako: &Hakobune, request: &mut Request, method: &Method, parts: &[&str]) -> Option<Answer> {
+    let people = &hako.people;
     let signs_in = matches!((method, parts), (Method::Post, ["session"] | ["session", "first"] | ["session", "invite"] | ["session", "app"] | ["oidc", "start"]));
     let ask = if signs_in {
         // tiny_http has read a body this small already. A larger one would be read here, and a few strangers sending
@@ -567,25 +572,25 @@ fn open_to_all(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&
         Ok(secret) => with_cookie(Answer::none(), request, Some(&secret)),
         Err(no) => refused(no),
     };
-    if !hitsu.passwords && signs_in && (parts == ["session"] || parts == ["session", "first"] || !ask["password"].is_null()) && parts[0] == "session" {
-        return Some(Answer::text(403, "Passwords are off on this Hitsu."));
+    if !hako.passwords && signs_in && (parts == ["session"] || parts == ["session", "first"] || !ask["password"].is_null()) && parts[0] == "session" {
+        return Some(Answer::text(403, "Passwords are off on this server."));
     }
     Some(match (method, parts) {
-        (Method::Post, ["oidc", "start"]) => oidc_start(hitsu, request, &ask),
-        (Method::Get, ["oidc", "callback"]) => oidc_back(hitsu, request),
+        (Method::Post, ["oidc", "start"]) => oidc_start(hako, request, &ask),
+        (Method::Get, ["oidc", "callback"]) => oidc_back(hako, request),
         (Method::Get, ["info"]) => {
-            let mut v = json!({ "app": "Hitsu", "version": VERSION, "hakobune": HAKOBUNE.trim(), "logins": true });
-            if let Ok(Some(l)) = login(hitsu, request) {
-                v["data"] = json!(l.person.dir(&hitsu.dir).display().to_string());
+            let mut v = json!({ "app": "Hakobune", "version": VERSION, "logins": true });
+            if let Ok(Some(l)) = login(hako, request) {
+                v["data"] = json!(l.person.dir(&hako.dir).display().to_string());
             }
             Answer::json(v)
         }
         (Method::Get, ["session"]) => {
-            let state = people.none_yet().and_then(|first| Ok((first, login(hitsu, request)?)));
+            let state = people.none_yet().and_then(|first| Ok((first, login(hako, request)?)));
             match state {
                 Ok((first, l)) => Answer::json(json!({
-                    "first": first, "passwords": hitsu.passwords, "url": hitsu.url,
-                    "oidc": hitsu.oidc.as_ref().map(|o| json!({ "name": o.name, "url": o.url })),
+                    "first": first, "passwords": hako.passwords, "url": hako.url,
+                    "oidc": hako.oidc.as_ref().map(|o| json!({ "name": o.name, "url": o.url })),
                     "person": l.map(|l| json!({ "id": l.person.id, "name": l.person.name, "admin": l.person.admin })),
                 }))
                 .with("Cache-Control", "no-store"),
@@ -593,7 +598,7 @@ fn open_to_all(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&
             }
         }
         (Method::Post, ["session"]) => {
-            let from = from(hitsu, request);
+            let from = from(hako, request);
             let r = people.sign_in(s("name"), s("password"), &from, &agent);
             if r.is_err() {
                 eprintln!("sign-in refused, from {from}");
@@ -602,7 +607,7 @@ fn open_to_all(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&
         }
         // the app brings the code from the browser and the secret behind its challenge (PKCE); each code works once
         (Method::Post, ["session", "app"]) => {
-            let mut apps = hitsu.apps.lock().unwrap_or_else(|p| p.into_inner());
+            let mut apps = hako.apps.lock().unwrap_or_else(|p| p.into_inner());
             apps.retain(|a| a.since.elapsed() < Duration::from_secs(120));
             let code = people::sha(s("code"));
             let found = apps.iter().position(|a| a.code == code).map(|n| apps.remove(n));
@@ -629,16 +634,16 @@ fn open_to_all(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&
 
 /// One's own account, and for admins everybody's. A token reaches the library only: whoever finds one can't make
 /// themselves at home with it.
-fn accounts(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str], me: &Login) -> Option<Answer> {
+fn accounts(hako: &Hakobune, request: &mut Request, method: &Method, parts: &[&str], me: &Login) -> Option<Answer> {
     if !matches!(parts, ["session" | "account" | "people", ..]) {
         return None;
     }
-    let people = &hitsu.people;
+    let people = &hako.people;
     if (method, parts) == (&Method::Delete, &["session"]) {
         return Some(people.sign_out(&me.by).map_or_else(refused, |_| with_cookie(Answer::none(), request, None)));
     }
     let By::Session(here) = &me.by else {
-        return Some(Answer::text(403, "A token can't be used for accounts. Sign in to Hitsu in a browser."));
+        return Some(Answer::text(403, "A token can't be used for accounts. Sign in in a browser."));
     };
     if parts[0] == "people" && !me.person.admin {
         return Some(Answer::text(403, "Only an admin can do that."));
@@ -665,11 +670,11 @@ fn accounts(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str
             .with("Cache-Control", "no-store"),
             Err(no) => refused(no),
         },
-        (Method::Put, ["account", "password"]) if !hitsu.passwords => Answer::text(403, "Passwords are off on this Hitsu."),
-        (Method::Delete, ["account", "oidc"]) if !hitsu.passwords => Answer::text(400, "Passwords are off on this Hitsu, so this is the only way in."),
+        (Method::Put, ["account", "password"]) if !hako.passwords => Answer::text(403, "Passwords are off on this server."),
+        (Method::Delete, ["account", "oidc"]) if !hako.passwords => Answer::text(400, "Passwords are off on this server, so this is the only way in."),
         (Method::Delete, ["account", "oidc"]) => done(people.disconnect(id)),
         (Method::Put, ["account", "password"]) => {
-            let from = from(hitsu, request);
+            let from = from(hako, request);
             done(people.new_password(me, s("old"), s("new"), &from))
         }
         (Method::Post, ["account", "tokens"]) => people.token(id, s("name"), false).map_or_else(refused, |t| Answer::json(json!({ "token": t }))),
@@ -680,7 +685,7 @@ fn accounts(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str
                 return Some(Answer::text(400, "missing challenge or name"));
             }
             let secret = people::random(32);
-            let mut apps = hitsu.apps.lock().unwrap_or_else(|p| p.into_inner());
+            let mut apps = hako.apps.lock().unwrap_or_else(|p| p.into_inner());
             apps.retain(|a| a.since.elapsed() < Duration::from_secs(120));
             if apps.len() >= 100 {
                 apps.remove(0);
@@ -715,7 +720,7 @@ fn accounts(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str
             None => Answer::text(400, "missing admin: true or false"),
         },
         (Method::Delete, ["people", who]) => {
-            let _one = hitsu.saving.lock().unwrap_or_else(|p| p.into_inner());
+            let _one = hako.saving.lock().unwrap_or_else(|p| p.into_inner());
             done(people.remove(id, who))
         }
         _ => Answer::text(404, "no such API"),
@@ -724,7 +729,7 @@ fn accounts(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str
 
 /// A library and what it's looked up with. `dir` is the signed-in person's own folder, or that of `owner`, who shares it.
 #[allow(clippy::too_many_arguments)]
-fn library(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str], url: &str, dir: &Path, me: &Login, owner: Option<&str>) -> Answer {
+fn library(hako: &Hakobune, request: &mut Request, method: &Method, parts: &[&str], url: &str, dir: &Path, me: &Login, owner: Option<&str>) -> Answer {
     match (method, parts) {
         (Method::Get, ["library"]) => match core::read_library(dir) {
             Ok(None) => Answer::none(),
@@ -736,7 +741,7 @@ fn library(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str]
             Ok(Some(seen)) => Answer::json(json!({ "seen": format!("{seen:016x}") })),
             Err(e) => Answer::text(500, e),
         },
-        (Method::Put, ["library"]) => save_library(hitsu, request, dir, me, owner),
+        (Method::Put, ["library"]) => save_library(hako, request, dir, me, owner),
         (Method::Get, ["covers"]) => Answer::json(json!(core::covers(dir))),
         (Method::Get, ["covers", "small"]) => Answer::json(json!(core::small_covers(dir))),
         (Method::Get, ["covers", "small", name]) => file(core::small_path(dir, name), name),
@@ -774,11 +779,11 @@ fn library(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str]
             Ok(b) => core::imports::open_import(&b).map_or_else(|e| Answer::text(400, e), |t| Answer::new(200, "application/json", t)),
             Err(a) => a,
         },
-        (Method::Get, ["games", "status"]) => Answer::new(200, "application/json", gamesdb::status(&hitsu.dir, &hitsu.games).to_string()),
+        (Method::Get, ["games", "status"]) => Answer::new(200, "application/json", gamesdb::status(&hako.dir, &hako.games).to_string()),
         (Method::Post, ["games", "fetch"]) => {
             let date = query(url, "date").unwrap_or_default();
-            if hitsu.games.start() {
-                let (dir, games) = (hitsu.dir.clone(), Arc::clone(&hitsu.games));
+            if hako.games.start() {
+                let (dir, games) = (hako.dir.clone(), Arc::clone(&hako.games));
                 thread::spawn(move || {
                     let result = gamesdb::refresh(&dir, &games, &date);
                     games.finish(result);
@@ -787,22 +792,22 @@ fn library(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str]
             Answer::none()
         }
         (Method::Get, ["games", "platform"]) => {
-            gamesdb::platform(&hitsu.dir, &query(url, "name").unwrap_or_default()).map_or_else(failed, |t| Answer::new(200, "application/json", t))
+            gamesdb::platform(&hako.dir, &query(url, "name").unwrap_or_default()).map_or_else(failed, |t| Answer::new(200, "application/json", t))
         }
         _ => Answer::text(404, "no such API"),
     }
 }
 
-/// Saves the library. The page sends the fingerprint of what it last read or wrote as X-Hitsu-Seen. When library.json
+/// Saves the library. The page sends the fingerprint of what it last read or wrote as X-Hakobune-Seen. When library.json
 /// changed since (another device, the desktop app on the same folder), nothing is saved: the answer is 409 with the
-/// library as it is now, for the page to combine with its own and send again (X-Hitsu-Merge: 1 says it can; a page from
-/// before 0.2.0 gets a sentence to show). X-Hitsu-Keep: 1 keeps the version this save replaces in Backups, for when both
+/// library as it is now, for the page to combine with its own and send again (X-Hakobune-Merge: 1 says it can; a page from
+/// before 0.2.0 gets a sentence to show). X-Hakobune-Keep: 1 keeps the version this save replaces in Backups, for when both
 /// sides had changed the same thing; the answer names it.
-fn save_library(hitsu: &Hitsu, request: &mut Request, dir: &Path, me: &Login, owner: Option<&str>) -> Answer {
-    let seen = header(request, "X-Hitsu-Seen").and_then(|s| u64::from_str_radix(s.trim(), 16).ok());
-    let date = header(request, "X-Hitsu-Date").unwrap_or("").to_string();
-    let merges = header(request, "X-Hitsu-Merge") == Some("1");
-    let keep = header(request, "X-Hitsu-Keep") == Some("1");
+fn save_library(hako: &Hakobune, request: &mut Request, dir: &Path, me: &Login, owner: Option<&str>) -> Answer {
+    let seen = header(request, "X-Hakobune-Seen").and_then(|s| u64::from_str_radix(s.trim(), 16).ok());
+    let date = header(request, "X-Hakobune-Date").unwrap_or("").to_string();
+    let merges = header(request, "X-Hakobune-Merge") == Some("1");
+    let keep = header(request, "X-Hakobune-Keep") == Some("1");
     let bytes = match body(request, MAX_LIBRARY) {
         Ok(b) => b,
         Err(a) => return a,
@@ -811,13 +816,13 @@ fn save_library(hitsu: &Hitsu, request: &mut Request, dir: &Path, me: &Login, ow
         Ok(t) if serde_json::from_str::<serde_json::Value>(&t).is_ok_and(|v| v.is_object()) => t,
         _ => return Answer::text(400, "that isn't a library"),
     };
-    let _one = hitsu.saving.lock().unwrap_or_else(|p| p.into_inner());
+    let _one = hako.saving.lock().unwrap_or_else(|p| p.into_inner());
     // removed while this was on its way: nothing is written into a folder that was just set aside
-    if !matches!(login(hitsu, request), Ok(Some(l)) if l.person.id == me.person.id) {
-        return Answer::text(401, "Sign in to Hitsu first.");
+    if !matches!(login(hako, request), Ok(Some(l)) if l.person.id == me.person.id) {
+        return Answer::text(401, "Sign in first.");
     }
     if let Some(owner) = owner {
-        match hitsu.people.shared(owner, &me.person.id) {
+        match hako.people.shared(owner, &me.person.id) {
             Ok(Some((_, true))) => {}
             Ok(Some(_)) => return only_looking(),
             Ok(None) => return not_shared(),
@@ -880,7 +885,7 @@ fn file(path: Result<PathBuf, String>, name: &str) -> Answer {
     }
 }
 
-/// The interface, built into the program. index.html is told it runs on Hitsu, and which Hakobune version it is.
+/// The interface, built into the program. index.html is told it runs on a server, and which version it is.
 fn page(path: &str) -> Answer {
     let rel = path.trim_start_matches('/');
     let rel = if rel.is_empty() { "index.html" } else { rel };
@@ -896,7 +901,7 @@ fn page(path: &str) -> Answer {
     };
     let mut body = f.contents().to_vec();
     if rel == "index.html" {
-        let html = String::from_utf8_lossy(&body).replacen("<head>", &format!("<head>\n<meta name=\"hitsu\" content=\"{VERSION}\">\n<meta name=\"hakobune\" content=\"{}\">\n<link rel=\"icon\" type=\"image/png\" href=\"icon.png\">\n<link rel=\"apple-touch-icon\" href=\"icon.png\">", HAKOBUNE.trim()), 1);
+        let html = String::from_utf8_lossy(&body).replacen("<head>", &format!("<head>\n<meta name=\"hakobune-server\" content=\"{VERSION}\">\n<link rel=\"icon\" type=\"image/png\" href=\"icon.png\">\n<link rel=\"apple-touch-icon\" href=\"icon.png\">"), 1);
         body = html.into_bytes();
     }
     // no-cache: the browser asks every time, and is told "unchanged" by this tag (see packed)
@@ -913,14 +918,14 @@ fn page(path: &str) -> Answer {
 mod tests {
     use super::*;
 
-    fn hitsu(hosts: &[&str]) -> Hitsu {
-        Hitsu { dir: PathBuf::new(), url: None, oidc: None, passwords: true, apps: Default::default(), proxies: vec![], people: People::open(Path::new("")), hosts: hosts.iter().map(|h| h.to_string()).collect(), saving: Mutex::new(()), games: Default::default() }
+    fn hako(hosts: &[&str]) -> Hakobune {
+        Hakobune { dir: PathBuf::new(), url: None, oidc: None, passwords: true, apps: Default::default(), proxies: vec![], people: People::open(Path::new("")), hosts: hosts.iter().map(|h| h.to_string()).collect(), saving: Mutex::new(()), games: Default::default() }
     }
 
     #[test]
     fn only_known_names_are_answered() {
-        let h = hitsu(&["hitsu.example.com"]);
-        for ok in ["192.168.1.10:8550", "127.0.0.1", "localhost:8550", "[::1]:8550", "hitsu.example.com", "HITSU.example.com:443"] {
+        let h = hako(&["hakobune.example.com"]);
+        for ok in ["192.168.1.10:8550", "127.0.0.1", "localhost:8550", "[::1]:8550", "hakobune.example.com", "HAKOBUNE.example.com:443"] {
             assert!(host_allowed(&h, Some(ok)), "{ok}");
         }
         for bad in ["evil.example", "evil.example:8550", "192.168.1.10.evil.example", ""] {
@@ -953,10 +958,10 @@ mod tests {
     }
 
     #[test]
-    fn the_page_is_served_and_told_it_runs_on_hitsu() {
+    fn the_page_is_served_and_told_it_runs_on_a_server() {
         let a = page("/");
         assert_eq!(a.status, 200);
-        assert!(String::from_utf8_lossy(&a.body).contains("<meta name=\"hitsu\""));
+        assert!(String::from_utf8_lossy(&a.body).contains("<meta name=\"hakobune-server\""));
         assert_eq!(page("/app.js").kind, "text/javascript; charset=utf-8");
         for bad in ["/../Cargo.toml", "/.git/config", "/nope.js", "//etc/passwd"] {
             assert_eq!(page(bad).status, 404, "{bad}");

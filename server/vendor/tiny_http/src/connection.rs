@@ -95,7 +95,7 @@ impl Connection {
         }
     }
 
-    /// Hitsu: how long one read or write may take.
+    /// Hakobune: how long one read or write may take.
     pub(crate) fn patience(&self, read: std::time::Duration, write: std::time::Duration) {
         let _ = match self {
             Self::Tcp(s) => s.set_read_timeout(Some(read)).and_then(|_| s.set_write_timeout(Some(write))),

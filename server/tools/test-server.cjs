@@ -1,22 +1,22 @@
-/* Hitsu in a real browser: node tools/test-hitsu.cjs <hitsu binary> [playwright module] [chromium path]
+/* The server in a real browser: node server/tools/test-server.cjs <server program> [playwright module] [chromium path]
    Starts the server on 127.0.0.1 with an empty data folder of its own, opens the page it serves, and checks that the
    library and covers go to the server and come back after a reload, that a save from a second browser is kept, and
-   that the page runs without errors under Hitsu's content policy. Stops the server and removes the folder at the end. */
+   that the page runs without errors under the server's content policy. Stops the server and removes the folder at the end. */
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
 const { chromium } = require(process.argv[3] || "playwright");
-const bin = process.argv[2], data = fs.mkdtempSync(path.join(os.tmpdir(), "hitsu-test-")), port = 18000 + Math.floor(Math.random() * 1000);
+const bin = process.argv[2], data = fs.mkdtempSync(path.join(os.tmpdir(), "hako-test-")), port = 18000 + Math.floor(Math.random() * 1000);
 let failed = 0;
 const ok = (what, pass, seen) => { console.log(`${pass ? "ok  " : "FAIL"} ${what}${pass ? "" : " " + JSON.stringify(seen)}`); if (!pass) failed++; };
 
 // waits for something in the page. Playwright's own waitForFunction needs eval, which the page's rules (CSP) forbid.
 const until = async (pg, f, ms = 12000) => { for (const end = Date.now() + ms; ;) { try { if (await pg.evaluate(f)) return; } catch (e) { if (!/navigation|destroyed|not defined/.test(String(e))) throw e; } if (Date.now() > end) throw new Error("waited in vain for " + f); await new Promise(r => setTimeout(r, 60)); } };
 (async () => {
-  const server = spawn(bin, [], { env: { ...process.env, HITSU_DATA: data, HITSU_ADDR: `127.0.0.1:${port}` }, stdio: ["ignore", "ignore", "pipe"] });
+  const server = spawn(bin, [], { env: { ...process.env, HAKOBUNE_DATA: data, HAKOBUNE_ADDR: `127.0.0.1:${port}` }, stdio: ["ignore", "ignore", "pipe"] });
   const stop = setTimeout(() => server.kill(), 120000);
-  await new Promise((res, rej) => { server.stderr.on("data", d => /on http/.test(d) && res()); server.once("exit", c => rej(new Error("hitsu exited " + c))); });
+  await new Promise((res, rej) => { server.stderr.on("data", d => /on http/.test(d) && res()); server.once("exit", c => rej(new Error("the server exited " + c))); });
   // connections that arrive at the same moment, as a browser's do, are all answered, on a server that has just started
   for (let round = 0, stuck = 0; round < 12; round++) {
-    const d = fs.mkdtempSync(path.join(os.tmpdir(), "hitsu-burst-")), at = port + 1000, s = spawn(bin, [], { env: { ...process.env, HITSU_DATA: d, HITSU_ADDR: `127.0.0.1:${at}` }, stdio: ["ignore", "ignore", "pipe"] });
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), "hako-burst-")), at = port + 1000, s = spawn(bin, [], { env: { ...process.env, HAKOBUNE_DATA: d, HAKOBUNE_ADDR: `127.0.0.1:${at}` }, stdio: ["ignore", "ignore", "pipe"] });
     await new Promise(r => s.stderr.once("data", r));
     const all = Array.from({ length: 12 }, () => { const c = require("net").connect(at, "127.0.0.1"); c.on("data", () => { c.got = true; }); c.on("error", () => {}); c.write(`GET /api/v1/info HTTP/1.1\r\nHost: 127.0.0.1:${at}\r\n\r\n`); return c; });
     for (let n = 0; n < 80 && all.some(c => !c.got); n++) await new Promise(r => setTimeout(r, 25));
@@ -30,7 +30,7 @@ const until = async (pg, f, ms = 12000) => { for (const end = Date.now() + ms; ;
     p.on("pageerror", e => errors.push(e.message)); p.on("console", m => { if (m.type() === "error" && !/ERR_|Failed to load/.test(m.text())) errors.push(m.text()); });
     await p.route(/^https:/, r => r.abort());                         // no outside service is asked anything
     await p.goto(url); await p.waitForTimeout(500);
-    const first = !welcomed.length; ok(first ? "a new Hitsu asks for the first account" : "another browser has to sign in", await p.evaluate(first => (first ? $("welcome").open && !$("sign").open && $("welcome-skip").hidden && $("welcome-steps").querySelectorAll("button:disabled").length === 5 : $("sign").open) && !lib.games.length && $("main").inert && $(first ? "welcome-title" : "sign-title").textContent, first) === (first ? "Welcome to Hakobune" : "Sign in"));
+    const first = !welcomed.length; ok(first ? "a new server asks for the first account" : "another browser has to sign in", await p.evaluate(first => (first ? $("welcome").open && !$("sign").open && $("welcome-skip").hidden && $("welcome-steps").querySelectorAll("button:disabled").length === 5 : $("sign").open) && !lib.games.length && $("main").inert && $(first ? "welcome-title" : "sign-title").textContent, first) === (first ? "Welcome to Hakobune" : "Sign in"));
     await p.fill("[name=username]", "ann"); await p.fill("[name=password]", "anns password"); if (first) await p.fill("[name=again]", "anns password"); await p.keyboard.press("Enter"); await inside(p);
     if (first) ok("the welcome page goes on with the next step", await p.evaluate(() => $("welcome").open && $("welcome-title").textContent === "Your collection" && Sign.me.name === "ann" && !$("welcome-steps").querySelector("button:disabled")));
     welcomed.push(await p.evaluate(() => { const on = $("welcome").open; Welcome.close(); return on; })); return p;
@@ -39,10 +39,10 @@ const until = async (pg, f, ms = 12000) => { for (const end = Date.now() + ms; ;
   const inside = pg => until(pg, () => typeof Sign !== "undefined" && Sign.me && !$("sign").open && !document.querySelector("#welcome[open] form"), 15000).then(() => pg.waitForTimeout(300));
   try {
     const p = await open(), ev = (f, x) => p.evaluate(f, x);
-    ok("the page knows it runs on Hitsu", await ev(() => /^\d+\.\d+\.\d+$/.test(H) && Store === Hitsu));
-    ok("the page shows the Hakobune version it carries", await ev(() => $("version-t").textContent.startsWith(document.querySelector('meta[name="hakobune"]').content + " ")), await ev(() => $("version-t").textContent));
-    ok("the tab has Hitsu's icon", await ev(async () => { const l = document.querySelector('link[rel="icon"]'); if (!l) return "no link"; const i = new Image(); i.src = l.href; await i.decode(); return i.naturalWidth; }) === 128);
-    ok("Settings says where the library lives", /^Saved in Hitsu \d+\.\d+\.\d+ \(127\.0\.0\.1:\d+\), in /.test(await ev(() => $("where").textContent)), await ev(() => $("where").textContent));
+    ok("the page knows it runs on a server", await ev(() => /^\d+\.\d+\.\d+$/.test(H) && Store === Server));
+    ok("the page shows its version", await ev(() => $("version-t").textContent.startsWith(H + " ")), await ev(() => $("version-t").textContent));
+    ok("the tab has an icon", await ev(async () => { const l = document.querySelector('link[rel="icon"]'); if (!l) return "no link"; const i = new Image(); i.src = l.href; await i.decode(); return i.naturalWidth; }) === 128);
+    ok("Settings says where the library lives", /^Saved on the server at 127\.0\.0\.1:\d+, in /.test(await ev(() => $("where").textContent)), await ev(() => $("where").textContent));
 
     // an item with a cover, saved to the server
     await ev(async () => {
@@ -116,20 +116,20 @@ const until = async (pg, f, ms = 12000) => { for (const end = Date.now() + ms; ;
     ok("and goes out when the server is back", onDisk().games[0].region === "PAL" && await ev(() => !unsaved), onDisk().games[0]);
 
     // the API: a page from before 0.2.0 is told in a sentence, and nothing is lost
-    const jar = (await p.context().cookies()).map(c => `${c.name}=${c.value}`).join("; "), put = (headers, body) => fetch(url + "api/v1/library", { method: "PUT", body, headers: { "X-Hitsu": "1", Cookie: jar, ...headers } }), before = fs.readFileSync(path.join(data, "library.json"), "utf8");
-    const old = await put({ "X-Hitsu-Seen": "0000000000000001" }, '{"games":[]}'), none = await put({}, '{"games":[]}'), fresh = await put({ "X-Hitsu-Merge": "1" }, '{"games":[]}');
+    const jar = (await p.context().cookies()).map(c => `${c.name}=${c.value}`).join("; "), put = (headers, body) => fetch(url + "api/v1/library", { method: "PUT", body, headers: { "X-Hakobune": "1", Cookie: jar, ...headers } }), before = fs.readFileSync(path.join(data, "library.json"), "utf8");
+    const old = await put({ "X-Hakobune-Seen": "0000000000000001" }, '{"games":[]}'), none = await put({}, '{"games":[]}'), fresh = await put({ "X-Hakobune-Merge": "1" }, '{"games":[]}');
     ok("an outdated save is refused", old.status === 409 && none.status === 409 && /Reload the page/.test(await old.text()), [old.status, none.status]);
     ok("with the library as it is now, for a page that combines", fresh.status === 409 && (await fresh.json()).text === before);
     ok("a refused save changes nothing", fs.readFileSync(path.join(data, "library.json"), "utf8") === before);
 
     // signed out while something is being typed: it asks, keeps the change, and saves it afterwards
-    await ev(async () => { const a = await Hitsu.ask("account"); await fetch("api/v1/account/devices/" + a.browsers.find(x => x.here).id, { method: "DELETE", headers: { "X-Hitsu": "1" } }); lib.games[0].notes = "typed while signed out"; await persist(); });
+    await ev(async () => { const a = await Server.ask("account"); await fetch("api/v1/account/devices/" + a.browsers.find(x => x.here).id, { method: "DELETE", headers: { "X-Hakobune": "1" } }); lib.games[0].notes = "typed while signed out"; await persist(); });
     ok("signed out elsewhere: the page asks again and keeps what was typed", await ev(() => $("sign").open && unsaved && lib.games[0].notes === "typed while signed out") && !onDisk().games[0].notes.includes("typed while"));
     await p.fill("[name=password]", "anns password"); await p.keyboard.press("Enter"); await inside(p); await ev(() => saving);
     ok("after signing in again it's saved", await ev(() => !$("sign").open && !unsaved && !$("main").inert) && onDisk().games[0].notes === "typed while signed out", onDisk().games[0]);
 
     // Bob signs in in another tab of the same browser: Ann's open tab must not save into his library
-    const code = await ev(async () => { ui.theme = "washi"; keepUi(); return (await Hitsu.ask("people", { method: "POST", body: '{"name":"Bob"}' })).code; }), tab = await p.context().newPage(); await tab.route(/^https:/, r => r.abort());
+    const code = await ev(async () => { ui.theme = "washi"; keepUi(); return (await Server.ask("people", { method: "POST", body: '{"name":"Bob"}' })).code; }), tab = await p.context().newPage(); await tab.route(/^https:/, r => r.abort());
     await tab.goto(url + "#invite=" + code); await tab.waitForTimeout(600); await tab.fill("[name=password]", "bobs password"); await tab.fill("[name=again]", "bobs password"); await tab.click(".sign-go"); await inside(tab);
     ok("an invite link leads to an empty library of one's own", await tab.evaluate(() => Sign.me.name === "Bob" && !location.hash && !lib.games.length && $("st-people").hidden && ui.theme !== "washi" && $("welcome").open && $("welcome-title").textContent === "Your collection"));
     await ev(async () => { lib.games[0].notes = "still Ann"; await persist(); });
@@ -147,9 +147,9 @@ const until = async (pg, f, ms = 12000) => { for (const end = Date.now() + ms; ;
     await ev(() => Store.exportFile("hakobune-test.csv", "title\nIco\n")); const got = await dl;
     ok("a CSV export arrives as a download", got?.suggestedFilename() === "hakobune-test.csv", got?.suggestedFilename());
 
-    // an update from a Hitsu without accounts: after making the first one the library is there, without the welcome page
+    // an update from a server without accounts: after making the first one the library is there, without the welcome page
     server.kill(); await new Promise(r => server.once("exit", r)); fs.rmSync(path.join(data, "accounts.json"));
-    const later = spawn(bin, [], { env: { ...process.env, HITSU_DATA: data, HITSU_ADDR: `127.0.0.1:${port}` }, stdio: ["ignore", "ignore", "pipe"] }); await new Promise(r => later.stderr.once("data", r));
+    const later = spawn(bin, [], { env: { ...process.env, HAKOBUNE_DATA: data, HAKOBUNE_ADDR: `127.0.0.1:${port}` }, stdio: ["ignore", "ignore", "pipe"] }); await new Promise(r => later.stderr.once("data", r));
     const u = await (await b.newContext()).newPage(); await u.route(/^https:/, r => r.abort()); await u.goto(url); await u.waitForTimeout(500); await u.fill("[name=username]", "ann"); await u.fill("[name=password]", "anns password"); await u.fill("[name=again]", "anns password"); await u.keyboard.press("Enter"); await until(u, () => typeof lib !== "undefined" && lib.games.length > 0, 15000); await u.waitForTimeout(300);
     ok("a library from before accounts belongs to the first one", await u.evaluate(() => lib.games.length > 0 && !$("welcome").open && !$("sign").open && !$("main").inert)); later.kill(); await new Promise(r => later.once("exit", r));
 

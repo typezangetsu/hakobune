@@ -1,4 +1,4 @@
-//! Hakobune's core, shared by the desktop app (src-tauri) and the Hitsu server (hitsu): reading and writing a data
+//! Hakobune's core, shared by the desktop app (src-tauri) and the server (server/): reading and writing a data
 //! folder (library.json, covers, backups), the online look-ups a web page can't make itself, the game list and
 //! imports from other apps. Nothing here knows whether it runs in a window or behind a web server.
 
@@ -11,7 +11,7 @@ use std::{
 };
 
 pub mod gamesdb;
-pub mod hitsu;
+pub mod server;
 mod signin;
 pub mod imports;
 
@@ -19,7 +19,7 @@ pub const BACKUPS: &str = "Backups";
 pub const USER_AGENT: &str = concat!("Hakobune/", env!("CARGO_PKG_VERSION"), " (personal catalogue app)");
 
 /// A fingerprint of library.json's bytes (64-bit FNV-1a), to notice when something else changed the file. It's the
-/// same in every build and on every machine, so Hitsu can hand it to a browser and compare it after a restart.
+/// same in every build and on every machine, so the server can hand it to a browser and compare it after a restart.
 pub fn fingerprint(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3))
 }

@@ -33,7 +33,7 @@ pub struct ClientConnection {
     // Reader to read the next header from
     next_header_source: SequentialReader<BufReader<RefinedTcpStream>>,
 
-    // Hitsu: how much of the previous request's body its handler left unread
+    // Hakobune: how much of the previous request's body its handler left unread
     unread: Arc<AtomicUsize>,
 
     // set to true if we know that the previous request is the last one
@@ -109,7 +109,7 @@ impl ClientConnection {
         }
     }
 
-    /// Hitsu: waits for the previous request to be done and throws away what is left of its body, a little at a time.
+    /// Hakobune: waits for the previous request to be done and throws away what is left of its body, a little at a time.
     fn skip_unread(&mut self) -> IoResult<()> {
         self.next_header_source.wait();
         let mut left = self.unread.swap(0, Ordering::SeqCst);
@@ -228,7 +228,7 @@ impl Iterator for ClientConnection {
                 }
 
                 Err(ReadError::ReadIoError(ref err)) if err.kind() == ErrorKind::TimedOut => {
-                    // Hitsu: nothing came for a while (IDLE in lib.rs): closed without a word, as on Linux,
+                    // Hakobune: nothing came for a while (IDLE in lib.rs): closed without a word, as on Linux,
                     // where this is WouldBlock
                     return None;
                 }

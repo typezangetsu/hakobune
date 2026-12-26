@@ -69,7 +69,7 @@ impl TaskPool {
     pub fn spawn(&self, code: Box<dyn FnMut() + Send>) {
         let mut queue = self.sharing.todo.lock().unwrap();
 
-        // Hitsu's change: a waiting thread that was already woken for a task still in the queue isn't free. Counting it left
+        // Hakobune: a waiting thread that was already woken for a task still in the queue isn't free. Counting it left
         // a connection without a thread for as long as the others stayed open, and a page half loaded.
         if self.sharing.waiting_tasks.load(Ordering::Acquire) <= queue.len() {
             self.add_thread(Some(code));

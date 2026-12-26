@@ -60,7 +60,7 @@ impl<R> Drop for EqualReader<R>
 where
     R: Read,
 {
-    // Hitsu: what the request's handler left unread is only noted here. ClientConnection throws it away, in the
+    // Hakobune: what the request's handler left unread is only noted here. ClientConnection throws it away, in the
     // connection's own thread; doing it here kept a worker waiting for as long as the client liked, and set aside as
     // much memory as the client claimed to send.
     fn drop(&mut self) {

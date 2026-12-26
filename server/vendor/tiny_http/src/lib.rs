@@ -125,10 +125,10 @@ mod ssl;
 mod test;
 mod util;
 
-/// Hitsu: a connection nothing arrives on for this long is closed. Otherwise a phone that leaves the network in the middle
+/// Hakobune: a connection nothing arrives on for this long is closed. Otherwise a phone that leaves the network in the middle
 /// of an upload keeps a worker for good.
 const IDLE: Duration = Duration::from_secs(150);
-/// Hitsu: as long as a client may take none of an answer.
+/// Hakobune: as long as a client may take none of an answer.
 const STUCK: Duration = Duration::from_secs(30);
 
 /// The main class of this library.
@@ -330,7 +330,7 @@ impl Server {
                         tasks_pool.spawn(Box::new(move || {
                             if let Some(client) = client.take() {
                                 // Synchronization is needed for HTTPS requests to avoid a deadlock
-                                // Hitsu: and for all others, so that one client has one answer on its way, not hundreds
+                                // Hakobune: and for all others, so that one client has one answer on its way, not hundreds
                                 let (sender, receiver) = mpsc::channel();
                                 for rq in client {
                                     messages.push(rq.with_notify_sender(sender.clone()).into());

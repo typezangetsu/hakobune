@@ -1,5 +1,5 @@
-//! Signing the desktop app in to Hitsu, through the browser: the app never sees a password, so any way of signing in
-//! there works. The app listens on this computer only (127.0.0.1) and opens Hitsu's page with that port and a
+//! Signing the desktop app in to a server, through the browser: the app never sees a password, so any way of signing in
+//! there works. The app listens on this computer only (127.0.0.1) and opens the server's page with that port and a
 //! challenge; after Allow the browser brings back a code, which only the app that knows the challenge's secret can
 //! turn into a token (PKCE). The token is kept in the user's own folder on this computer, never in the data folder:
 //! that one may be portable, copied or shared.
@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const FILE: &str = "hitsu-token.json";
+pub(crate) const FILE: &str = "server-token.json";
 const MINUTES: Duration = Duration::from_secs(600);
 static KEEPING: Mutex<()> = Mutex::new(());
 
@@ -34,7 +34,7 @@ fn random(n: usize) -> Result<String, String> {
     Ok(URL_SAFE_NO_PAD.encode(b))
 }
 
-/// What to call this computer in Hitsu's list of signed-in devices.
+/// What to call this computer in the server's list of signed-in devices.
 fn computer() -> String {
     let said = std::env::var("COMPUTERNAME").ok().or_else(|| fs::read_to_string("/proc/sys/kernel/hostname").ok()).or_else(|| {
         let out = std::process::Command::new("hostname").output().ok()?;
@@ -139,7 +139,7 @@ fn say(mut s: TcpStream, status: &str, title: &str, words: &str) {
 
 /* ---------- the tokens kept on this computer: one per server and data folder, {token, person: {id, name}} ---------- */
 
-fn key(dir: &Path, url: &str) -> String {
+pub(crate) fn key(dir: &Path, url: &str) -> String {
     format!("{url} {}", fs::canonicalize(dir).unwrap_or_else(|_| dir.into()).display())
 }
 

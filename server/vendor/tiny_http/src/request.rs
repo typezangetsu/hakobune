@@ -437,7 +437,7 @@ impl Request {
     {
         let res = self.respond_impl(response);
         if let Some(sender) = self.notify_when_responded.take() {
-            // Hitsu: whether all of it went out; if not, nothing may follow on this connection
+            // Hakobune: whether all of it went out; if not, nothing may follow on this connection
             let _ = sender.send(res.is_ok());
         }
         res

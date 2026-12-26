@@ -232,13 +232,12 @@ const money = (n, cur) => { try { return new Intl.NumberFormat(undefined, { styl
 const CHECK_TEXT = { platform: "Platform unknown: the import couldn't tell which. Choose the right one.", manufacturer: "Maker unknown: the import couldn't tell which. Choose the right one." };
 
 /* ---------- Store ---------- */
-// Three places a library can live: the desktop app's data folder (T: Tauri), a Hitsu server that serves this page (H:
-// Hitsu's version, from the meta tag it adds; the Hakobune version it carries is in meta "hakobune"), or this browser's
-// storage (development preview). Hitsu has its own repository.
-const T = window.__TAURI__, H = !T && document.querySelector('meta[name="hitsu"]')?.content || "";
+// Three places a library can live: the desktop app's data folder (T: Tauri), a server that serves this page (H:
+// its version, from the meta tag it adds; see server/), or this browser's storage (development preview).
+const T = window.__TAURI__, H = !T && document.querySelector('meta[name="hakobune-server"]')?.content || "";
 /* Somebody else's library, open in this tab in place of one's own: its owner shares it (Settings, Account). It has an
-   address of its own on Hitsu, shared/<their id>/, so nothing here can end up in the wrong one. Opening another library starts the
-   page over. looking: it may be seen and not changed. Hitsu refuses changes then; the page only leaves out what makes them. */
+   address of its own on the server, shared/<their id>/, so nothing here can end up in the wrong one. Opening another library starts the
+   page over. looking: it may be seen and not changed. The server refuses changes then; the page only leaves out what makes them. */
 const Visit = (() => {
   const KEY = "ma-visit", SAY = "ma-said", keep = (k, v) => { try { if (v) sessionStorage.setItem(k, v); else sessionStorage.removeItem(k); } catch (e) {} };
   let id = ""; try { id = H && sessionStorage.getItem(KEY) || ""; } catch (e) {}
@@ -249,7 +248,7 @@ const Visit = (() => {
     async start() {
       if (!H) return true;
       let say = ""; try { say = sessionStorage.getItem(SAY) || ""; } catch (e) {} keep(SAY); if (say) setTimeout(() => toast(say), 600);
-      try { self.others = (await Hitsu.ask("account/shares")).from; } catch (e) { if (id) throw e; return true; }
+      try { self.others = (await Server.ask("account/shares")).from; } catch (e) { if (id) throw e; return true; }
       const now = self.others.find(o => o.id === id); if (!id) return true;
       if (!now) return self.leave("That library isn't shared with you any more. This is your own.");
       Object.assign(self, { name: now.name, edit: now.edit }); document.documentElement.classList.toggle("looking", !now.edit); if (!now.edit) for (const k of ["covers", "barcodes"]) navTabs.splice(navTabs.indexOf($("st-" + k)), 1);
@@ -267,19 +266,19 @@ const Visit = (() => {
   };
   return self;
 })();
-// Hitsu's API, next to the page. Changes carry X-Hitsu, which another site's page can't send. base and seen: the library
-// as last read or saved here, and its fingerprint. When someone else saved in between, Hitsu refuses the save and sends
+// The server's API, next to the page. Changes carry X-Hakobune, which another site's page can't send. base and seen: the library
+// as last read or saved here, and its fingerprint. When someone else saved in between, the server refuses the save and sends
 // what it has; both sets of changes are then combined (merge.js) and saved together.
-const Hitsu = (() => {
+const Server = (() => {
   let seen = "", base = null;
   async function ask(path, { method = "GET", body, headers = {}, as = "json" } = {}) {
-    const at = Visit.path(path), r = await fetch("api/v1/" + at, { method, body, cache: path === "library" ? "no-store" : "default", headers: { ...(method === "GET" ? {} : { "X-Hitsu": "1" }), ...(Sign.me ? { "X-Hitsu-Person": Sign.me.id } : {}), ...headers } });
+    const at = Visit.path(path), r = await fetch("api/v1/" + at, { method, body, cache: path === "library" ? "no-store" : "default", headers: { ...(method === "GET" ? {} : { "X-Hakobune": "1" }), ...(Sign.me ? { "X-Hakobune-Person": Sign.me.id } : {}), ...headers } });
     if (r.status === 204) return null;
     if (r.status === 401 && Sign.me) Sign.again();      // signed out elsewhere, or too long ago
     if (at !== path && Visit.name && (r.status === 410 || r.status === 403 && !Visit.looking)) Visit.changed(r.status === 410);
     if (r.status === 409 && as === "save") return { stale: await r.json() };
     // a plain sentence, as the desktop app's errors are
-    if (!r.ok) throw (await r.text()).slice(0, 300) || `Hitsu answered ${r.status}`;
+    if (!r.ok) throw (await r.text()).slice(0, 300) || `The server answered ${r.status}`;
     return as === "json" || as === "save" ? r.json() : as === "text" ? r.text() : r.arrayBuffer();
   }
   const file = name => encodeURIComponent(name);
@@ -287,14 +286,14 @@ const Hitsu = (() => {
   function takeIn(r) { const theirs = JSON.parse(r.text), m = Merge.combine(base, lib, theirs); adopt(m.lib); base = theirs; seen = r.seen; return m.clashes.length > 0; }
   return {
     ask,
-    where: async () => { const i = await ask("info"); return `Hitsu ${i.version} (${location.host}), in ${Visit.id ? `${Visit.whose(Visit.name)} library` : i.data}`; },
+    where: async () => { const i = await ask("info"); return `the server at ${location.host}, in ${Visit.id ? `${Visit.whose(Visit.name)} library` : i.data}`; },
     load: async () => { const r = await ask("library"); if (!r) return null; seen = r.seen; base = JSON.parse(r.text); return { lib: JSON.parse(r.text), note: r.note }; },
     // → the name a replaced version is kept under when both sides had changed the same thing, or ""
     save: async () => {
       let clashed = false;
       for (let tries = 0; tries < 6; tries++) {
         const body = JSON.stringify(lib, null, 1);
-        const r = await ask("library", { method: "PUT", body, as: "save", headers: { "Content-Type": "application/json", "X-Hitsu-Seen": seen, "X-Hitsu-Date": today(), "X-Hitsu-Merge": "1", ...(clashed ? { "X-Hitsu-Keep": "1" } : {}) } });
+        const r = await ask("library", { method: "PUT", body, as: "save", headers: { "Content-Type": "application/json", "X-Hakobune-Seen": seen, "X-Hakobune-Date": today(), "X-Hakobune-Merge": "1", ...(clashed ? { "X-Hakobune-Keep": "1" } : {}) } });
         if (!r.stale) { seen = r.seen; base = JSON.parse(body); return r.other; }
         if (takeIn(r.stale)) clashed = true;
       }
@@ -324,7 +323,7 @@ const Hitsu = (() => {
     smallURL: name => "api/v1/" + Visit.path("covers/small/" + file(name)),
   };
 })();
-const Store = H ? Hitsu : T ? {
+const Store = H ? Server : T ? {
   where: () => T.core.invoke("info"),
   load: async () => { const r = await T.core.invoke("load"); return r ? { lib: JSON.parse(r[0]), note: r[1] } : null; },   // note: when an earlier version had to be opened
   save: async lib => { const text = JSON.stringify(lib, null, 1), other = await T.core.invoke("save", { text, date: today() }); Sync.saved(text); return other; },   // → the name of a version something else had saved meanwhile, or ""
@@ -462,19 +461,19 @@ const Others = (() => {
   let busy = false;
   function look() {
     if (!H || unread || busy || document.hidden) return; busy = true;
-    saving = saving.then(async () => { try { await Hitsu.pull(); if (unsaved) persist(); } catch (e) { /* not there now; asked again later */ } finally { busy = false; } });
+    saving = saving.then(async () => { try { await Server.pull(); if (unsaved) persist(); } catch (e) { /* not there now; asked again later */ } finally { busy = false; } });
     return saving;
   }
   return { look, start() { if (!H) return; setInterval(look, 30000); document.addEventListener("visibilitychange", look); } };
 })();
 
-/* ---------- the desktop app's connection to a Hitsu server. The library is always saved here first; then, whenever the
+/* ---------- the desktop app's connection to a server. The library is always saved here first; then, whenever the
    server can be reached, both sides are brought to the same state: what's new there is combined with what's here
    (merge.js), and what's here is sent. base is the library both last agreed on, kept in the data folder, so changes made
    while the server was away, or before the app was closed, are still known as changes. The requests go through the
-   app's own side (core/src/hitsu.rs): this page may only reach a few addresses. ---------- */
+   app's own side (core/src/server.rs): this page may only reach a few addresses. ---------- */
 const Sync = (() => {
-  const NEWEST = 2, ask = (what, args = {}) => T.core.invoke("hitsu", { what, with: args });
+  const NEWEST = 2, ask = (what, args = {}) => T.core.invoke("server", { what, with: args });
   const self = { on: false, url: "", who: "", kind: "off", text: "", waiting: 0, last: "" };
   let base = null, seen = "", gone = new Set(), there = null, text = "", keep = false, clashed = false, running = null, again = false, epoch = 0;
   const pictures = l => new Set(Merge.TABS.flatMap(c => (Array.isArray(l?.[c]) ? l[c] : []).flatMap(i => i ? picturesOf(i) : [])).filter(n => typeof n === "string"));
@@ -491,7 +490,7 @@ const Sync = (() => {
   async function takeIn(first) {
     const mine = epoch, r = await ask("library"); if (mine !== epoch) throw STOPPED;
     if (!r) { base = null; seen = ""; there = null; return; }      // the server was emptied or replaced: it gets everything again
-    const theirs = JSON.parse(r.text); if (theirs.version > NEWEST) throw "the library on Hitsu comes from a newer Hakobune. Update this one first";
+    const theirs = JSON.parse(r.text); if (theirs.version > NEWEST) throw "the library on the server comes from a newer Hakobune. Update this one first";
     const here = new Set(await ask("mine")), want = [...pictures(theirs)].filter(n => !here.has(n));
     if (want.length) await each(want, "fetch_cover", "Getting covers:");      // before the titles, so none shows without its cover
     if (mine !== epoch) throw STOPPED;
@@ -508,7 +507,7 @@ const Sync = (() => {
     const r = await ask("save", { text: body, seen, date: today(), keep }); if (mine !== epoch) throw STOPPED;
     if (r.stale) return false;
     base = now; seen = r.seen; await ask("settle", { text: body, seen });
-    if (clashed && r.other) toast(`Something you changed had also been changed on another device. Yours is saved; the version it replaced is kept on Hitsu as ${r.other}.`, true);
+    if (clashed && r.other) toast(`Something you changed had also been changed on another device. Yours is saved; the version it replaced is kept on the server as ${r.other}.`, true);
     keep = clashed = false; return true;
   }
   async function round(first) {
@@ -531,7 +530,7 @@ const Sync = (() => {
     const mine = epoch;
     return running = (async () => {
       try { do { again = false; await round(first); } while (again && mine === epoch); if (mine === epoch) { self.last = new Date().toISOString(); say("ok"); } }
-      catch (e) { if (mine === epoch) { const t = String(e?.message || e); say(/^Hitsu can't be reached/.test(t) ? "away" : /^Signed out of Hitsu/.test(t) ? "out" : "problem", t); } }
+      catch (e) { if (mine === epoch) { const t = String(e?.message || e); say(/^The server can't be reached/.test(t) ? "away" : /^Signed out of the server/.test(t) ? "out" : "problem", t); } }
       finally { running = null; }
       if (again && mine === epoch && self.kind === "ok") return self.now();
     })();
@@ -541,7 +540,7 @@ const Sync = (() => {
   self.check = url => ask("check", { url });
   // signing in happens in the browser (core/src/signin.rs): signin → the page it opened, signed → who it is, once it's done
   self.signin = url => ask("signin", { url }); self.signed = () => ask("signed"); self.stopSignin = () => ask("signin_stop"); self.signout = url => ask("signout", { url });
-  // signed in again. A connection from before Hitsu had accounts becomes this person's: combined afresh, nothing counts as deleted
+  // signed in again. A connection from before the server had accounts becomes this person's: combined afresh, nothing counts as deleted
   self.back = async () => {
     if ((await ask("state"))?.person?.id) return self.now();
     if (running) { epoch++; await running.catch(() => {}); } epoch++;
@@ -549,7 +548,7 @@ const Sync = (() => {
   };
   self.peek = async url => { const r = await ask("library", { url }); return r && { ...r, lib: JSON.parse(r.text) }; };
   // how: "combine" (same: [[id here, id there]…], pairs that are one and the same copy), "mine" or "theirs". The version that
-  // gives way is kept in Backups here, and on Hitsu as well.
+  // gives way is kept in Backups here, and on the server as well.
   self.connect = async (url, how, found, same = []) => {
     if (running) { epoch++; await running.catch(() => {}); } epoch++;
     await keepHere(); await ask("keep", { text }); if (found) await ask("keep", { text: found.text, theirs: true });
@@ -584,7 +583,7 @@ async function coverURL(name) {
   if (urls.has(name)) return urls.get(name);
   const dir = await coversDir;
   if (dir) { const u = T.core.convertFileSrc(dir + name); urls.set(name, u); return u; }
-  if (H) { const u = Hitsu.coverURL(name); urls.set(name, u); return u; }
+  if (H) { const u = Server.coverURL(name); urls.set(name, u); return u; }
   try {
     const buf = await Store.getCover(name);
     if (!buf) return null;
@@ -648,7 +647,7 @@ function copyURL(name, small, look) {
   const p = (async () => {
     try {
       await smallReady;
-      const dir = await coversDir, kept = small && onDisk.has(name) ? dir ? T.core.convertFileSrc(dir + "small" + dir.slice(-1) + name) : H ? Hitsu.smallURL(name) : "" : "";
+      const dir = await coversDir, kept = small && onDisk.has(name) ? dir ? T.core.convertFileSrc(dir + "small" + dir.slice(-1) + name) : H ? Server.smallURL(name) : "" : "";
       if (kept && !look) return kept;
       const buf = await Store.getCover(name); if (!buf) return null;
       return await bake(async () => {
@@ -1973,7 +1972,7 @@ $("col-toggles").addEventListener("change", e => {
   keepUi(); render(); syncSettings();
 });
 
-/* ---------- connecting to Hitsu: the same few controls in Settings and on the welcome page. An address, then, when both
+/* ---------- connecting to a server: the same few controls in Settings and on the welcome page. An address, then, when both
    sides have titles, what should happen to them; afterwards how the connection is doing. ---------- */
 const plural = (n, one, many = one + "s") => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 const allTitles = l => Merge.TABS.reduce((n, c) => n + (Array.isArray(l?.[c]) ? l[c].length : 0), 0);
@@ -2016,15 +2015,15 @@ const LinkBox = (() => {
     }
     function waitingFor() {
       const at = h("input", { type: "text", readOnly: true, value: asking.open, ariaLabel: "Address to sign in at", onfocus: () => at.select() }), then = asking.then;
-      return [h("p", { className: "hint", textContent: "Hitsu is open in the browser. Sign in there, then press Allow." }),
+      return [h("p", { className: "hint", textContent: "The server's page is open in the browser. Sign in there, then press Allow." }),
         h("div", { className: "row" }, h("button", { type: "button", className: "btn small", textContent: "Open again", onclick: () => go(() => signIn(then)) }), h("button", { type: "button", className: "btn small quiet", textContent: "Cancel", onclick: () => { asking = null; note = ""; Sync.stopSignin(); draw(); } })),
         h("p", { className: "hint", textContent: "Nothing opened? Open this address in a browser on this computer:" }), h("div", { className: "row link-form" }, at)];
     }
     const connect = same => go(async () => { say("Connecting…"); await Sync.connect(url, found ? how : "combine", found, same); found = null; note = ""; });
     function form() {
-      const input = h("input", { type: "text", inputMode: "url", placeholder: "http://192.168.1.10:8550", ariaLabel: "Address of the Hitsu server", autocomplete: "off", spellcheck: false, value: typed }), b = h("button", { type: "button", className: "btn small primary", textContent: "Connect" });
+      const input = h("input", { type: "text", inputMode: "url", placeholder: "http://192.168.1.10:8550", ariaLabel: "Address of the server", autocomplete: "off", spellcheck: false, value: typed }), b = h("button", { type: "button", className: "btn small primary", textContent: "Connect" });
       const run = () => go(async () => {
-        typed = input.value; say("Looking for Hitsu…"); const at = await Sync.check(typed); url = at.url; signed = false;
+        typed = input.value; say("Looking for the server…"); const at = await Sync.check(typed); url = at.url; signed = false;
         if (at.logins) await signIn(look); else await look();
       });
       b.addEventListener("click", run); input.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); run(); } });
@@ -2038,11 +2037,11 @@ const LinkBox = (() => {
         same.append(h("p", { className: "hint" }, `${plural(pairs.length, "title")} ${pairs.length === 1 ? "is" : "are"} on both sides under the same name. Tick what is one and the same copy; the rest stays as two. `, all),
           h("div", { className: "link-pairs" }, ...pairs.map((p, k) => h("label", { className: "check" }, h("input", { type: "checkbox", dataset: { pair: k } }), h("span", {}, p.mine.title, h("small", { textContent: [COLLECTIONS[p.c].label, COLLECTIONS[p.c].sub(p.mine)].filter(Boolean).join(" · ") }))))));
       }
-      return [h("p", { className: "hint", textContent: `Both have titles: ${here.toLocaleString()} on this computer, ${there.toLocaleString()} on Hitsu.` }),
+      return [h("p", { className: "hint", textContent: `Both have titles: ${here.toLocaleString()} on this computer, ${there.toLocaleString()} on the server.` }),
         h("div", { className: "link-opts", role: "radiogroup", ariaLabel: "What happens to the two libraries" },
           option("combine", "Combine them", "Everything from both. Where a title has different details, this computer's stay."),
-          option("mine", "Use this computer's", `Hitsu's ${plural(there, "title")} ${there === 1 ? "is" : "are"} replaced.`),
-          option("theirs", "Use Hitsu's", `The ${plural(here, "title")} on this computer ${here === 1 ? "is" : "are"} replaced.`)),
+          option("mine", "Use this computer's", `The server's ${plural(there, "title")} ${there === 1 ? "is" : "are"} replaced.`),
+          option("theirs", "Use the server's", `The ${plural(here, "title")} on this computer ${here === 1 ? "is" : "are"} replaced.`)),
         same, h("p", { className: "hint", textContent: "Whatever you choose, both libraries are first kept in Backups." }),
         h("div", { className: "row" }, h("button", { type: "button", className: "btn small primary", textContent: "Continue", onclick: () => connect([...same.querySelectorAll("input:checked")].map(c => pairs[c.dataset.pair]).map(p => [p.mine.id, p.theirs.id])) }),
           h("button", { type: "button", className: "btn small quiet", textContent: "Cancel", onclick: () => { found = null; note = ""; if (signed) Sync.signout(url).catch(() => {}); draw(); } }))];
@@ -2068,27 +2067,27 @@ const LinkBox = (() => {
   let was = "";
   Sync.draw = () => {
     const now = JSON.stringify([Sync.on, Sync.who, Sync.kind, Sync.text, Sync.waiting]); if (now === was) return; was = now;
-    $("sync-box").hidden = !Sync.on; if (Sync.on) { const [head, words] = states(); $("sync").textContent = `Hitsu: ${head[0].toLowerCase() + head.slice(1)}`; $("sync").title = [Sync.url, words].filter(Boolean).join("\n"); $("sync-box").dataset.kind = Sync.kind; }
+    $("sync-box").hidden = !Sync.on; if (Sync.on) { const [head, words] = states(); $("sync").textContent = `Server: ${head[0].toLowerCase() + head.slice(1)}`; $("sync").title = [Sync.url, words].filter(Boolean).join("\n"); $("sync-box").dataset.kind = Sync.kind; }
     for (const b of boxes) b.state();
   };
   $("sync").addEventListener("click", () => openSettings("library"));
-  // on Hitsu itself: how other devices get here
-  const others = () => [h("p", { className: "hint" }, "This library is on the Hitsu server at ", h("b", { className: "link-at", textContent: location.origin }), ". Changes made on one device show up on the others within half a minute."),
+  // on the server itself: how other devices get here
+  const others = () => [h("p", { className: "hint" }, "This library is on the server at ", h("b", { className: "link-at", textContent: location.origin }), ". Changes made on one device show up on the others within half a minute."),
     h("ul", { className: "plain" }, h("li", {}, h("b", { textContent: "Phone or tablet: " }), "open that address in its browser, then choose “Add to Home Screen”."), h("li", {}, h("b", { textContent: "Computer: " }), "open it in any browser, or connect the Hakobune app under Settings, Library. The app keeps a full copy and works without the server too."))];
   return { mount, others };
 })();
-if (T) { $("hitsu-h").textContent = "Sync with Hitsu"; LinkBox.mount($("hitsu-set")); $("hitsu-set").before(h("p", { className: "hint", textContent: "Hitsu is Hakobune's server for the home network. Connected to it, this computer, a phone and other computers share one library, and a full copy stays here." })); }
-else if (H) { $("hitsu-h").textContent = "Other devices"; $("hitsu-set").append(...LinkBox.others()); }
-else { $("hitsu-h").hidden = $("hitsu-set").hidden = true; }
+if (T) { $("server-h").textContent = "Connect to a server"; LinkBox.mount($("server-set")); $("server-set").before(h("p", { className: "hint", textContent: "A Hakobune server runs on a NAS or any computer at home that stays on. Connected to it, this computer, a phone and other computers share one library, and a full copy stays here." })); }
+else if (H) { $("server-h").textContent = "Other devices"; $("server-set").append(...LinkBox.others()); }
+else { $("server-h").hidden = $("server-set").hidden = true; }
 
-/* ---------- signing in, on Hitsu only: a page over everything until the server knows who this is. The first visitor of a
-   new Hitsu makes the first account; an invite link (#invite=…) leads to choosing a password. The page itself holds
+/* ---------- signing in, on the server only: a page over everything until the server knows who this is. The first visitor of a
+   new server makes the first account; an invite link (#invite=…) leads to choosing a password. The page itself holds
    nothing secret: the library only comes once the server says yes. ---------- */
 const Sign = (() => {
   const dlg = $("sign"), form = $("sign-form"), self = { me: null, passwords: true, oidc: null, url: null }, behind = () => document.querySelectorAll("body > header, body > main, body > aside, body > footer");
   const post = async (path, body) => {
-    let r; try { r = await fetch("api/v1/" + path, { method: "POST", headers: { "X-Hitsu": "1", "Content-Type": "application/json" }, body: JSON.stringify(body) }); } catch (e) { throw "Hitsu can't be reached. Try again in a moment."; }
-    if (!r.ok) throw (await r.text()).slice(0, 300) || `Hitsu answered ${r.status}`; return r.status === 204 ? null : r.json();
+    let r; try { r = await fetch("api/v1/" + path, { method: "POST", headers: { "X-Hakobune": "1", "Content-Type": "application/json" }, body: JSON.stringify(body) }); } catch (e) { throw "The server can't be reached. Try again in a moment."; }
+    if (!r.ok) throw (await r.text()).slice(0, 300) || `The server answered ${r.status}`; return r.status === 204 ? null : r.json();
   };
   const field = (label, name, props) => h("label", { className: "sign-field" }, h("span", { textContent: label }), h("input", { name, required: true, spellcheck: false, autocapitalize: "none", ...props }));
   const user = props => field("Username", "username", { type: "text", autocomplete: "username", maxLength: 40, ...props });
@@ -2101,13 +2100,13 @@ const Sign = (() => {
     if ("again" in v && v.password !== v.again) return no(form.elements.again, "The two passwords aren't the same.");
     return v;
   }
-  // the way through the OIDC provider: this page (or a tab next to it) goes there and comes back signed in. Hitsu is only
+  // the way through the OIDC provider: this page (or a tab next to it) goes there and comes back signed in. The server is only
   // known there by its own address, so the way starts from that one.
   async function through(body, tab) {
-    if (location.origin !== self.oidc.url) { if (body.for === "link") throw `Open Hitsu at ${self.oidc.url} to do that.`; (tab || window).location.href = self.oidc.url + "/" + (location.hash || app?.hash || ""); return; }
+    if (location.origin !== self.oidc.url) { if (body.for === "link") throw `Open Hakobune at ${self.oidc.url} to do that.`; (tab || window).location.href = self.oidc.url + "/" + (location.hash || app?.hash || ""); return; }
     try { (tab || window).location.href = (await post("oidc/start", body)).url; } catch (e) { tab?.close(); throw e; }
   }
-  const SAID = { failed: () => `Signing in with ${self.oidc?.name || "OIDC"} didn't work. Try again; Hitsu's log says why.`, cancelled: () => "The sign-in was cancelled.", unknown: () => `That ${self.oidc?.name || "OIDC"} login has no account on this Hitsu. Ask its admin for an invite link.`, taken: () => `That ${self.oidc?.name || "OIDC"} login belongs to another account, or the link was used already.`, linked: () => `Connected. You can sign in with ${self.oidc?.name || "OIDC"} from now on.` };
+  const SAID = { failed: () => `Signing in with ${self.oidc?.name || "OIDC"} didn't work. Try again; the server's log says why.`, cancelled: () => "The sign-in was cancelled.", unknown: () => `That ${self.oidc?.name || "OIDC"} login has no account on this server. Ask its admin for an invite link.`, taken: () => `That ${self.oidc?.name || "OIDC"} login belongs to another account, or the link was used already.`, linked: () => `Connected. You can sign in with ${self.oidc?.name || "OIDC"} from now on.` };
   // the desktop app opened this page to be signed in (#app=…, core/src/signin.rs): kept until it's answered, also on the
   // way through the provider. The answer goes to the app on this same computer, and only it can use the code.
   let app = null;
@@ -2118,7 +2117,7 @@ const Sign = (() => {
   function allow() {
     $("welcome").close(); const b = (text, run) => h("button", { type: "button", className: "btn", textContent: text, onclick: run });
     show("Connect Hakobune", `The Hakobune app on ${app.name} asks for this library. It can then read and change everything in it, until it's signed out in Settings, Account.`, [h("p", {}, "Signed in as ", h("b", { textContent: self.me.name }), ".")], "Allow",
-      async () => answer("code=" + (await Hitsu.ask("account/apps", { method: "POST", body: JSON.stringify({ challenge: app.challenge, name: app.name }) })).code), null,
+      async () => answer("code=" + (await Server.ask("account/apps", { method: "POST", body: JSON.stringify({ challenge: app.challenge, name: app.name }) })).code), null,
       h("div", { className: "sign-more" }, b("Cancel", () => answer("error=cancelled")), b("Use another account", self.out)));
     return never;
   }
@@ -2159,7 +2158,7 @@ const Sign = (() => {
   self.start = async () => {
     if (!H) return; document.body.classList.add("unsigned"); addEventListener("hashchange", () => { if (/^#(invite|app)=/.test(location.hash)) location.reload(); }); app = asked();
     const open = () => document.body.classList.remove("unsigned"), code = /^#invite=([\w-]+)/.exec(location.hash)?.[1], word = /^#oidc=(\w+)/.exec(location.hash)?.[1];
-    let s; for (;;) { try { s = learn(await state()); break; } catch (e) { open(); show("Hitsu isn't answering", String(e?.message || e), [], "Try again", async () => {}); await new Promise(ok => { form.onsubmit = e => { e.preventDefault(); ok(); }; }); } }
+    let s; for (;;) { try { s = learn(await state()); break; } catch (e) { open(); show("The server isn't answering", String(e?.message || e), [], "Try again", async () => {}); await new Promise(ok => { form.onsubmit = e => { e.preventDefault(); ok(); }; }); } }
     const said = Object.hasOwn(SAID, word || "") ? SAID[word]() : ""; if (word) history.replaceState(null, "", location.pathname);
     // someone new makes their account as the first step of the welcome page, and goes on from there
     const begin = async (name, make, other) => {
@@ -2171,7 +2170,7 @@ const Sign = (() => {
       try {
         const who = await post("session/invite", { code }), use = v => post("session/invite", { code, password: v.password }); if (who.new || !self.passwords) return begin(who.name, use, { for: "invite", code });
         show(`Hello, ${who.name}`, "Choose a new password. Everything else that is signed in to this account gets signed out.", [user({ value: who.name, readOnly: true }), ...fresh()], "Save the password", use);
-      } catch (e) { show("This link doesn't work", String(e?.message || e), [], "Go to Hitsu", async () => {}); }
+      } catch (e) { show("This link doesn't work", String(e?.message || e), [], "Go to Hakobune", async () => {}); }
       open(); return never;
     }
     if (!s.person) { signIn(app ? `This connects the Hakobune app on ${app.name}.` : ""); if (said) form.querySelector(".sign-note").textContent = said; open(); return never; }
@@ -2192,11 +2191,11 @@ const Sign = (() => {
     signIn(unsaved ? "You were signed out. The changes on this page are saved once you're back." : "You were signed out.", { value: self.me.name }, back, aside);
   };
   Object.assign(self, { values, user, fresh, or, through });
-  self.out = async () => { await saving.catch(() => {}); await Hitsu.ask("session", { method: "DELETE" }); self.me = null; enter(); };
+  self.out = async () => { await saving.catch(() => {}); await Server.ask("session", { method: "DELETE" }); self.me = null; enter(); };
   return self;
 })();
 
-/* ---------- Settings, Account and People, on Hitsu only. ---------- */
+/* ---------- Settings, Account and People, on the server only. ---------- */
 const Account = (() => {
   const line = (title, words, ...buttons) => h("li", {}, h("div", {}, h("b", { textContent: title }), h("small", { textContent: words })), ...buttons);
   const btn = (text, run, kind = "") => h("button", { type: "button", className: `btn small ${kind}`, textContent: text, onclick: run });
@@ -2221,7 +2220,7 @@ const Account = (() => {
   // who may open this library, and whose are open to this person
   function sharing({ to, from }, again) {
     const n = note(), name = input({ type: "text", placeholder: "Username", ariaLabel: "Username of the person to share with", maxLength: 40, autocomplete: "off" }), may = (edit, props) => h("select", props, ...MAY.map(([v, t]) => h("option", { value: v, textContent: t, selected: !!v === edit })));
-    const act = async run => { try { await run(); await again(); } catch (e) { say(n, String(e), true); } }, post = (name, edit) => Hitsu.ask("account/shares", { method: "POST", body: JSON.stringify({ name, edit }) }), end = (side, s) => () => act(async () => { await Hitsu.ask(`account/shares/${side}/${s.id}`, { method: "DELETE" }); if (side === "from") { if (s.id === Visit.id) await Visit.leave(); Visit.others = Visit.others.filter(o => o.id !== s.id); } });
+    const act = async run => { try { await run(); await again(); } catch (e) { say(n, String(e), true); } }, post = (name, edit) => Server.ask("account/shares", { method: "POST", body: JSON.stringify({ name, edit }) }), end = (side, s) => () => act(async () => { await Server.ask(`account/shares/${side}/${s.id}`, { method: "DELETE" }); if (side === "from") { if (s.id === Visit.id) await Visit.leave(); Visit.others = Visit.others.filter(o => o.id !== s.id); } });
     const pick = may(false, { ariaLabel: "What they can do" }), add = () => name.value.trim() ? act(() => post(name.value, !!pick.value)) : name.focus();
     return [h("h3", { textContent: "Share your library" }), h("p", { className: "hint", textContent: "Somebody with an account here can open it next to their own. They see all of it, with prices, loans and notes." }),
       to.length && h("ul", { className: "rows" }, ...to.map(s => line(s.name, "", may(s.edit, { ariaLabel: `What ${s.name} can do`, onchange: e => act(() => post(s.name, !!e.target.value)) }), sure("Stop", "Stop sharing?", end("to", s))))),
@@ -2229,15 +2228,15 @@ const Account = (() => {
       ...(from.length ? [h("h3", { textContent: "Shared with you" }), h("ul", { className: "rows" }, ...from.map(s => line(`${Visit.whose(s.name)} library`, s.edit ? "You can change it" : "You can look at it", s.id === Visit.id ? btn("Close", () => Visit.go("")) : btn("Open", () => Visit.go(s.id)), sure("Leave", "Leave?", end("from", s)))))] : [])];
   }
   async function account(box) {
-    const [a, shares] = await Promise.all([Hitsu.ask("account"), Hitsu.ask("account/shares")]), again = () => draw("account"), pass = note(), tok = note(), oid = note(), by = Sign.oidc?.name;
+    const [a, shares] = await Promise.all([Server.ask("account"), Server.ask("account/shares")]), again = () => draw("account"), pass = note(), tok = note(), oid = note(), by = Sign.oidc?.name;
     const old = input({ type: "password", placeholder: "Current password", ariaLabel: "Current password", autocomplete: "current-password" }), now = input({ type: "password", placeholder: "New password", ariaLabel: "New password", autocomplete: "new-password" }), twice = input({ type: "password", placeholder: "New password again", ariaLabel: "New password again", autocomplete: "new-password" });
-    const change = async () => { if (now.value.length < 8) return say(pass, "The password needs at least 8 characters.", true); if (now.value !== twice.value) return say(pass, "The two new passwords aren't the same.", true); try { await Hitsu.ask("account/password", { method: "PUT", body: JSON.stringify({ old: old.value, new: now.value }) }); old.value = now.value = ""; await again(); toast("Password changed. Your other browsers and desktop apps are signed out."); } catch (e) { say(pass, String(e), true); } };
+    const change = async () => { if (now.value.length < 8) return say(pass, "The password needs at least 8 characters.", true); if (now.value !== twice.value) return say(pass, "The two new passwords aren't the same.", true); try { await Server.ask("account/password", { method: "PUT", body: JSON.stringify({ old: old.value, new: now.value }) }); old.value = now.value = ""; await again(); toast("Password changed. Your other browsers and desktop apps are signed out."); } catch (e) { say(pass, String(e), true); } };
     const name = input({ type: "text", placeholder: "What it's for", ariaLabel: "What the token is for", maxLength: 60, autocomplete: "off" });
-    const make = async () => { if (!name.value.trim()) return name.focus(); try { const r = await Hitsu.ask("account/tokens", { method: "POST", body: JSON.stringify({ name: name.value }) }); made = { tab: "account", words: `The token for ${name.value.trim()}. It's shown only now, so copy it.`, value: r.token }; await again(); } catch (e) { say(tok, String(e), true); } };
-    const drop = d => async () => { await Hitsu.ask("account/devices/" + d.id, { method: "DELETE" }); again(); }, apps = a.tokens.filter(t => t.desktop), tokens = a.tokens.filter(t => !t.desktop);
+    const make = async () => { if (!name.value.trim()) return name.focus(); try { const r = await Server.ask("account/tokens", { method: "POST", body: JSON.stringify({ name: name.value }) }); made = { tab: "account", words: `The token for ${name.value.trim()}. It's shown only now, so copy it.`, value: r.token }; await again(); } catch (e) { say(tok, String(e), true); } };
+    const drop = d => async () => { await Server.ask("account/devices/" + d.id, { method: "DELETE" }); again(); }, apps = a.tokens.filter(t => t.desktop), tokens = a.tokens.filter(t => !t.desktop);
     const proof = Sign.passwords && a.password && input({ type: "password", placeholder: "Current password", ariaLabel: `Current password, to connect ${by}`, autocomplete: "current-password" });
     const connect = async () => { if (proof && !proof.value) return proof.focus(); try { await saving.catch(() => {}); await Sign.through({ for: "link", password: proof ? proof.value : "" }); } catch (e) { say(oid, String(e?.message || e), true); } };
-    const apart = async () => { try { await Hitsu.ask("account/oidc", { method: "DELETE" }); await again(); } catch (e) { say(oid, String(e), true); } };
+    const apart = async () => { try { await Server.ask("account/oidc", { method: "DELETE" }); await again(); } catch (e) { say(oid, String(e), true); } };
     const other = !by ? [] : [h("h3", { textContent: by }), !a.oidc && proof && h("p", { className: "hint", textContent: `Connect your ${by} login to sign in with it as well.` }), a.oidc ? h("div", { className: "me" }, h("p", { textContent: `Connected. Signing in with ${by} opens this account.` }), Sign.passwords && a.password && sure("Disconnect", "Disconnect?", apart)) : enter(h("div", { className: "row link-form" }, proof || h("p", { className: "hint", textContent: `Connect your ${by} login to sign in with it.` }), btn("Connect", connect)), connect), oid];
     const words = Sign.passwords ? [h("h3", { textContent: "Password" }), enter(h("div", { className: "row link-form" }, h("input", { type: "text", autocomplete: "username", value: a.name, hidden: true }), a.password && old, now, twice, btn("Change", change, "primary")), change), pass] : [];
     box.replaceChildren(h("h3", { textContent: "Signed in" }), h("div", { className: "me" }, h("p", {}, h("b", { textContent: a.name }), a.admin ? " · admin" : ""), btn("Sign out", Sign.out)),
@@ -2248,15 +2247,15 @@ const Account = (() => {
       tokens.length && h("ul", { className: "rows" }, ...tokens.map(t => line(t.name, `Used ${day(t.seen)}`, sure("Remove", "Remove for good?", drop(t))))), enter(h("div", { className: "row link-form" }, name, btn("Make a token", make)), make), tok);
   }
   async function people(box) {
-    const all = await Hitsu.ask("people"), again = () => draw("people"), n = note(), name = input({ type: "text", placeholder: "Username", ariaLabel: "Username of the new person", maxLength: 40, autocomplete: "off" });
+    const all = await Server.ask("people"), again = () => draw("people"), n = note(), name = input({ type: "text", placeholder: "Username", ariaLabel: "Username of the new person", maxLength: 40, autocomplete: "off" });
     const link = (who, code, isNew) => { made = { tab: "people", words: `Send this link to ${who}. It opens a page to ${Sign.passwords ? `choose ${isNew ? "a" : "a new"} password` : `sign in with ${Sign.oidc.name}`}, works once, and ends after 7 days.`, value: invite(code) }; };
-    const add = async () => { if (!name.value.trim()) return name.focus(); try { const r = await Hitsu.ask("people", { method: "POST", body: JSON.stringify({ name: name.value }) }); link(name.value.trim(), r.code, true); await again(); } catch (e) { say(n, String(e), true); } };
+    const add = async () => { if (!name.value.trim()) return name.focus(); try { const r = await Server.ask("people", { method: "POST", body: JSON.stringify({ name: name.value }) }); link(name.value.trim(), r.code, true); await again(); } catch (e) { say(n, String(e), true); } };
     const act = run => async () => { try { await run(); await again(); } catch (e) { say(n, String(e), true); } };
     box.replaceChildren(h("h3", { textContent: "People" }), h("p", { className: "hint", textContent: "Everyone here has a library of their own. The others see it only when its owner shares it." }), made?.tab === "people" && once(made.words, made.value),
       h("ul", { className: "rows" }, ...all.map(p => { const me = p.id === Sign.me.id; return line(p.name, [me && "You", p.admin && "Admin", !p.ready && (p.invited ? "Hasn't used the invite link yet" : "The invite link is too old")].filter(Boolean).join(" · ") || "Member",
-        !me && btn(p.ready && Sign.passwords ? "New password link" : "New invite link", act(async () => link(p.name, (await Hitsu.ask(`people/${p.id}/invite`, { method: "POST" })).code, !p.ready))),
-        !me && btn(p.admin ? "Make member" : "Make admin", act(() => Hitsu.ask("people/" + p.id, { method: "PUT", body: JSON.stringify({ admin: !p.admin }) }))),
-        !me && !p.first && sure("Remove", "Remove?", act(() => Hitsu.ask("people/" + p.id, { method: "DELETE" })))); })),
+        !me && btn(p.ready && Sign.passwords ? "New password link" : "New invite link", act(async () => link(p.name, (await Server.ask(`people/${p.id}/invite`, { method: "POST" })).code, !p.ready))),
+        !me && btn(p.admin ? "Make member" : "Make admin", act(() => Server.ask("people/" + p.id, { method: "PUT", body: JSON.stringify({ admin: !p.admin }) }))),
+        !me && !p.first && sure("Remove", "Remove?", act(() => Server.ask("people/" + p.id, { method: "DELETE" })))); })),
       h("h3", { textContent: "Add someone" }), enter(h("div", { className: "row link-form" }, name, btn("Add", add, "primary")), add), n, h("p", { className: "hint", textContent: "When an account is removed, its library stays on the server, in the folder people." }));
   }
   const pages = { account, people };
@@ -2273,7 +2272,7 @@ const Welcome = (() => {
   const dlg = $("welcome"), body = $("welcome-body"), behind = () => document.querySelectorAll("body > header, body > main, body > aside, body > footer"); let at = 0;
   const p = (...kids) => h("p", {}, ...kids), draw = {};
   const press = (label, on, run) => { const b = h("button", { type: "button", className: "choice", textContent: label, onclick: () => run(b) }); b.setAttribute("aria-pressed", String(on)); return b; };
-  // on Hitsu it begins with the account; afterwards this step only says whose it is
+  // on the server it begins with the account; afterwards this step only says whose it is
   let making = null;
   draw.account = () => {
     if (Sign.me) return ["Your account", p("Signed in as ", h("b", { textContent: Sign.me.name }), "."), h("p", { className: "hint", textContent: "The password, signed-in devices and tokens are in Settings, Account." })];
@@ -2313,7 +2312,7 @@ const Welcome = (() => {
   draw.sync = () => {
     if (H) return ["Your other devices", ...LinkBox.others(), Sign.me?.admin && h("p", { className: "hint", textContent: "For somebody else in the house, make an account in Settings, People. Each account has a library of its own." })];
     const box = h("div", { className: "link-box" }); setTimeout(() => LinkBox.mount(box), 0);
-    return ["Share it with other devices", p("Hitsu is Hakobune's own server, for a NAS or any computer that stays on. Connected to it, a phone and other computers use the same library, and a full copy stays on this one."),
+    return ["Share it with other devices", p("A Hakobune server runs on a NAS or any computer that stays on. Connected to it, a phone and other computers use the same library, and a full copy stays on this one."),
       p("No server? Leave this empty. Nothing is missing without it, and it can be connected later in Settings."), T ? box : h("p", { className: "hint", textContent: "Connecting works in the desktop app." })];
   };
   draw.library = () => {
@@ -2377,9 +2376,9 @@ const Welcome = (() => {
       else if (known(i.value) && !i.valueCur) i.valueCur = ui.money.cur;
     }
   } catch (e) { unread = String(e.message || e); toast("Couldn't open the library, so nothing will be saved until it can be: " + unread, true); }
-  try { $("where").textContent = "Saved in " + await Store.where(); } catch (e) {}
-  const number = T ? await T.app.getVersion().catch(() => "") : H ? document.querySelector('meta[name="hakobune"]')?.content || "" : "browser preview", version = number + " " + STAGE; Updates.start(number); if (!unread) Sync.start().then(Trash.start); $("version-t").textContent = version;
-  try { $("about").textContent = `Version ${version}. Your library and covers live in the data folder${T ? "" : H ? " on the Hitsu server" : " of this browser"}: ${$("where").textContent.replace(/^Saved in /, "")}`; } catch (e) {}
+  try { $("where").textContent = (H ? "Saved on " : "Saved in ") + await Store.where(); } catch (e) {}
+  const number = T ? await T.app.getVersion().catch(() => "") : H ? H : "browser preview", version = number + " " + STAGE; Updates.start(number); if (!unread) Sync.start().then(Trash.start); $("version-t").textContent = version;
+  try { $("about").textContent = `Version ${version}. Your library and covers live ${H ? "on " : `in the data folder${T ? "" : " of this browser"}: `}${$("where").textContent.replace(/^Saved (in|on) /, "")}`; } catch (e) {}
   if (ui.money.ratesOn !== today()) refreshRates().then(ok => ok && render());   // once a day, for the conversions
   Others.start(); if (!Visit.id) { PriceUpdates.start(); setTimeout(announceTargets, 1500); setTimeout(Loans.announce, 5000); }      // the owner is told these
   if (ui.hiddenCols.includes(ui.col)) ui.col = Object.keys(COLLECTIONS).find(c => !ui.hiddenCols.includes(c)) || "games";
@@ -3686,7 +3685,7 @@ const PriceUpdates = (() => {
     }
     running = false;
     if (done) { ui.money.autoOn = today(); keepUi(); await persist(); render(); announceTargets(); }
-    try { $("where").textContent = "Saved in " + await Store.where(); } catch (e) {}
+    try { $("where").textContent = (H ? "Saved on " : "Saved in ") + await Store.where(); } catch (e) {}
     if (done || failed) toast([done && `Current values updated for ${done}`, failed && `${failed} couldn't be updated (${firstErr})`].filter(Boolean).join(" · "), !done);
   }
   return {
