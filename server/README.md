@@ -12,8 +12,8 @@ macOS and Linux. Until 0.19.0 it was called Hitsu; see [Coming from Hitsu](#comi
   Authelia, Keycloak, Pocket ID and others)
 - Share a library with somebody else who has an account, to look at or to change
 - The whole Hakobune interface in a browser: look-ups, barcodes, all views, stats and themes
-- The desktop app connects to it under Settings → Library, keeps a
-  full copy and sends its changes when the server can be reached. Update both at the same time
+- The desktop app connects to it under Settings → Library, keeps a full copy and sends its changes when the server can be
+  reached. Update both at the same time
 - The same data folder as the desktop app (`library.json`, `covers/`, `Backups/`): copy the folder to move a library either way
 - One program with the interface built in, or a Docker image of about 20 MB that runs as user 1000
 - Changes from two devices are combined; when both changed the same thing, the replaced version is kept in `Backups`
