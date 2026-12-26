@@ -22,7 +22,7 @@ Depends: libc6 (>= 2.34), libgcc-s1, passwd
 Conflicts: hitsu
 Replaces: hitsu
 Description: Self-hosted server of Hakobune
- Keeps a Hakobune library on a computer at home and serves it to every
+ Keeps a Hakobune library in one place and serves it to every
  browser and Hakobune app on the network.
 X
 cat > "$t/deb/DEBIAN/postinst" <<'X'

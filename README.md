@@ -3,7 +3,7 @@
 # Hakobune (箱舟)
 
 A free app for cataloguing what's on your shelves: games, consoles, movies and TV, music, books and graphic novels.
-For Windows, macOS and Linux, and as a [server](#server) for every browser at home.
+For Windows, macOS and Linux, and as a [server](#server) for every browser.
 
 <p>
 	<img src="docs/screenshots/wall.png" width="32%" alt="Wall">
@@ -56,7 +56,7 @@ Download the newest version from the [Releases page](../../releases).
 
 ## Server
 
-Hakobune also runs as a server, on a NAS or any computer at home that stays on. It keeps the library there and serves Hakobune
+Hakobune also runs as a server, on a NAS or any computer that stays on. It keeps the library there and serves Hakobune
 to every browser on your network, phones included. The desktop app connects to it under Settings → Library and keeps a full
 copy, so it works without the server too. Each person has an account and a library of their own, and can share it with
 somebody else there.

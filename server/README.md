@@ -1,6 +1,6 @@
 # Hakobune's server
 
-Keeps a library on a computer at home and serves [Hakobune](../README.md) to every browser on your network. For Docker, Windows,
+Keeps a library in one place and serves [Hakobune](../README.md) to every browser. For Docker, Windows,
 macOS and Linux. Until 0.19.0 it was called Hitsu; see [Coming from Hitsu](#coming-from-hitsu).
 
 > **It's in pre-alpha.** Everything needs a login, but it hasn't been tried by many yet: the home network or a VPN is
