@@ -7,6 +7,8 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ## Unreleased
 
+## 0.19.1 pre-alpha (2026-12-26)
+
 ### Changed
 - Settings: the server isn't described as something for home only.
 
