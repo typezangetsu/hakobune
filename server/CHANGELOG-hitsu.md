@@ -1,17 +1,6 @@
-# Changelog
+# Changelog of Hitsu
 
-Hitsu, the self-hosted server for Hakobune. Its own version numbers, `0.x.y` like Hakobune's; each release names the
-Hakobune version it serves. `0.x.y` through pre-alpha and beta, `1.0.0` when it's ready for everyone: the middle number goes
-up for something new or changed, the last for fixes and packaging.
-
-## Unreleased
-
-### Added
-- **Sharing a library.** Settings, Account: type a username and choose whether they can look or can change it. They open it from
-  the menu next to Collection, and their own stays separate. Either side can end it, at once.
-
-### Fixed
-- Adding a title: the cursor no longer jumps to Title when another field is in use already.
+The server's versions from when it was a project of its own. It's part of Hakobune since 0.19.0: see [CHANGELOG.md](../CHANGELOG.md).
 
 ## 0.3.1 pre-alpha (2026-12-26)
 

@@ -9,5 +9,5 @@ body:
     attributes: {label: Version, description: "Bottom right corner of the app, e.g. 0.14.0 pre-alpha"}
     validations: {required: true}
   - type: dropdown
-    attributes: {label: System, options: [Windows, macOS, Linux]}
+    attributes: {label: System, options: [Windows, macOS, Linux, Server (Docker), Server (program or package)]}
     validations: {required: true}

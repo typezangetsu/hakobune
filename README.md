@@ -2,8 +2,8 @@
 
 # Hakobune (箱舟)
 
-A free desktop app for cataloguing what's on your shelves: games, consoles, movies and TV, music, books and graphic novels.
-For Windows, macOS and Linux.
+A free app for cataloguing what's on your shelves: games, consoles, movies and TV, music, books and graphic novels.
+For Windows, macOS and Linux, and as a [server](#server) for every browser at home.
 
 <p>
 	<img src="docs/screenshots/wall.png" width="32%" alt="Wall">
@@ -35,7 +35,7 @@ For Windows, macOS and Linux.
 - Your own photos next to the cover: manual, poster, map, damage…
 - Import from CSV, PriceCharting and GAMEYE; export everything with covers
 - Themes: Hakobune, Washi (light), Sumi, Yoru, Tsubaki and Cyberpunk, or your own CSS theme
-- Connects to a [Hitsu](#hitsu-self-hosted-server) server, so a phone and other computers share the same library
+- Connects to a [server](#server) of your own, so a phone and other computers share the same library
 - Works offline; the library is one folder you can move, back up or hand over
 
 ## Installation
@@ -54,12 +54,27 @@ Download the newest version from the [Releases page](../../releases).
   - Arch, CachyOS, EndeavourOS, Manjaro: the `.pkg.tar.zst` from the release (`sudo pacman -U` it), or build it with `packaging/arch/PKGBUILD`.
   - Anything else: the `.AppImage` runs as is.
 
-## Hitsu (self-hosted server)
+## Server
 
-[Hitsu](https://github.com/typezangetsu/hitsu) (櫃, "chest") keeps your library on a computer at home and serves Hakobune to
-every browser on your network. The desktop app connects to it under Settings → Library and keeps a full copy, so it works
-without the server too. Each person has an account and a library of their own, and can share
-it with somebody else there. Hitsu is in pre-alpha as well.
+Hakobune also runs as a server, on a NAS or any computer at home that stays on. It keeps the library there and serves Hakobune
+to every browser on your network, phones included. The desktop app connects to it under Settings → Library and keeps a full
+copy, so it works without the server too. Each person has an account and a library of their own, and can share it with
+somebody else there.
+
+```yaml
+services:
+  hakobune:
+    image: ghcr.io/typezangetsu/hakobune:latest
+    container_name: hakobune
+    restart: unless-stopped
+    ports:
+      - "8550:8550"
+    volumes:
+      - ./data:/data   # give this folder to user 1000
+```
+
+Then open `http://<the computer's address>:8550` right away: whoever comes first makes the first account and becomes the admin.
+Without Docker, settings, signing in with OIDC, and moving from Hitsu, its earlier name: [server/README.md](server/README.md).
 
 ## Contributing
 

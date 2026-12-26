@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The version number lives in src-tauri/Cargo.toml; the app, the installers and the packages take it from there, and the
-shared core (core/) is set to the same number. Hitsu has its own repository and numbers.
+shared core (core/) and the server (server/) are set to the same number.
 
   tools/version.py           print it
   tools/version.py 0.6.0     start a release: set it, and turn "Unreleased" in CHANGELOG.md into this version, dated today
@@ -24,10 +24,10 @@ if not rest.split("\n## ", 1)[0].strip():
     sys.exit("CHANGELOG.md has nothing under Unreleased")
 stage = re.search(r'STAGE = "(.*?)"', app.read_text())[1]
 log.write_text(f"{head}## Unreleased\n\n## {new} {stage} ({datetime.date.today()})\n{rest}")
-# the desktop app and the shared core carry the same number
-for manifest in (cargo, root / "core/Cargo.toml"):
+# the desktop app, the shared core and the server carry the same number
+for manifest in (cargo, root / "core/Cargo.toml", root / "server/Cargo.toml"):
     manifest.write_text(re.sub(r'^version = ".+?"', f'version = "{new}"', manifest.read_text(), count=1, flags=re.M))
-for lock in (root / "src-tauri/Cargo.lock", root / "core/Cargo.lock"):
+for lock in (root / "src-tauri/Cargo.lock", root / "core/Cargo.lock", root / "server/Cargo.lock"):
     if lock.exists():
-        lock.write_text(re.sub(r'(name = "(?:hakobune|hakobune-core)"\nversion = )".+?"', rf'\1"{new}"', lock.read_text()))
+        lock.write_text(re.sub(r'(name = "(?:hakobune|hakobune-core|hakobune-server)"\nversion = )".+?"', rf'\1"{new}"', lock.read_text()))
 print(f"{now} → {new}")

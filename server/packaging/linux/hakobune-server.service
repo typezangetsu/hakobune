@@ -1,16 +1,16 @@
 [Unit]
-Description=Hitsu, the self-hosted server for Hakobune
+Description=Hakobune's server
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-User=hitsu
-Group=hitsu
-StateDirectory=hitsu
+User=hakobune-server
+Group=hakobune-server
+StateDirectory=hakobune-server
 StateDirectoryMode=0750
-Environment=HITSU_DATA=/var/lib/hitsu
-EnvironmentFile=-/etc/hitsu.conf
-ExecStart=/usr/bin/hitsu
+Environment=HAKOBUNE_DATA=/var/lib/hakobune-server
+EnvironmentFile=-/etc/hakobune-server.conf
+ExecStart=/usr/bin/hakobune-server
 Restart=on-failure
 NoNewPrivileges=yes
 ProtectSystem=strict

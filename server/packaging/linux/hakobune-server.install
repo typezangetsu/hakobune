@@ -1,0 +1,6 @@
+post_install() {
+  echo "Start Hakobune with: sudo systemctl enable --now hakobune-server   (then http://<this computer's address>:8550)"
+  echo "Whoever opens it first makes the first account and becomes its admin, so do that right away."
+}
+post_upgrade() { systemctl try-restart hakobune-server.service 2>/dev/null || true; }
+pre_remove() { systemctl disable --now hakobune-server.service 2>/dev/null || true; }

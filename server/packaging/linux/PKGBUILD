@@ -1,21 +1,24 @@
 # Made from the Linux program of a release; see make.sh, which fills in the version.
-pkgname=hitsu
+pkgname=hakobune-server
 pkgver=0
 pkgrel=1
-pkgdesc="Self-hosted server for Hakobune, the catalogue for games, consoles, films, music and books"
-url="https://github.com/typezangetsu/hitsu"
+pkgdesc="Self-hosted server of Hakobune, the catalogue for games, consoles, films, music and books"
+url="https://github.com/typezangetsu/hakobune"
 arch=(x86_64)
 license=(GPL-3.0-only)
 depends=(glibc gcc-libs)
-backup=(etc/hitsu.conf)
-install=hitsu.install
+backup=(etc/hakobune-server.conf)
+install=hakobune-server.install
+# the server's name before 0.19.0
+replaces=(hitsu)
+conflicts=(hitsu)
 options=(!strip !debug)
-source=(hitsu hitsu.service sysusers.conf hitsu.conf)
+source=(hakobune-server hakobune-server.service sysusers.conf hakobune-server.conf)
 sha256sums=(SKIP SKIP SKIP SKIP)
 
 package() {
-  install -Dm755 hitsu "$pkgdir/usr/bin/hitsu"
-  install -Dm644 hitsu.service "$pkgdir/usr/lib/systemd/system/hitsu.service"
-  install -Dm644 sysusers.conf "$pkgdir/usr/lib/sysusers.d/hitsu.conf"
-  install -Dm600 hitsu.conf "$pkgdir/etc/hitsu.conf"
+  install -Dm755 hakobune-server "$pkgdir/usr/bin/hakobune-server"
+  install -Dm644 hakobune-server.service "$pkgdir/usr/lib/systemd/system/hakobune-server.service"
+  install -Dm644 sysusers.conf "$pkgdir/usr/lib/sysusers.d/hakobune-server.conf"
+  install -Dm600 hakobune-server.conf "$pkgdir/etc/hakobune-server.conf"
 }

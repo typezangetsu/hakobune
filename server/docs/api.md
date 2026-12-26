@@ -1,27 +1,27 @@
-# Hitsu API (v1)
+# Server API (v1)
 
-What Hitsu answers under `/api/v1`. The Hakobune interface uses exactly this, nothing hidden. **It isn't stable yet:**
-it may still change while Hitsu is in pre-alpha.
+What the server answers under `/api/v1`. The Hakobune interface uses exactly this, nothing hidden. **It isn't stable yet:**
+it may still change while the server is in pre-alpha.
 
 ## Rules
 
-- Every request that changes something (`PUT`, `POST`, `DELETE`) needs the header `X-Hitsu: 1`; without it the answer
-  is `403`. A plain form or another website's page can't send that header without asking first, and Hitsu never agrees.
-- Requests by a name Hitsu wasn't told about (`HITSU_HOSTS`) get `421`.
+- Every request that changes something (`PUT`, `POST`, `DELETE`) needs the header `X-Hakobune: 1`; without it the answer
+  is `403`. A plain form or another website's page can't send that header without asking first, and the server never agrees.
+- Requests by a name the server wasn't told about (`HAKOBUNE_HOSTS`) get `421`.
 - Errors come back as a plain sentence with a `4xx` or `5xx` status.
 - Everything needs a login, or the answer is `401`. Only `GET info` and signing in work without one.
 - Wrong passwords have to wait after a few tries: `429` with `Retry-After`.
 
 ## Signing in
 
-**A script or another app** uses a token, made under Settings, Account: `Authorization: Bearer hitsu_…`. It opens the library
+**A script or another app** uses a token, made under Settings, Account: `Authorization: Bearer hakobune_…`. It opens the library
 of the person who made it, and nothing about accounts (`403`).
 
 ```sh
-curl -H "Authorization: Bearer hitsu_…" http://192.168.1.10:8550/api/v1/library
+curl -H "Authorization: Bearer hakobune_…" http://192.168.1.10:8550/api/v1/library
 ```
 
-**A browser** has a cookie, `hitsu` (`__Host-hitsu` over HTTPS), which ends after 30 days without a visit.
+**A browser** has a cookie, `hakobune` (`__Host-hakobune` over HTTPS), which ends after 30 days without a visit.
 
 | Request | Answer |
 |---|---|
@@ -32,13 +32,13 @@ curl -H "Authorization: Bearer hitsu_…" http://192.168.1.10:8550/api/v1/librar
 | `POST /api/v1/session/invite` | Body `{"code"}`: `{"name","new"}`, whose invite it is. With `password` too: uses it and signs in. |
 | `POST /api/v1/oidc/start` | Body `{}`, `{"for":"invite","code"}` or `{"for":"link","password"}`. `{"url"}`: where the browser goes. It comes back to `GET /api/v1/oidc/callback`. |
 
-**An app on the same computer** can sign in through the browser, as the desktop app does (`core/src/signin.rs` in Hakobune). It
-listens on `127.0.0.1`, and opens `<hitsu>/#app=<port>.<challenge>.<state>.<name>`: the challenge is the SHA-256 of a random
+**An app on the same computer** can sign in through the browser, as the desktop app does (`core/src/signin.rs`). It
+listens on `127.0.0.1`, and opens `<server>/#app=<port>.<challenge>.<state>.<name>`: the challenge is the SHA-256 of a random
 secret, base64url without padding (PKCE, S256); the state is random, 16 to 64 characters; the name is the computer's, percent-encoded
 and without dots. After Allow the browser opens `http://127.0.0.1:<port>/?state=…&code=…`, or `error=cancelled` in place of the code. The app checks the state and sends
 `POST /api/v1/session/app` with `{"code","verifier"}` within two minutes; the answer is `{"token","person"}`.
 
-A page or app that holds one person's library sends that person's id as `X-Hitsu-Person`. When somebody else is signed in, the
+A page or app that holds one person's library sends that person's id as `X-Hakobune-Person`. When somebody else is signed in, the
 answer is `401` and nothing is saved.
 
 ## Account and people
@@ -54,7 +54,7 @@ Only with the cookie. People is for admins.
 | `POST /api/v1/account/apps` | Body `{"challenge","name"}`. `{"code"}`: Allow was pressed for an app. |
 | `DELETE /api/v1/account/devices/<id>` | Signs a browser, app or token out. |
 | `GET /api/v1/people` | Everybody: id, name, admin, whether they have signed in yet. |
-| `POST /api/v1/people` | Body `{"name","admin"}`. `{"id","code"}`; the invite link is `<hitsu>/#invite=<code>`. |
+| `POST /api/v1/people` | Body `{"name","admin"}`. `{"id","code"}`; the invite link is `<server>/#invite=<code>`. |
 | `POST /api/v1/people/<id>/invite` | `{"code"}`: a new link. The old one ends. |
 | `PUT /api/v1/people/<id>` | Body `{"admin":true}` or `false`. |
 | `DELETE /api/v1/people/<id>` | Removes the account and keeps its library on the server. |
@@ -77,15 +77,15 @@ A shared library answers at `/api/v1/shared/<owner's id>/…`, with everything u
 
 | Request | Answer |
 |---|---|
-| `GET /api/v1/info` | `{"app":"Hitsu","version":"0.1.0","hakobune":"0.15.0","logins":true}`: Hitsu's version and the Hakobune version it serves; signed in also `data`, the folder of this library. |
+| `GET /api/v1/info` | `{"app":"Hakobune","version":"0.19.0","logins":true}`: its version; signed in also `data`, the folder of this library. |
 | `GET /api/v1/library` | `204` when there's no library yet, else `{"text":…,"note":…,"seen":…}`: `text` is library.json as text; `note` is empty, or says why an earlier version was opened (library.json was damaged); `seen` is the library's fingerprint. |
-| `PUT /api/v1/library` | Body: the library as JSON (an object, up to 64 MB). Headers: `X-Hitsu-Seen` (the `seen` you last got), `X-Hitsu-Date` (today, `YYYY-MM-DD`, for the daily backup), `X-Hitsu-Merge: 1` (you can combine, see below) and `X-Hitsu-Keep: 1` (keep the version this save replaces in Backups). Answer: `{"other":…,"seen":…}`; `other` is empty, or names the kept version. |
+| `PUT /api/v1/library` | Body: the library as JSON (an object, up to 64 MB). Headers: `X-Hakobune-Seen` (the `seen` you last got), `X-Hakobune-Date` (today, `YYYY-MM-DD`, for the daily backup), `X-Hakobune-Merge: 1` (you can combine, see below) and `X-Hakobune-Keep: 1` (keep the version this save replaces in Backups). Answer: `{"other":…,"seen":…}`; `other` is empty, or names the kept version. |
 | `GET /api/v1/library/seen` | `{"seen":…}`, or `204` when there's no library yet: a quick way to ask whether anything changed. |
 
-When the library changed since your `seen`, nothing is saved and the answer is `409`: with `X-Hitsu-Merge: 1` it holds
+When the library changed since your `seen`, nothing is saved and the answer is `409`: with `X-Hakobune-Merge: 1` it holds
 the library as it is now, in the form `GET /api/v1/library` gives it, else a sentence. Combine it with yours, starting
 from the version both came from, and send the result with the new `seen`. Hakobune's rules are in `ui/merge.js`; send
-`X-Hitsu-Keep: 1` when your version replaces something the other side had changed too.
+`X-Hakobune-Keep: 1` when your version replaces something the other side had changed too.
 
 The library's format is the desktop app's `library.json`: an object with `version` and one list per tab (`games`,
 `consoles`, `movies`, `music`, `books`, `comics`) plus `lists` (your collections).
@@ -106,7 +106,7 @@ name, so covers can be cached for good.
 
 ## Look-ups
 
-The services Hakobune looks things up in don't let web pages read their answers, so Hitsu asks for the page. Only
+The services Hakobune looks things up in don't let web pages read their answers, so the server asks for the page. Only
 these services and their picture servers are reachable, only over HTTPS.
 
 | Request | Answer |

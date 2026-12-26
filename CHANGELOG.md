@@ -7,8 +7,14 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ## Unreleased
 
+### Changed
+- **Hitsu, the server, is part of Hakobune now**: one project, one name and one version for both. Update the app and the server
+  together, as 0.18.0 and Hitsu don't work with 0.19.0. The library, accounts, passwords and tokens carry over; the Docker image, the
+  package (`hakobune-server`) and the settings (`HAKOBUNE_…`) have new names. What to change:
+  [server/README.md](server/README.md#coming-from-hitsu).
+
 ### Added
-- On Hitsu: **somebody else's library**, when its owner shares it. It opens from the menu next to Collection, to look at or to
+- On the server: **somebody else's library**, when its owner shares it. It opens from the menu next to Collection, to look at or to
   change; a line under the toolbar says whose it is. Sharing is in Settings, Account. The desktop app keeps to your own.
 
 ### Fixed

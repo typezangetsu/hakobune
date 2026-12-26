@@ -1,18 +1,9 @@
-<img src="packaging/art/hitsu-header.png" alt="櫃 HITSU" width="100%">
+# Hakobune's server
 
-# Hitsu (櫃)
+Keeps a library on a computer at home and serves [Hakobune](../README.md) to every browser on your network. For Docker, Windows,
+macOS and Linux. Until 0.19.0 it was called Hitsu; see [Coming from Hitsu](#coming-from-hitsu).
 
-The self-hosted server for [Hakobune](https://github.com/typezangetsu/hakobune), the catalogue for games, consoles, movies and
-TV, music, books and graphic novels. It keeps a library on a computer at home and serves the Hakobune interface to every
-browser on your network. For Docker, Windows, macOS and Linux.
-
-<p>
-	<img src="https://raw.githubusercontent.com/typezangetsu/hakobune/main/docs/screenshots/wall.png" width="32%" alt="Wall">
-	<img src="https://raw.githubusercontent.com/typezangetsu/hakobune/main/docs/screenshots/grid.png" width="32%" alt="Grid with an item open">
-	<img src="https://raw.githubusercontent.com/typezangetsu/hakobune/main/docs/screenshots/stats.png" width="32%" alt="Stats">
-</p>
-
-> **Hitsu is in pre-alpha.** Everything needs a login, but it hasn't been tried by many yet: the home network or a VPN is
+> **It's in pre-alpha.** Everything needs a login, but it hasn't been tried by many yet: the home network or a VPN is
 > still the better place for it than the open internet. Use HTTPS when it's reached from outside.
 
 ## Features
@@ -21,8 +12,8 @@ browser on your network. For Docker, Windows, macOS and Linux.
   Authelia, Keycloak, Pocket ID and others)
 - Share a library with somebody else who has an account, to look at or to change
 - The whole Hakobune interface in a browser: look-ups, barcodes, all views, stats and themes
-- The [Hakobune](https://github.com/typezangetsu/hakobune) desktop app (0.18.0 or newer) connects to it under Settings → Library, keeps a
-  full copy and sends its changes when the server can be reached
+- The desktop app connects to it under Settings → Library, keeps a
+  full copy and sends its changes when the server can be reached. Update both at the same time
 - The same data folder as the desktop app (`library.json`, `covers/`, `Backups/`): copy the folder to move a library either way
 - One program with the interface built in, or a Docker image of about 20 MB that runs as user 1000
 - Changes from two devices are combined; when both changed the same thing, the replaced version is kept in `Backups`
@@ -36,16 +27,16 @@ Save this as `compose.yaml` in a folder of its own:
 
 ```yaml
 services:
-  hitsu:
-    image: ghcr.io/typezangetsu/hitsu:latest
-    container_name: hitsu
+  hakobune:
+    image: ghcr.io/typezangetsu/hakobune:latest
+    container_name: hakobune
     restart: unless-stopped
     ports:
       - "8550:8550"
     volumes:
       - ./data:/data
     environment:
-      HITSU_HOSTS: ""   # names it's reached by besides IP addresses and localhost, comma-separated
+      HAKOBUNE_HOSTS: ""   # names it's reached by besides IP addresses and localhost, comma-separated
 ```
 
 ```sh
@@ -54,7 +45,7 @@ docker compose up -d
 ```
 
 To update: `docker compose pull && docker compose up -d`. The image runs on Intel/AMD and ARM (such as a Raspberry Pi with a
-64-bit system). To build it yourself: `docker build -t hitsu .` in this repository.
+64-bit system). To build it yourself: `docker build -t hakobune -f server/Dockerfile .` in the repository's main folder.
 
 Open `http://<the computer's address>:8550` in a browser. **Do it right away: whoever comes first
 makes the first account, and becomes the admin.** The library lives in `./data` (the `/data` volume). The
@@ -62,19 +53,20 @@ container runs as user 1000; give that user the folder, or set `user:` in the co
 
 ### With apt or pacman
 
-Add [the package repository](https://github.com/typezangetsu/packages) once, install `hitsu`, then `sudo systemctl enable --now hitsu`.
-The settings are in `/etc/hitsu.conf`, the library in `/var/lib/hitsu`.
+Add [the package repository](https://github.com/typezangetsu/packages) once, install `hakobune-server`, then `sudo systemctl enable --now hakobune-server`.
+The settings are in `/etc/hakobune-server.conf`, the library in `/var/lib/hakobune-server`.
 
 ### As a program
 
-Download the file for Windows, macOS (Apple silicon) or Linux from [Releases](https://github.com/typezangetsu/hitsu/releases) and start it. On
+Download the `hakobune-server` file for Windows, macOS (Apple silicon) or Linux from [Releases](../../../releases) and start it. On
 macOS and Linux, allow it to run first with `chmod +x`. The files are not signed yet, so Windows and macOS ask before the first start.
 
 Or build it, with Rust installed (rustup.rs):
 
 ```sh
+cd server
 cargo build --release
-./target/release/hitsu
+./target/release/hakobune-server
 ```
 
 The interface is built into the program, so the one file is all you need.
@@ -83,13 +75,13 @@ The interface is built into the program, so the one file is all you need.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `HITSU_DATA` | `./hitsu-data` (`/data` in Docker) | The data folder. Point it at an existing "Hakobune Data" folder to serve that library. |
-| `HITSU_ADDR` | `0.0.0.0:8550` | Where it listens. `127.0.0.1:8550` keeps it to this computer (for a reverse proxy on the same machine). |
-| `HITSU_URL` | empty | Its address as people type it, such as `https://hitsu.example.com`. Used in invite links and for OIDC. |
-| `HITSU_PROXIES` | empty | IP addresses of the reverse proxies in front of it, comma-separated. Only from these it believes `X-Forwarded-For`, so that wrong passwords are counted per visitor and not for everyone together. |
-| `HITSU_HOSTS` | empty | Names it may be reached by besides IP addresses and `localhost`, comma-separated, such as `hitsu.example.com`. |
+| `HAKOBUNE_DATA` | `./hakobune-data` (`/data` in Docker) | The data folder. Point it at an existing "Hakobune Data" folder to serve that library. |
+| `HAKOBUNE_ADDR` | `0.0.0.0:8550` | Where it listens. `127.0.0.1:8550` keeps it to this computer (for a reverse proxy on the same machine). |
+| `HAKOBUNE_URL` | empty | Its address as people type it, such as `https://hakobune.example.com`. Used in invite links and for OIDC. |
+| `HAKOBUNE_PROXIES` | empty | IP addresses of the reverse proxies in front of it, comma-separated. Only from these it believes `X-Forwarded-For`, so that wrong passwords are counted per visitor and not for everyone together. |
+| `HAKOBUNE_HOSTS` | empty | Names it may be reached by besides IP addresses and `localhost`, comma-separated, such as `hakobune.example.com`. |
 
-Hitsu answers only to IP addresses, `localhost` and the names in `HITSU_HOSTS`. That stops another website from
+The server answers only to IP addresses, `localhost` and the names in `HAKOBUNE_HOSTS`. That stops another website from
 pointing a name of its own at your server and reading the library through your browser. If you reach it by name (a
 reverse proxy, or a name in your router), add that name.
 
@@ -105,49 +97,46 @@ Settings, Account has the password, the signed-in browsers and desktop apps, and
 **Forgot a password:** an admin makes a new link under People. Without an admin, on the server:
 
 ```sh
-docker exec hitsu hitsu reset-password <name>                              # Docker
-sudo HITSU_DATA=/var/lib/hitsu hitsu reset-password <name>                 # apt or pacman
+docker exec hakobune hakobune-server reset-password <name>                            # Docker
+sudo HAKOBUNE_DATA=/var/lib/hakobune-server hakobune-server reset-password <name>     # apt or pacman
 ```
 
-The accounts are in `accounts.json` in the data folder, with passwords as Argon2id. Backups made by Hitsu and exports don't
+The accounts are in `accounts.json` in the data folder, with passwords as Argon2id. Backups made by the server and exports don't
 contain it; a copy of the whole data folder does, so keep that private.
-
-**Updating from 0.2.0 or older:** open Hitsu after the update and make the first account; the library is there afterwards.
-Update the desktop app to 0.18.0, then press Sign in under Settings, Library.
 
 ### Signing in with OIDC
 
 In your provider, make an OAuth2/OIDC application (confidential, authorization code) with this redirect address:
 
 ```
-https://hitsu.example.com/api/v1/oidc/callback
+https://hakobune.example.com/api/v1/oidc/callback
 ```
 
-Give Hitsu these settings and restart it:
+Give the server these settings and restart it:
 
 | Setting | What it is |
 |---|---|
-| `HITSU_URL` | Hitsu's address as people type it, such as `https://hitsu.example.com`. It answers to this name too. |
-| `HITSU_OIDC_ISSUER` | The provider's issuer address. In Authentik `https://auth.example.com/application/o/<slug>/`, in Keycloak `https://auth.example.com/realms/<realm>`, in Authelia and Pocket ID their own address. |
-| `HITSU_OIDC_CLIENT_ID`, `HITSU_OIDC_CLIENT_SECRET` | From the provider. |
-| `HITSU_OIDC_NAME` | What the button says: "Sign in with …". |
-| `HITSU_OIDC_SIGNUP` | `on`: whoever the provider lets in gets an account at the first sign-in. Off by default: people need an invite, or connect the login under Settings, Account. |
-| `HITSU_PASSWORDS` | `off`: signing in with OIDC only. |
+| `HAKOBUNE_URL` | Its address as people type it, such as `https://hakobune.example.com`. It answers to this name too. |
+| `HAKOBUNE_OIDC_ISSUER` | The provider's issuer address. In Authentik `https://auth.example.com/application/o/<slug>/`, in Keycloak `https://auth.example.com/realms/<realm>`, in Authelia and Pocket ID their own address. |
+| `HAKOBUNE_OIDC_CLIENT_ID`, `HAKOBUNE_OIDC_CLIENT_SECRET` | From the provider. |
+| `HAKOBUNE_OIDC_NAME` | What the button says: "Sign in with …". |
+| `HAKOBUNE_OIDC_SIGNUP` | `on`: whoever the provider lets in gets an account at the first sign-in. Off by default: people need an invite, or connect the login under Settings, Account. |
+| `HAKOBUNE_PASSWORDS` | `off`: signing in with OIDC only. |
 
 The provider has to sign with a key or certificate (RS256, ES256 or EdDSA), not with the shared secret (HS256). In Authentik,
-choose a signing key in the provider. When something is missing or doesn't work, Hitsu's log says what.
+choose a signing key in the provider. When something is missing or doesn't work, the server's log says what.
 
 An account belongs to a login at the provider, never to a matching name or e-mail address.
 
 ## Behind a reverse proxy
 
-Hitsu speaks plain HTTP; HTTPS comes from a reverse proxy (Nginx Proxy Manager, Caddy, Traefik). Point the proxy at
-port 8550, set `HITSU_URL` and `HITSU_PROXIES`, let it send `X-Forwarded-Proto` (these three do), and let large uploads through
+The server speaks plain HTTP; HTTPS comes from a reverse proxy (Nginx Proxy Manager, Caddy, Traefik). Point the proxy at
+port 8550, set `HAKOBUNE_URL` and `HAKOBUNE_PROXIES`, let it send `X-Forwarded-Proto` (these three do), and let large uploads through
 (imports can be up to 250 MB). Barcode scanning by camera needs HTTPS. A login page of the proxy's own (forward auth) in front of
-Hitsu keeps the desktop app out; use OIDC instead. For Caddy:
+the server keeps the desktop app out; use OIDC instead. For Caddy:
 
 ```
-hitsu.example.com {
+hakobune.example.com {
     reverse_proxy 127.0.0.1:8550
 }
 ```
@@ -158,19 +147,25 @@ hitsu.example.com {
 - Settings that belong to the interface (theme, currency, API keys) are kept per browser and person.
 - Changes from other devices show up within half a minute, not at once.
 
-## Contributing
+## Coming from Hitsu
 
-Hitsu is in pre-alpha, so plenty will still change. Found something broken or odd? Open an [issue](../../issues) with what
-you did and the version from Settings → About. Ideas are welcome there too. Pull requests go against `main`; say what they
-change and how you checked it. How the code is laid out and how to run it: [CONTRIBUTING.md](CONTRIBUTING.md).
+Up to 0.3.1 the server was a project of its own called Hitsu. The library, covers, accounts, passwords and tokens carry over;
+the names change once. Make a copy of the data folder first.
 
-`hakobune/` is a copy of Hakobune's shared core and interface, pinned to one version; changes to those belong in the
-[Hakobune repository](https://github.com/typezangetsu/hakobune).
+- **Docker:** the image is now `ghcr.io/typezangetsu/hakobune`. Keep the same `/data` volume.
+- **Settings:** `HITSU_` becomes `HAKOBUNE_` in every name, such as `HAKOBUNE_URL`. With an old name left, the server doesn't
+  start and says what to change.
+- **As a program:** without `HAKOBUNE_DATA` it looks in `./hakobune-data`, so rename `./hitsu-data` to that.
+- **apt or pacman:** install `hakobune-server`, which replaces `hitsu`. Then move the data and carry your settings over from
+  `/etc/hitsu.conf` (pacman keeps it as `/etc/hitsu.conf.pacsave`):
 
-What changed in each version: [CHANGELOG.md](CHANGELOG.md).
-
-## License
-
-Hitsu is free software under the [GNU General Public License v3.0](LICENSE), like Hakobune: you may use, study, change and
-share it, and anything you build from it and hand out must stay under the same license. The fonts in `hakobune/ui/fonts` keep
-their own licenses.
+  ```sh
+  sudo systemctl stop hakobune-server
+  sudo cp -a /var/lib/hitsu/. /var/lib/hakobune-server/
+  sudo chown -R hakobune-server: /var/lib/hakobune-server
+  sudo systemctl enable --now hakobune-server
+  ```
+- **Desktop app:** update it at the same time. 0.18.0 can't talk to the new server, and 0.19.0 can't talk to Hitsu. It stays
+  connected when the server's address stays the same.
+- **Browsers** sign in once more.
+- **Scripts:** the header `X-Hitsu` is now `X-Hakobune`. Tokens go on working.
