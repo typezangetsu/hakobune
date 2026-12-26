@@ -1,6 +1,6 @@
 [package]
 name = "hakobune-server"
-version = "0.18.0"
+version = "0.19.0"
 description = "Hakobune's server: a library on a computer at home, for every browser and Hakobune app"
 edition = "2021"
 publish = false

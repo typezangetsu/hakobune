@@ -7,6 +7,8 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ## Unreleased
 
+## 0.19.0 pre-alpha (2026-12-26)
+
 ### Changed
 - **Hitsu, the server, is part of Hakobune now**: one project, one name and one version for both. Update the app and the server
   together, as 0.18.0 and Hitsu don't work with 0.19.0. The library, accounts, passwords and tokens carry over; the Docker image, the
