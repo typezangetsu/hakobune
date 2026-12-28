@@ -286,6 +286,7 @@ pub fn search_url(site: &str, query: &str) -> Result<String, String> {
         "amazon-de" => format!("https://www.amazon.de/s?k={q}"),
         "amazon-jp" => format!("https://www.amazon.co.jp/s?k={q}"),
         "pricecharting" => format!("https://www.pricecharting.com/search-products?q={q}&type=prices"),
+        "gamecollecting" => format!("https://gamecollecting.app/search?q={q}"),
         // an IMDb number (tt…) or a title
         "bluray" => format!("https://www.blu-ray.com/search/?quicksearch=1&quicksearch_keyword={q}&section=theatrical"),
         // a barcode, or artist and title
@@ -317,10 +318,11 @@ fn host_of(url: &str) -> &str {
 /// all let a web page read their images. Only https, only the lookup's own hosts (redirects to their file servers are
 /// followed), at most 15 MB.
 pub fn fetch_image(url: &str) -> Result<Vec<u8>, String> {
-    const HOSTS: [&str; 13] = [
+    const HOSTS: [&str; 14] = [
         "image.tmdb.org",
         "artworks.thetvdb.com",
         "images.launchbox-app.com",
+        "raw.githubusercontent.com", // boxes in our own game list, see games/
         "static.tvmaze.com",
         "covers.openlibrary.org",
         "commons.wikimedia.org",
@@ -495,6 +497,7 @@ mod tests {
     #[test]
     fn searches_and_lookups_stay_on_their_sites() {
         assert_eq!(search_url("hltb", "Final Fantasy VII").unwrap(), "https://howlongtobeat.com/?q=Final+Fantasy+VII");
+        assert_eq!(search_url("gamecollecting", "Ico").unwrap(), "https://gamecollecting.app/search?q=Ico");
         assert!(search_url("evil", "x").is_err() && search_url("hltb", "  ").is_err());
         assert!(fetch_image("https://evil.example/x.jpg").is_err());
         assert!(fetch_image("http://image.tmdb.org/x.jpg").is_err());

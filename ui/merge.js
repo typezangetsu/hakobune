@@ -15,13 +15,13 @@ const Merge = (() => {
   // Fields that only mean something together. When both sides changed one of `leads`, the whole set comes from one side:
   // no price in the other one's currency, and nothing both sold and lent out.
   const SETS = [
-    { leads: ["price", "priceCur"] }, { leads: ["target", "targetCur"] }, { leads: ["value", "valueCur"], rest: ["valueAuto", "valueOn"] },
+    { leads: ["price", "priceCur"] }, { leads: ["target", "targetCur"] }, { leads: ["value", "valueCur"], rest: ["valueAuto", "valueOn", "valueFrom"] },
     { leads: ["soldFor", "soldForCur"] }, { leads: ["soldCosts", "soldCostsCur"] },
-    { leads: ["cover"], rest: ["coverFrom", "shape", "posterSeed"] },
+    { leads: ["cover"], rest: ["coverFrom", "shape", "posterSeed", "foundCover", "coverOf"] },
     { leads: ["wish", "sold", "lentTo", "borrowed"], rest: ["soldOn", "soldFor", "soldForCur", "soldCosts", "soldCostsCur", "soldTo", "lentOn", "dueOn", "borrowedFrom", "borrowedOn"] },
   ];
   // What the app fills in by itself. It's no reason to bring back a title deleted elsewhere, and no loss when replaced.
-  const FACTS = new Set(["imdb", "rt", "tmdb", "next"]), WORTH = new Set(["value", "valueCur", "valueAuto", "valueOn"]);
+  const FACTS = new Set(["imdb", "rt", "tmdb", "next"]), WORTH = new Set(["value", "valueCur", "valueAuto", "valueOn", "valueFrom"]);
   const byItself = (k, i) => FACTS.has(k) || WORTH.has(k) && i.valueAuto !== false;
 
   const plain = v => !!v && typeof v === "object" && !Array.isArray(v), copy = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
@@ -46,7 +46,7 @@ const Merge = (() => {
     if (same(mine, theirs) || same(theirs, base)) return mine;
     if (same(mine, base)) return theirs;
     if (k === "tags") return names(tags(base), tags(mine), tags(theirs)).join(", ") || undefined;
-    if (k === "photos" && [base, mine, theirs].every(texts)) { const l = names(base, mine, theirs); return l.length ? l : undefined; }
+    if (["photos", "skip", "count"].includes(k) && [base, mine, theirs].every(texts)) { const l = names(base, mine, theirs); return l.length ? l : undefined; }
     if (plain(mine) && plain(theirs)) return record(plain(base) ? base : {}, mine, theirs, () => clash(theirs));
     clash(theirs); return mine;
   }
@@ -93,8 +93,9 @@ const Merge = (() => {
   function combine(base, mine, theirs) {
     base ||= {}; const clashes = [], clash = (it, k, was) => clashes.push({ id: it.id, title: it.title || it.name || "", field: k, was });
     const out = {};
-    for (const k of keysOf(theirs, mine)) if (k !== "lists" && !TABS.includes(k)) { const v = field(k, get(base, k), get(mine, k), get(theirs, k), was => clash({}, k, was)); if (v !== undefined) out[k] = copy(v); }
+    for (const k of keysOf(theirs, mine)) if (!["lists", "goals"].includes(k) && !TABS.includes(k)) { const v = field(k, get(base, k), get(mine, k), get(theirs, k), was => clash({}, k, was)); if (v !== undefined) out[k] = copy(v); }
     out.lists = things(list(base.lists), list(mine.lists), list(theirs.lists), clash).map(x => x.it);
+    if ([base, mine, theirs].some(l => Array.isArray(get(l, "goals")))) out.goals = things(list(base.goals), list(mine.goals), list(theirs.goals), clash).map(x => x.it);
     for (const c of TABS) out[c] = [];
     for (const x of things(all(base), all(mine), all(theirs), clash)) out[x.at].push(x.it);
     return { lib: out, clashes };
@@ -102,7 +103,7 @@ const Merge = (() => {
   // how many titles and collections one copy has that differ from the other's: changes waiting to be sent
   function differs(base, now) {
     let n = 0;
-    for (const [a, b] of [[all(base || {}), all(now)], [list((base || {}).lists), list(now.lists)]]) for (const id of new Set([...a.keys(), ...b.keys()])) { const x = a.get(id), y = b.get(id); if (!x || !y || x.at !== y.at || !same(x.it, y.it)) n++; }
+    for (const [a, b] of [[all(base || {}), all(now)], [list((base || {}).lists), list(now.lists)], [list((base || {}).goals), list(now.goals)]]) for (const id of new Set([...a.keys(), ...b.keys()])) { const x = a.get(id), y = b.get(id); if (!x || !y || x.at !== y.at || !same(x.it, y.it)) n++; }
     return n;
   }
   return { combine, differs, same, TABS };

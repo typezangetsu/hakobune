@@ -16,6 +16,9 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   const b = await chromium.launch(process.argv[3] ? { executablePath: process.argv[3] } : {}), p = await b.newPage({ viewport: { width: 1280, height: 800 } }), errors = [];
   p.on("pageerror", e => errors.push(e.message)); p.on("console", m => { if (m.type() === "error" && !/ERR_|Failed to load/.test(m.text())) errors.push(m.text()); });
   await p.route(/^https:/, r => r.abort());                         // no service is asked anything
+ p.setDefaultTimeout(5000);
+  // most checks are about the form and the toolbar: the panel opens ready to edit, with the sidebar closed. What's new in 0.20.0 has checks of its own at the end
+  await p.addInitScript(() => addEventListener("load", () => { if (window.asIs) return; const was = openPanel; openPanel = (id, isNew) => { was(id, isNew); if (!isNew && !ui.editing && !$("edit-btn").hidden) $("edit-btn").click(); }; ui.side = false; render(); }));
   const url = `http://127.0.0.1:${server.address().port}/`, wait = ms => p.waitForTimeout(ms), ev = (f, x) => p.evaluate(f, x);
   // the welcome page: on a first start, never again after it's been left, and its choices are the real settings
   await p.goto(url); await wait(400);
@@ -242,6 +245,22 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   const went = await ev(() => { const was = window.open, got = []; window.open = u => got.push(u); openPanel("a"); document.querySelector('[data-site="hltb"]').click(); window.open = was; const here = !document.querySelector('[data-site="hltb"]').hidden; closePanel(); ui.col = "books"; render(); openPanel("k"); const there = document.querySelector('[data-site="hltb"]').hidden; closePanel(); ui.col = "games"; render(); return [got[0], here, there]; });
   ok("HowLongToBeat", went[0].startsWith("https://howlongtobeat.com/?q=Pok%C3%A9mon") && went[1] && went[2], went);
 
+  // Game Collecting: games and consoles only
+  const gc = await ev(() => { const was = window.open, got = [], b = document.querySelector('[data-site="gamecollecting"]'); window.open = u => got.push(u); openPanel("a"); b.click(); window.open = was; const here = !b.hidden; closePanel(); ui.col = "books"; render(); openPanel("k"); const there = b.hidden; closePanel(); ui.col = "games"; render(); return [got[0], here, there]; });
+  ok("Game Collecting", String(gc[0]).startsWith("https://gamecollecting.app/search?q=Pok%C3%A9mon") && gc[1] && gc[2], gc);
+
+  // a gamecollecting.app export: its own currency and ids, regions told apart, titles already here refreshed, not added twice
+  const gcx = await ev(async () => {
+    const was = JSON.stringify(lib), head = "id,product-name,console-name,price-in-pennies,include-string,cost-basis-in-pennies,date-entered,folder,region,edition,currency,paid-in-pennies,paid-currency,target-in-pennies,target-currency,list-type,url,kind";
+    const row = (id, t, con, val, reg, ed, paid, target, type, slug) => `${id},${t},${con},${val},"Item, Box, and Manual",999,2026-12-27,PS,${reg},${ed},EUR,${paid},${paid && "USD"},${target},${target && "EUR"},${type},https://gamecollecting.app/games/x/y/${slug}/standard?tier=complete,game`;
+    const file = v => new File([[head, row(1, "Zeta (2023)", "PAL PlayStation Portable", v, "PAL", "Standard", 6000, "", "collection", "eu"), row(2, "Zeta Two [Gold Edition]", "PlayStation 3", 700, "NTSC", "Gold Edition", "", "", "collection", "us"), row(3, "Zeta Wish", "PlayStation 3", 900, "NTSC", "Standard", "", 500, "wishlist", "us")].join("\n")], "x.csv");
+    lib.games.push({ id: "gz", title: "Zeta", platform: "PSP", pcId: "55", value: 9, valueCur: "USD", valueAuto: true, valueOn: "2026-01-01", added: today() });
+    const n = lib.games.length; await importOther(file(1234)); await importOther(file(1500));
+    const out = [lib.games.length - n, ...["gz"].map(id => lib.games.find(i => i.id === id)), lib.games.find(i => i.gcId === "2"), lib.games.find(i => i.gcId === "3")];
+    lib = Object.assign(lib, JSON.parse(was)); await persist(); render(); return out; });
+  ok("Game Collecting export", gcx[0] === 2 && gcx[1].value === 15 && gcx[1].valueCur === "EUR" && gcx[1].pcId === "55" && gcx[1].gcId === "1" && gcx[1].price === 60 && gcx[1].priceCur === "USD" && gcx[1].region === "PAL"
+    && gcx[2].region === "NTSC-U" && gcx[2].edition === "Gold Edition" && !("pcId" in gcx[2]) && !("price" in gcx[2]) && gcx[3].wish === true && gcx[3].target === 5, gcx);
+
   // photos: added, opened, stepped through, made the cover and removed; they leave no files behind
   const pic = (w, t) => ev(([w, t]) => new Promise(r => { const c = document.createElement("canvas"); c.width = w; c.height = 60; const x = c.getContext("2d"); x.fillStyle = t; x.fillRect(0, 0, w, 60); c.toBlob(b => b.arrayBuffer().then(a => r([...new Uint8Array(a)]))); }), [w, t]);
   await ev(() => { delete Store.getCover; location.reload(); }).catch(() => {}); await wait(600);
@@ -314,8 +333,8 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
 
   // the list: a new column starts as the Sort menu has it, a second click turns it round; a score nobody has gets no column
   const heads = await ev(() => { const keep = lib.movies, sort = ui.sort, dir = ui.dir; lib.movies = [{ id: "m1", title: "A", tmdb: 80, added: today() }, { id: "m2", title: "B", added: today() }]; Object.assign(ui, { col: "movies", view: "list", shelf: "owned", list: "all", sort: {}, dir: {} }); render();
-    const click = k => { $("list-head").querySelector(`th[data-k="${k}"]`).click(); return dirOf(sortKey()); }, seen = [click("tmdb"), click("tmdb"), click("title"), columnsNow(COLLECTIONS.movies).includes("tmdb")];
-    delete lib.movies[0].tmdb; seen.push(columnsNow(COLLECTIONS.movies).includes("tmdb")); lib.movies = keep; ui.sort = sort; ui.dir = dir; render(); return seen; });
+    const has = k => !!$("list-head").querySelector(`th[data-k="${k}"]`), click = k => { $("list-head").querySelector(`th[data-k="${k}"]`).click(); return dirOf(sortKey()); }, seen = [click("tmdb"), click("tmdb"), click("title"), has("tmdb")];
+    delete lib.movies[0].tmdb; render(); seen.push(has("tmdb")); lib.movies = keep; ui.sort = sort; ui.dir = dir; render(); return seen; });
   ok("list columns start newest or best first, and empty scores hide", JSON.stringify(heads) === "[-1,1,1,true,false]", heads);
   ok("charts of counts use whole numbers", await ev(() => [1, 2, 3, 7, 10, 90].every(n => Number.isInteger(countStep(n)) && countStep(n) > 0)));
 

@@ -3,6 +3,7 @@ FROM rust:1-alpine AS build
 RUN apk add --no-cache musl-dev gcc
 WORKDIR /src
 COPY core core
+COPY games games
 COPY ui ui
 COPY src-tauri/icons/128x128.png src-tauri/icons/128x128.png
 COPY server server

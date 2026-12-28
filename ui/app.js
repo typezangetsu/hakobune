@@ -377,8 +377,9 @@ const ui = { shelf: ["wish", "loans", "sold"].includes(pref.shelf) ? pref.shelf 
 ui.updates = { on: true, checkedOn: "", latest: "", note: "", said: "", ...(pref.updates || {}) };
 ui.marks = { imdb: true, rt: true, tmdb: true, mine: true, prog: true, ...(pref.marks || {}) };      // what posters and Backlog show
 ui.pickSound = pref.pickSound !== false; ui.welcomed = !!pref.welcomed;
-ui.picked = new Set(); ui.list = "all";
-const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, themes: ui.themes, tab: ui.tab, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan, updates: ui.updates, marks: ui.marks, pickSound: ui.pickSound, welcomed: ui.welcomed })); } catch (e) {} };
+ui.picked = new Set(); ui.list = "all"; ui.goal = null;
+ui.side = pref.side; ui.saved = pref.saved || {}; ui.group = pref.group || {}; ui.offCols = pref.offCols || {}; ui.onCols = pref.onCols || {};      // sidebar open, filters kept under a name, how the list is grouped and which columns it leaves out, or shows while they are empty
+const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, themes: ui.themes, tab: ui.tab, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan, updates: ui.updates, marks: ui.marks, pickSound: ui.pickSound, welcomed: ui.welcomed, side: ui.side, saved: ui.saved, group: ui.group, offCols: ui.offCols, onCols: ui.onCols })); } catch (e) {} };
 // the open collection's items: the ones owned, the wishlist (items marked wish: true) or the ones sold (sold: true)
 const isWish = i => !!i.wish, isSold = i => !!i.sold, isBorrowed = i => !!i.borrowed, isOwned = i => !i.wish && !i.sold && !i.borrowed, isLent = i => !!i.lentTo && isOwned(i), onLoan = i => isBorrowed(i) || isLent(i);
 const items = () => lib[ui.col].filter(i => ui.shelf === "wish" ? isWish(i) : ui.shelf === "loans" ? onLoan(i) : ui.shelf === "sold" ? isSold(i) : isOwned(i) && inList(i));
@@ -414,7 +415,7 @@ const loanWho = i => isLent(i) ? `Lent to ${i.lentTo}` : i.borrowed ? (i.borrowe
 const loanText = i => onLoan(i) ? loanWho(i) + (i.dueOn ? ` · ${isLate(i) ? "was due" : "due"} ${day(i.dueOn)}` : "") : "";
 // List columns: the wishlist swaps what was paid and the profit for the target price and whether it's been reached
 const SOLD_COLS = ["title", "platform", "manufacturer", "author", "artist", "number", "format", "edition", "condition"];
-const columnsNow = col => (ui.shelf === "sold" ? [...col.columns.filter(c => SOLD_COLS.includes(c)), "price", "soldFor", "soldCosts", "made", "soldOn", "soldTo"] : ui.shelf === "loans" ? ["title", "loan", "loanOn", "dueOn", ...col.columns.filter(c => c !== "title" && !["price", "value", "profit"].includes(c))] : ui.shelf === "wish" ? [...col.columns.filter(c => !["price", "profit", "status", "rating"].includes(c)), "target", "reached"] : col.columns).filter(c => !SCORES.includes(c) || lib[ui.col].some(i => known(i[c])));
+const columnsAll = col => ui.shelf === "sold" ? [...col.columns.filter(c => SOLD_COLS.includes(c)), "price", "soldFor", "soldCosts", "made", "soldOn", "soldTo"] : ui.shelf === "loans" ? ["title", "loan", "loanOn", "dueOn", ...col.columns.filter(c => c !== "title" && !["price", "value", "profit"].includes(c))] : ui.shelf === "wish" ? [...col.columns.filter(c => !["price", "profit", "status", "rating"].includes(c)), "target", "reached"] : col.columns;
 const reached = i => { if (!i.wish) return false; const cur = ui.money.cur, v = amountIn(i, "value", cur), t = amountIn(i, "target", cur); return v !== undefined && t !== undefined && v <= t; };
 
 function toast(msg, err, act) {                   // act: { label, run }, a button in the message
@@ -444,10 +445,11 @@ function persist() {
 function adopt(next) {
   const open = ui.sel, was = open && JSON.stringify(current()), tab = ui.col, have = new Map(Object.keys(COLLECTIONS).flatMap(c => lib[c].map(i => [i.id, i])));
   const into = (old, now) => { if (!old) return now; for (const k of Object.keys(old)) if (!(k in now)) delete old[k]; return Object.assign(old, now); };
-  const lists = new Map(lib.lists.map(l => [l.id, l]));
-  for (const [k, v] of Object.entries(next)) lib[k] = k === "lists" ? v.map(l => into(lists.get(l.id), l)) : COLLECTIONS[k] ? v.map(i => into(have.get(i.id), i)) : v;
+  const lists = new Map(lib.lists.map(l => [l.id, l])), goals = new Map((lib.goals || []).map(g => [g.id, g]));
+  for (const [k, v] of Object.entries(next)) lib[k] = k === "lists" ? v.map(l => into(lists.get(l.id), l)) : k === "goals" ? v.map(g => into(goals.get(g.id), g)) : COLLECTIONS[k] ? v.map(i => into(have.get(i.id), i)) : v;
   for (const c of Object.keys(FLOW)) renumber(queue(c));
   if (ui.list !== "all" && !lib.lists.some(l => l.id === ui.list)) ui.list = "all";
+  if (ui.goal && ui.goal !== "new" && !(lib.goals || []).some(g => g.id === ui.goal)) { ui.goal = null; ui.goalEdit = false; }
   if (open && ui.sel === open && ui.col === tab) { const i = current(); if (!i) closePanel(); else if (JSON.stringify(i) !== was) freshPanel(open); }
   render();
 }
@@ -577,7 +579,7 @@ const coversDir = T ? T.core.invoke("covers_dir").catch(() => null) : Promise.re
 const newCoverName = (item, bytes) => `${item.id}-${Date.now().toString(36)}.${bytes.ext || "jpg"}`;
 async function setCover(item, bytes) {          // store a new picture and drop the one it replaces
   const name = newCoverName(item, bytes), old = item.cover;
-  await Store.putCover(name, bytes); item.cover = name; delete item.coverFrom; if (bytes.shape) item.shape = bytes.shape; else delete item.shape;
+  await Store.putCover(name, bytes); item.cover = name; delete item.coverFrom; delete item.coverOf; if (bytes.shape) item.shape = bytes.shape; else delete item.shape;
   if (old && old !== name) { Store.delCover(old).catch(() => {}); dropCopies(old); if (urls.has(old)) { URL.revokeObjectURL(urls.get(old)); urls.delete(old); } }
 }
 async function coverURL(name) {
@@ -808,6 +810,8 @@ function withMarks(cover, i, colKey) {           // the same cover element moves
   if (stars || prog || scores.length) cover.append(h("span", { className: "marks" }, h("span", { className: "marks-t" }, stars, prog), scores.length > 0 && h("span", { className: "marks-b" }, ...scores)));
   return cover;
 }
+const GROUPS = ["platform", "manufacturer", "format", "author", "artist", "status", "region", "condition", "completeness", "edition", "genre"], groupsOf = () => COLLECTIONS[ui.col].fields.filter(f => GROUPS.includes(f.k) && (ui.shelf === "owned" || !f.owned)), groupNow = () => groupsOf().find(f => f.k === ui.group[ui.col])?.k || "";
+const groupOf = (i, k) => facetValues(i, k)[0];
 const starsText = n => known(n) ? `★ ${n}` : "";
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true }), byName = (a, b) => collator.compare(a, b);      // one for all: localeCompare sets itself up again on every call
 function visible() {
@@ -819,6 +823,7 @@ function visible() {
     if (x == null || x === "") return 1; if (y == null || y === "") return -1;
     return (NUMERIC.has(k) ? x - y : byName(String(x), String(y))) * dir;
   });
+  const g = groupNow(); if (g && viewNow() === "list") { const at = new Map(out.map(i => [i, groupOf(i, g)])); out.sort((a, b) => !at.get(a) - !at.get(b) || byName(at.get(a), at.get(b))); }      // keeps the order inside each group
   return out;
 }
 
@@ -829,7 +834,7 @@ const FLOW = {
   books: { wait: "To read", now: "Reading", done: "Read", start: "Start reading", nowT: "Reading now" },
   comics: { wait: "To read", now: "Reading", done: "Read", start: "Start reading", nowT: "Reading now" },
 };
-const hasBoard = () => ui.shelf === "owned" && !!FLOW[ui.col], viewNow = () => ui.view === "board" && !hasBoard() ? "grid" : ui.view;
+const hasBoard = () => ui.shelf === "owned" && !!FLOW[ui.col], viewNow = () => ui.goal && ui.col === "games" ? "goal" : ui.view === "board" && !hasBoard() ? "grid" : ui.view;
 const waiting = (i, c = ui.col) => isOwned(i) && !!FLOW[c] && i.status === FLOW[c].wait;
 // Up next: the waiting items with a place in line (item.next: 1 is first)
 const queue = (c = ui.col) => lib[c].filter(i => i.next && waiting(i, c)).sort((a, b) => a.next - b.next);
@@ -841,7 +846,11 @@ const STAGE = "pre-alpha";                    // shown with the version; see too
 
 /* ---------- render ---------- */
 function render() {
-  const col = COLLECTIONS[ui.col], list = visible(), shown = columnsNow(col), view = viewNow();
+  const col = COLLECTIONS[ui.col], list = visible(), view = viewNow(), here = items();
+  // a column nothing is filled in for starts switched off, except the two that are yours to fill in; beside the open panel only the ones that matter fit
+  const isOn = c => !(ui.offCols[ui.col] || []).includes(c) && ((ui.onCols[ui.col] || []).includes(c) || ["title", "status", "rating"].includes(c) || !here.length && !SCORES.includes(c) || here.some(i => { const v = valueOf(i, c); return v !== undefined && v !== "" && v !== null; }));
+  const cols = columnsAll(col), couldShow = cols.filter(isOn);
+  const room = innerWidth - (Side.isOpen() ? 232 : 0), tight = !!(ui.sel || ui.isNew) && room < 1780, by0 = view === "list" && groupNow(), shown = couldShow.filter(c => c === "title" || c !== by0 && (!tight || [col.columns[1], groupNow() && "edition", "value", room > 1100 && "profit", "target", "soldFor", "made", "dueOn", "loan"].includes(c)));
   document.body.className = ui.col + (ui.sel || ui.isNew ? " panel-open" : "");
   for (const b of document.querySelectorAll(".tabs button")) { b.setAttribute("aria-selected", String(b.dataset.col === ui.col)); b.hidden = ui.hiddenCols.includes(b.dataset.col); }
   for (const b of document.querySelectorAll(".seg button[data-view]")) b.setAttribute("aria-checked", String(b.dataset.view === view));
@@ -890,6 +899,8 @@ function render() {
   // the "No games yet" message sits in the same place in every view
   document.body.classList.toggle("view-wall", !$("wall").hidden);
   bakeAhead(list, vhsLook());
+  if (view === "goal") $("empty").hidden = true; Goals.draw(); Side.draw(); Read.draw(ui.sel ? current() : null);
+  $("list-bar").hidden = $("list").hidden; if (view === "list") drawListBar(cols, isOn);
   if (wall) Wall.set(list);
   else if (view === "board") Board.draw(list);
   else if (grid) {
@@ -905,9 +916,10 @@ function render() {
     const k = sortKey(), dir = dirOf(k);
     const allOn = list.length && list.every(i => ui.picked.has(i.id));
     $("list-head").replaceChildren(h("th", { className: "pick" }, h("input", { type: "checkbox", className: "pick-all", checked: !!allOn, ariaLabel: "Select all shown" })), h("th", { className: "thumb" }), ...shown.map(c => h("th", {
-      textContent: col.fields.find(f => f.k === c)?.short || label(ui.col, c), title: label(ui.col, c), className: NUMERIC.has(c) ? "num" : "", dataset: { k: c },
+      textContent: c === "value" ? "Value" : col.fields.find(f => f.k === c)?.short || label(ui.col, c), title: label(ui.col, c), className: NUMERIC.has(c) ? "num" : "", dataset: { k: c },
       ariaSort: c === k ? (dir > 0 ? "ascending" : "descending") : "none" })));
-    place($("list-body"), list.map(i => {
+    const by = groupNow(), rows = []; let group;
+    list.forEach(i => {
       const cells = shown.map(c => {
         const cur = shownCur(i), v = valueOf(i, c, cur), cash = MONEY.has(c);
         let text = cash && known(v) ? (c === "profit" || c === "made" ? signed(v, cur) : plain(v, cur)) + (i.keepCur ? " " + cur : "") : c === "rating" ? starsText(v) : known(v) && SCORES.includes(c) ? scoreText(c, v) : (v ?? "");
@@ -918,8 +930,11 @@ function render() {
       const on = ui.picked.has(i.id), el = keep("row", i, [i.title, i.cover, ...cells.map(c => c.className + "|" + c.textContent)].join("\n"), old => h("tr", { dataset: { id: i.id }, tabIndex: 0 },
         h("td", { className: "pick" }, h("input", { type: "checkbox", className: "pick-one", ariaLabel: "Select " + (i.title || "item") })),
         h("td", { className: "thumb" }, coverAgain(i, old)), ...cells.map(c => h("td", c))));
-      el.classList.toggle("picked", on); el.querySelector(".pick-one").checked = on; return el;
-    }));
+      el.classList.toggle("picked", on); el.querySelector(".pick-one").checked = on;
+      if (by) { const v = groupOf(i, by); if (v !== group) { group = v; const l = list.filter(x => groupOf(x, by) === v), w = l.reduce((s, x) => s + (amountIn(x, "value", ui.money.cur) || 0), 0); rows.push(h("tr", { className: "group" }, h("td", { colSpan: shown.length + 2 }, h("b", { textContent: v || "Not set" }), h("span", { textContent: [l.length, w && money(w, ui.money.cur)].filter(Boolean).join(" · ") })))); } }
+      rows.push(el);
+    });
+    place($("list-body"), rows);
   }
   dropKept(); markCurrent(); renderBulk(); learnShapes();
   if (ui.shelf === "wish") {
@@ -942,6 +957,20 @@ function render() {
   $("count").textContent = total ? [`${total} ${total === 1 ? col.one : col.many || col.label.toLowerCase()}`, spent && `${money(spent, cur)} spent`, worth && `worth ${money(worth, cur)} now`,
     both.length && `${profit >= 0 ? "profit" : "loss"} ${money(Math.abs(profit), cur)}`, unsure && `⚠ ${unsure} to check`].filter(Boolean).join(" · ") : "";
 }
+function drawListBar(cols, isOn) {
+  const g = groupNow(); $("group").replaceChildren(h("option", { value: "", textContent: "None" }), ...groupsOf().map(f => h("option", { value: f.k, textContent: f.label, selected: f.k === g })));
+  $("cols").replaceChildren(...cols.filter(c => c !== "title").map(c => h("label", { className: "check" }, h("input", { type: "checkbox", checked: isOn(c), dataset: { c } }), h("span", { textContent: label(ui.col, c) }))));
+}
+$("group").addEventListener("change", e => { ui.group[ui.col] = e.target.value; keepUi(); render(); });
+$("cols").addEventListener("change", e => { const c = e.target.dataset.c, on = e.target.checked, set = (k, yes) => { const s = new Set(ui[k][ui.col] || []); yes ? s.add(c) : s.delete(c); ui[k][ui.col] = [...s]; }; set("offCols", !on); set("onCols", on); keepUi(); render(); $("cols").querySelector(`[data-c="${c}"]`)?.focus(); });
+document.addEventListener("pointerdown", e => { const d = document.querySelector(".cols"); if (d.open && !d.contains(e.target)) d.open = false; });
+$("side-btn").addEventListener("click", () => Side.toggle());
+// in a narrow window the sidebar lies over the titles: it goes once something is chosen, or with a click beside it
+const sideOver = () => Side.isOpen() && matchMedia("(max-width: 64rem)").matches;
+$("side").addEventListener("click", e => { if (sideOver() && e.target.closest(".side-row:not(.new)") && !e.ctrlKey && !e.metaKey) Side.toggle(); });
+$("main").addEventListener("pointerdown", () => { if (sideOver()) Side.toggle(); });
+document.querySelector(".bar").addEventListener("click", e => { if (ui.goal && e.target.closest(".tabs button, .seg button, .shelf button")) { ui.goal = null; ui.goalEdit = false; setTimeout(render); } }, true);      // drawn again even when that view was already the chosen one
+$("edit-btn").addEventListener("click", () => { flushEdit(); ui.editing = !ui.editing; const i = current(); if (i) { refreshPanel(i); $("panel-body").scrollTop = 0; } });
 function markCurrent() {
   for (const e of document.querySelectorAll("[data-id]")) e.setAttribute("aria-current", String(e.dataset.id === ui.sel));
 }
@@ -1401,21 +1430,27 @@ function fieldEl(f, item) {
 }
 
 const madeText = i => { const cur = shownCur(i), m = madeIn(i, cur); return m !== undefined ? `${m < 0 ? "Loss" : "Profit"} ${money(Math.abs(m), cur)}${known(i.soldCosts) ? " after costs" : ""}` : known(i.soldFor) ? "Enter what you paid to see the profit" : ""; };
-// in a library that may only be looked at: what is known about the item, as text
-function looked(item) {
-  const cur = shownCur(item), facts = scoreEls(item); $("panel-scores").replaceChildren(...facts); $("panel-scores").hidden = !facts.length;
+// what is known about an item, as text: [field, text]
+function factsOf(item) {
+  const cur = shownCur(item);
   const said = f => {
     if (f.k === "keepCur") return ""; if (f.type === "tags") return tagsOf(item).join(", "); if (f.type === "stars") return known(item[f.k]) ? `${starsText(item[f.k])} of 5` : "";
     const v = item[f.k]; if (v === undefined || v === null || v === "") return ""; if (MONEY.has(f.k)) return money(amountIn(item, f.k, cur) ?? v, amountIn(item, f.k, cur) === undefined ? item[f.k + "Cur"] || cur : cur);
     return f.type === "date" ? day(v) : String(f.labels?.[v] ?? v);
   };
+  return fieldsFor(item).filter(f => !f.fact && f.k !== "title").map(f => [f, said(f)]).filter(x => x[1]);
+}
+// in a library that may only be looked at
+function looked(item) {
+  const facts = scoreEls(item); $("panel-scores").replaceChildren(...facts); $("panel-scores").hidden = !facts.length;
   const row = (label, text, wide) => h("div", { className: "field" + (wide ? " wide" : "") }, h("span", { textContent: label }), h("p", { className: "said", textContent: text }));
-  const out = fieldsFor(item).filter(f => !f.fact && f.k !== "title").map(f => [f, said(f)]).filter(x => x[1]).map(([f, t]) => row(f.k === "rating" ? "Rating" : f.label, t, f.wide || f.type === "textarea" || t.length > 24));
+  const out = factsOf(item).map(([f, t]) => row(f.k === "rating" ? "Rating" : f.label, t, f.wide || f.type === "textarea" || t.length > 24));
   if (listOf(item)) out.unshift(row("Collection", listName(listOf(item)), true)); return out;
 }
 // the item's fields, and with more than one collection, which one it's in
 function panelFields(item) {
   if (Visit.looking) return looked(item);
+  if (!ui.isNew && !ui.editing) { const facts = scoreEls(item); $("panel-scores").replaceChildren(...facts); $("panel-scores").hidden = !facts.length; return []; }      // only read, see Read in side.js
   const all = fieldsFor(item), out = all.filter(f => !f.fact).map(f => fieldEl(f, item)), facts = scoreEls(item);
   $("panel-scores").replaceChildren(...facts); $("panel-scores").hidden = !facts.length;       // right under the title
   if (lib.lists.length && isOwned(item)) out.splice(1, 0, h("label", { className: "field wide" }, h("span", { textContent: "Collection" }),
@@ -1453,6 +1488,7 @@ function drawTwin() {
 function openPanel(id, isNew) {
   if (Themes.draft !== undefined) return;      // the theme sheet has that side of the window
   const col = COLLECTIONS[ui.col]; flushEdit(); dropDraft();
+  if (isNew || id !== ui.sel) ui.editing = false;
   ui.sel = isNew ? null : id; ui.isNew = !!isNew;
   ui.draft = isNew ? { id: uid(), title: "", added: today(), ...newHere() } : null;
   const item = isNew ? ui.draft : items().find(i => i.id === id);
@@ -1463,7 +1499,7 @@ function openPanel(id, isNew) {
   drawCover(item);
   $("photo-clear").hidden = !item.cover; Photos.draw();
   $("add-many").hidden = $("scan-many-btn").hidden = !isNew;
-  for (const [site, cols] of [["bluray", ["movies"]], ["hltb", ["games"]], ["discogs", ["music"]], ["pricecharting", ["games", "consoles", "comics"]]]) $("search-on").querySelector(`[data-site="${site}"]`).hidden = !cols.includes(ui.col);
+  for (const [site, cols] of [["bluray", ["movies"]], ["hltb", ["games"]], ["discogs", ["music"]], ["pricecharting", ["games", "consoles", "comics"]], ["gamecollecting", ["games", "consoles"]]]) $("search-on").querySelector(`[data-site="${site}"]`).hidden = !cols.includes(ui.col);
   $("delete").hidden = isNew; $("delete").classList.remove("armed"); $("delete").textContent = "Delete";
   $("create").hidden = !isNew; drawTwin();
   $("saved").textContent = "";
@@ -1472,7 +1508,7 @@ function openPanel(id, isNew) {
   const p = $("panel"); p.inert = false; p.classList.add("open");
   render();
   if (isNew) setTimeout(() => $("fields").contains(document.activeElement) || $("form").elements.title.focus(), 60);      // not away from a field somebody is typing in already
-  else if (ui.view === "wall") Wall.focus(id);
+  else if (viewNow() === "wall") Wall.focus(id);
   else document.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 function footButtons(item) {
@@ -1564,7 +1600,7 @@ $("photo").addEventListener("change", async e => {
 });
 $("photo-clear").addEventListener("click", async () => {
   const item = current(); if (!item || !item.cover) return;
-  const name = item.cover; delete item.cover; delete item.shape; delete item.foundCover; delete item.coverFrom; $("photo-clear").hidden = true;
+  const name = item.cover; delete item.cover; delete item.shape; delete item.foundCover; delete item.coverFrom; delete item.coverOf; $("photo-clear").hidden = true;
   drawCover(item);
   if (!ui.isNew) { await persist(); render(); await Store.delCover(name).catch(() => {}); dropCopies(name); }
 });
@@ -2283,7 +2319,7 @@ const Welcome = (() => {
     const go = h("button", { className: "btn primary sign-go", textContent: Sign.passwords ? "Make the account" : "Continue with " + by });
     const form = Sign.passwords ? h("form", { className: "sign-fields", noValidate: true }, Sign.user(name ? { value: name, readOnly: true } : {}), ...Sign.fresh(), note, go, other && Sign.or("Continue with " + by, other)) : h("form", { className: "sign-fields" }, note, go);
     form.addEventListener("submit", e => { e.preventDefault(); make(); }); setTimeout(() => [...form.elements].find(x => x.matches("input") && !x.readOnly)?.focus(), 0);
-    return [name ? `Welcome, ${name}` : "Welcome to Hakobune", p("A catalogue for the games, consoles, films, music, books and graphic novels on your shelves."),
+    return [name ? `Welcome, ${name}` : "Welcome to Hakobune", p("An ark for the things you own. Games, consoles, films, music, books and graphic novels in one library that stays yours."),
       h("h3", { textContent: !name ? "Make the first account" : Sign.passwords ? "Choose your password" : `Sign in with ${by}` }), !name && p("It becomes the admin, who can add other people later. A library that is on this server already goes to this account."), name && !Sign.passwords && p(`Your ${by} login opens this account from then on.`), form];
   };
   async function make() {
@@ -2302,7 +2338,7 @@ const Welcome = (() => {
       cur.replaceChildren(...[["EUR", "Euro €"], ["USD", "US dollar $"], ["JPY", "Yen ¥"]].map(([k, t]) => press(t, ui.money.cur === k, () => { $("money-cur").value = k; $("money-cur").dispatchEvent(new Event("change")); fill(); })));
     };
     fill();
-    return [...H ? ["Your collection"] : ["Welcome to Hakobune", p("A catalogue for the games, consoles, films, music, books and graphic novels on your shelves.")],
+    return [...H ? ["Your collection"] : ["Welcome to Hakobune", p("An ark for the things you own. Games, consoles, films, music, books and graphic novels in one library that stays yours.")],
       h("h3", { textContent: "What do you collect?" }), tabs, h("h3", { textContent: "Show prices in" }), cur,
       h("p", { className: "hint", textContent: H ? "The library and its covers stay on this server. Nothing about them is sent anywhere, except the titles you look up." : "The library and its covers stay in one folder on this computer. Nothing about them is sent anywhere, except the titles you look up." })];
   };
@@ -2870,7 +2906,7 @@ function platformFrom(name) {
   const map = { playstation: "PlayStation", playstation1: "PlayStation", playstation2: "PlayStation 2", playstation3: "PlayStation 3",
     playstation4: "PlayStation 4", playstation5: "PlayStation 5", psp: "PSP", playstationvita: "PS Vita", psvita: "PS Vita",
     nintendods: "Nintendo DS", nintendo3ds: "Nintendo 3DS", gameboy: "Game Boy", gameboycolor: "Game Boy Color", gameboyadvance: "Game Boy Advance",
-    gamecube: "GameCube", nintendo64: "Nintendo 64", supernintendo: "SNES", snes: "SNES", nes: "NES", wii: "Wii", wiiu: "Wii U",
+    gamecube: "GameCube", nintendo64: "Nintendo 64", supernintendo: "SNES", snes: "SNES", nes: "NES", playstationportable: "PSP", wii: "Wii", wiiu: "Wii U",
     nintendoswitch: "Nintendo Switch", nintendoswitch2: "Nintendo Switch 2", xbox: "Xbox", xbox360: "Xbox 360", xboxone: "Xbox One",
     xboxseriesx: "Xbox Series X|S", segagenesis: "Mega Drive", segamegadrive: "Mega Drive", segadreamcast: "Dreamcast", dreamcast: "Dreamcast",
     segasaturn: "Saturn", segamastersystem: "Master System", pcgames: "PC", pc: "PC" };
@@ -2902,11 +2938,27 @@ function fromPriceCharting(r) {
     condition: PC_CONDITION[String(r["condition-string"] || "").toLowerCase()] || r["condition-string"] || "",
     completeness: boxed(colKey, { box: inc.includes("box"), manual: inc.includes("manual"), sealed: /\b(new|sealed)\b/.test(inc) && !inc.includes("item") }),
     price: cents("cost-basis-in-pennies"), priceCur: cents("cost-basis-in-pennies") ? "USD" : undefined,
-    value: cents("price-in-pennies"), valueCur: cents("price-in-pennies") ? "USD" : undefined, valueAuto: cents("price-in-pennies") ? true : undefined, valueOn: today(),
+    value: cents("price-in-pennies"), valueCur: cents("price-in-pennies") ? "USD" : undefined, valueAuto: cents("price-in-pennies") ? true : undefined, valueFrom: cents("price-in-pennies") ? "pricecharting" : undefined, valueOn: today(),
     boughtOn: /^\d{4}-\d\d-\d\d$/.test(r["date-purchased"] || "") ? r["date-purchased"] : "",
     added: /^\d{4}-\d\d-\d\d$/.test(r["date-entered"] || "") ? r["date-entered"] : "",
     notes: r.notes || "", pcId: r.id || "",
   });
+}
+// A gamecollecting.app export has PriceCharting's columns and more. Its ids are its own, never pcId: that would fetch other
+// games' prices. Amounts have their own currency, and "NTSC" alone is told apart by the region in the item's link.
+function fromGameCollecting(r) {
+  const p = fromPriceCharting({ ...r, id: "" }), i = p.item, kind = String(r.kind || "").toLowerCase();
+  if (/console|accessor/.test(kind) && p.colKey === "games") { const { platform } = platformFrom(r["console-name"]); p.colKey = "consoles"; delete i.platform; i.manufacturer = makerOf(platform) || "Unknown"; if (i.manufacturer === "Unknown") i.check = "manufacturer"; else delete i.check; }
+  const slug = (String(r.url || "").match(/\/games\/[^/]+\/[^/]+\/([^/?]+)/) || [])[1] || "";
+  const amount = (n, cur) => Number(r[n]) > 0 && /^[A-Z]{3}$/.test(r[cur] || "") ? [Number(r[n]) / 100, r[cur]] : [];
+  i.region = r.region === "PAL" ? "PAL" : i.region || (slug === "us" ? "NTSC-U" : /^(jp|japan|asia)$/.test(slug) ? "NTSC-J" : "");
+  if (r.edition) i.edition = r.edition === "Standard" ? "" : r.edition;
+  [i.value, i.valueCur] = amount("price-in-pennies", "currency");
+  i.valueAuto = i.value ? true : undefined; i.valueOn = i.value ? today() : undefined; i.valueFrom = i.value ? "gamecollecting" : undefined;
+  [i.price, i.priceCur] = amount("paid-in-pennies", "paid-currency");
+  if (/wish/i.test(r["list-type"] || "")) { i.wish = true; [i.target, i.targetCur] = amount("target-in-pennies", "target-currency"); }
+  i.boughtFrom = r["acquired-from"] || ""; delete i.pcId; i.gcId = r.id || "";
+  return p;
 }
 // GAMEYE stores platforms and countries as numbers; these are the ones read from real GAMEYE backups so far
 const GE_PLATFORM = { 4: "Game Boy", 5: "Game Boy Advance", 8: "Nintendo DS", 11: "PlayStation 2", 12: "PlayStation 3", 13: "PSP",
@@ -2936,18 +2988,21 @@ const fold = v => String(v || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLow
 const words = v => fold(v).replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean).map(w => ROMAN[w] || w);
 const platformKey = i => words(i.platform || i.manufacturer).join("");
 const exactKey = (c, i) => [c, words(i.title).filter(w => w !== "version").join(""), words(i.edition).join(""), platformKey(i)].join("|");
-const looseKey = (c, i) => [c, words(i.title).map(w => w in ALIAS ? ALIAS[w] : w).filter(w => w && !/^(version|the|remake|remastered|console|\d+(gb|tb))$/.test(w))
+// "Resident Evil 4 (2023)" is also listed as "Resident Evil 4", and "PES 2011: Pro Evolution Soccer" as "Pro Evolution Soccer 2011"
+const oneTitle = t => String(t || "").replace(/\s*\((19|20)\d\d\)$/, "").replace(/^PES (\d{4}):? Pro Evolution Soccer$/i, "Pro Evolution Soccer $1");
+const looseKey = (c, i) => [c, words(oneTitle(i.title)).map(w => w in ALIAS ? ALIAS[w] : w).filter(w => w && !/^(version|the|remake|remastered|console|\d+(gb|tb))$/.test(w))
   .join(" ").replace(/( \w+)? edition$/, "").replace(/ /g, ""), platformKey(i)].join("|");
 const sameRegion = (a, b) => !a.region || !b.region || a.region === b.region;
 const sameEdition = (a, b) => !a.edition || !b.edition || words(a.edition)[0] === words(b.edition)[0];
 function findSame(colKey, item, addedNow) {
-  const list = lib[colKey].filter(i => !addedNow.has(i.id) && sameRegion(i, item)).sort((a, b) => !!a.sold - !!b.sold);   // a copy still owned before one that was sold
+  const list = lib[colKey].filter(i => !addedNow.has(i.id) && sameRegion(i, item) && (!item.gcId || !!i.wish === !!item.wish)).sort((a, b) => !!a.sold - !!b.sold);   // a copy still owned before one that was sold
   if (item.pcId) { const m = list.find(i => i.pcId === item.pcId); if (m) return m; }
+  if (item.gcId) { const m = list.find(i => i.gcId === item.gcId); if (m) return m; }
   const ek = exactKey(colKey, item), exact = list.find(i => exactKey(colKey, i) === ek); if (exact) return exact;
   const lk = looseKey(colKey, item), loose = list.filter(i => looseKey(colKey, i) === lk && sameEdition(i, item));
   return loose.length === 1 ? loose[0] : null;
 }
-const FRESH_VALUE = new Set(["value", "valueCur", "valueAuto", "valueOn"]);
+const FRESH_VALUE = new Set(["value", "valueCur", "valueAuto", "valueOn", "valueFrom"]);
 async function refreshRates() {             // European Central Bank rates of the day, via Frankfurter
   try {
     const r = await (await fetch("https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,JPY")).json();
@@ -2970,7 +3025,7 @@ async function importOther(file) {
     if (text != null) {
       const t = parseCSV(text), head = t[0]?.map(x => x.trim().toLowerCase()) || [];
       if (!head.includes("product-name") || !head.includes("console-name")) return importCSV(text);
-      rows = t.slice(1).filter(r => r.some(Boolean)).map(r => fromPriceCharting(Object.fromEntries(head.map((k, i) => [k, (r[i] ?? "").trim()]))));
+      rows = t.slice(1).filter(r => r.some(Boolean)).map(r => (head.includes("list-type") && head.includes("paid-in-pennies") ? fromGameCollecting : fromPriceCharting)(Object.fromEntries(head.map((k, i) => [k, (r[i] ?? "").trim()]))));
     }
   } catch (e) { toast("Couldn't read that file: " + (e.message || e), true); return; }
   const valued = rows.some(r => r.item.valueAuto);
@@ -2985,12 +3040,12 @@ async function importOther(file) {
       for (const [k, v] of Object.entries(item)) {
         if (k === "added") continue;
         // current values follow the newest import unless one was typed by hand; everything else only fills gaps
-        const fresh = FRESH_VALUE.has(k) ? old.valueAuto !== false : k === "pcId";
+        const fresh = FRESH_VALUE.has(k) ? old.valueAuto !== false : k === "pcId" || k === "gcId";
         if (fresh ? old[k] !== v : old[k] == null || old[k] === "") { old[k] = v; changed = true; }
       }
       changed ? updated++ : same++;
     } else {
-      item.id = uid(); item.added ||= today(); putIn(item, intoList()); lib[colKey].push(item); addedNow.add(item.id); counts[colKey]++;
+      item.id = uid(); item.added ||= today(); if (!item.wish) putIn(item, intoList()); lib[colKey].push(item); addedNow.add(item.id); counts[colKey]++;
     }
   }
   if (counts.games || counts.consoles || updated || valued) { await persist(); render(); setTimeout(announceTargets, 4000); }
@@ -3055,20 +3110,20 @@ const ListMenu = (() => {
     if (!mode && Visit.others.length) kids.push(h("hr"), h("div", { className: "menu-head", textContent: "Libraries" }), ...[{ id: "", name: "" }, ...Visit.others].map(o => row(o.id ? Visit.whose(o.name) : "Mine", () => { close(); Visit.go(o.id); }, { ariaCurrent: String(o.id === Visit.id) }, o.id && !o.edit ? h("span", { className: "n", textContent: "Look only" }) : "")));
     box.replaceChildren(...kids);
   }
-  function open() {
-    draw(""); box.hidden = false; btn.setAttribute("aria-expanded", "true");
-    const r = btn.parentElement.getBoundingClientRect();
+  function open(by) {                              // by: the sidebar's button, when it's opened there
+    draw(""); box.hidden = false; btn.setAttribute("aria-expanded", "true"); by?.setAttribute("aria-expanded", "true");
+    const r = (by || btn.parentElement).getBoundingClientRect();
     box.style.left = Math.max(8, Math.min(r.left, innerWidth - box.offsetWidth - 8)) + "px"; box.style.top = r.bottom + 6 + "px";
     box.querySelector("[aria-current=true]")?.focus({ preventScroll: true });
   }
-  function close() { box.hidden = true; btn.setAttribute("aria-expanded", "false"); }
+  function close() { box.hidden = true; btn.setAttribute("aria-expanded", "false"); document.querySelector(".side-more")?.setAttribute("aria-expanded", "false"); }
   btn.addEventListener("click", () => box.hidden ? open() : close());
-  document.addEventListener("pointerdown", e => { if (!box.hidden && !box.contains(e.target) && !e.target.closest(".shelf")) close(); });
+  document.addEventListener("pointerdown", e => { if (!box.hidden && !box.contains(e.target) && !e.target.closest(".shelf, .side-more")) close(); });
   box.addEventListener("keydown", e => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!step || e.target.matches("input")) return;
     e.preventDefault(); e.stopPropagation(); const all = [...box.querySelectorAll("button")]; all[(all.indexOf(document.activeElement) + step + all.length) % all.length]?.focus();
   });
-  return { toggle: () => box.hidden ? open() : close(), close: () => { if (box.hidden) return false; if (mode) draw(""); else { close(); btn.focus(); } return true; } };
+  return { toggle: by => box.hidden ? open(by) : close(), close: () => { if (box.hidden) return false; if (mode) draw(""); else { close(); (btn.offsetWidth ? btn : document.querySelector(".side-more"))?.focus(); } return true; } };
 })();
 $("queue").addEventListener("click", async () => {
   const item = current(); if (!item) return; flushEdit();
@@ -3661,14 +3716,17 @@ const PC_API = "https://www.pricecharting.com/api/product";
 const pcPriceKey = i => /sealed/i.test(i.completeness || "") || i.condition === "Sealed" ? "new-price" : /complete in box/i.test(i.completeness || "") ? "cib-price" : "loose-price";
 const PriceUpdates = (() => {
   let timer = 0, running = false;
-  const tracked = () => ["games", "consoles"].flatMap(c => lib[c]).filter(i => i.pcId && !i.sold && !i.borrowed && i.valueAuto !== false);
-  const oldest = () => tracked().map(i => i.valueOn).filter(Boolean).sort()[0];
+  const kept = () => ["games", "consoles"].flatMap(c => lib[c]).filter(i => !i.sold && !i.borrowed && i.valueAuto !== false);
+  const tracked = () => kept().filter(i => i.pcId && i.valueFrom !== "gamecollecting");
+  const theirs = () => kept().filter(i => i.valueFrom === "gamecollecting");
+  const oldest = l => l.map(i => i.valueOn).filter(Boolean).sort()[0];
   const daysSince = d => d ? Math.floor((Date.parse(today()) - Date.parse(d)) / 864e5) : Infinity;
   function remind(force) {
-    if (ui.keys.pricecharting || ui.money.remind === false || !tracked().length) return;
-    const every = Math.max(1, Number(ui.money.remindDays) || 30), on = oldest(), days = on ? daysSince(on) : null;
+    const gc = theirs(), pc = ui.keys.pricecharting ? [] : tracked(); if (ui.money.remind === false || !gc.length && !pc.length) return;
+    const other = gc.length && (!pc.length || oldest(gc) < (oldest(pc) || "")), from = other ? "Game Collecting" : "PriceCharting";
+    const every = Math.max(1, Number(ui.money.remindDays) || 30), on = oldest(other ? gc : pc), days = on ? daysSince(on) : null;
     if (!force && (days < every || daysSince(ui.money.remindedOn) < every)) return;
-    $("remind-text").textContent = `Current values are from ${on}${days ? ` (${days} day${days === 1 ? "" : "s"} ago)` : " (today)"}. To update them, export your collection from PriceCharting again and import it here. Automatic updates need a PriceCharting API subscription (paid); its token goes in Settings → Prices.`;
+    $("remind-text").textContent = `Current values are from ${on}${days ? ` (${days} day${days === 1 ? "" : "s"} ago)` : " (today)"}. To update them, export your collection from ${from} again and import it here.${other ? "" : " Automatic updates need a PriceCharting API subscription (paid); its token goes in Settings → Prices."}`;
     $("remind").hidden = false;
   }
   async function run(force) {
@@ -3738,7 +3796,7 @@ const BARCODE_SOURCES = [
       const r = JSON.parse(await Store.fetchText(`${PC_API}?t=${encodeURIComponent(ui.keys.pricecharting)}&upc=${code}`));
       if (r.status !== "success" || !r["product-name"]) return null;
       const { platform, region } = platformFrom(r["console-name"]), [title, edition] = splitEdition(r["product-name"]);
-      const item = { platform, region, edition, barcode: code, pcId: String(r.id), valueAuto: true, valueCur: "USD", valueOn: today() };
+      const item = { platform, region, edition, barcode: code, pcId: String(r.id), valueAuto: true, valueCur: "USD", valueOn: today(), valueFrom: "pricecharting" };
       const cents = Number(r["cib-price"] || r["loose-price"]); if (cents > 0) item.value = cents / 100;
       return { title, fields: item, detail: [r["console-name"], cents > 0 && `about US$${(cents / 100).toFixed(2)} complete`].filter(Boolean).join(" · ") };
     } },
@@ -3853,8 +3911,8 @@ $("scan-cam").addEventListener("click", async () => {
   } catch (e) { stopCamera(); $("scan-note").textContent = "The camera didn't start: " + (e.message || e) + ". A barcode scanner, or typing the digits, works too."; }
 });
 
-/* ---------- search the stores by title: opens the browser on eBay (sold listings or for sale), Amazon or
-   PriceCharting, searching the title plus what tells copies apart (platform, maker, format or author). The store
+/* ---------- search the stores by title: opens the browser on eBay (sold listings or for sale), Amazon,
+   PriceCharting or Game Collecting, searching the title plus what tells copies apart (platform, maker, format or author). The store
    follows the currency in Settings: euro → .de, yen → amazon.co.jp, otherwise .com. ---------- */
 function searchWords(item) {
   const extra = { games: item.platform, consoles: item.manufacturer && !String(item.title).toLowerCase().includes(String(item.manufacturer).toLowerCase()) ? item.manufacturer : "",
@@ -3865,14 +3923,14 @@ $("search-on").addEventListener("click", async e => {
   const b = e.target.closest("[data-site]"), item = current(); if (!b || !item) return;
   if (!(item.title || "").trim()) { $("lookup-note").textContent = "Type a title first."; return; }
   const cur = ui.money.cur, base = b.dataset.site;
-  const site = ["pricecharting", "bluray", "hltb", "discogs"].includes(base) ? base : base === "amazon" ? (cur === "EUR" ? "amazon-de" : cur === "JPY" ? "amazon-jp" : "amazon-com") : `${base}-${cur === "EUR" ? "de" : "com"}`;
+  const site = ["pricecharting", "gamecollecting", "bluray", "hltb", "discogs"].includes(base) ? base : base === "amazon" ? (cur === "EUR" ? "amazon-de" : cur === "JPY" ? "amazon-jp" : "amazon-com") : `${base}-${cur === "EUR" ? "de" : "com"}`;
   const q = base === "discogs" ? cleanCode(item.barcode) || [item.artist, item.title, item.catno].filter(Boolean).join(" ") : base === "bluray" ? item.imdbId || plainEdition(item.title) || item.title : base === "hltb" ? (plainEdition(item.title) || item.title).replace(/[™®©]|\s[-–—](?=\s)/g, "").replace(/\s+/g, " ") : searchWords(item);
   b.disabled = true; setTimeout(() => { b.disabled = false; }, 2500);      // one click, one tab
   if (T) { try { await T.core.invoke("open_search", { site, query: q }); toast(`Opened ${b.textContent} in your browser`); } catch (err) { toast("Couldn't open the browser: " + err, true); } }
   else {
     const enc = encodeURIComponent(q).replace(/%20/g, "+"), urls = { "ebay-sold-de": `https://www.ebay.de/sch/i.html?_nkw=${enc}&LH_Sold=1&LH_Complete=1`, "ebay-sold-com": `https://www.ebay.com/sch/i.html?_nkw=${enc}&LH_Sold=1&LH_Complete=1`,
       "ebay-de": `https://www.ebay.de/sch/i.html?_nkw=${enc}`, "ebay-com": `https://www.ebay.com/sch/i.html?_nkw=${enc}`, "amazon-de": `https://www.amazon.de/s?k=${enc}`,
-      "amazon-com": `https://www.amazon.com/s?k=${enc}`, "amazon-jp": `https://www.amazon.co.jp/s?k=${enc}`, pricecharting: `https://www.pricecharting.com/search-products?q=${enc}&type=prices`, bluray: `https://www.blu-ray.com/search/?quicksearch=1&quicksearch_keyword=${enc}&section=theatrical`, hltb: `https://howlongtobeat.com/?q=${enc}`, discogs: `https://www.discogs.com/search/?type=all&q=${enc}` };
+      "amazon-com": `https://www.amazon.com/s?k=${enc}`, "amazon-jp": `https://www.amazon.co.jp/s?k=${enc}`, pricecharting: `https://www.pricecharting.com/search-products?q=${enc}&type=prices`, gamecollecting: `https://gamecollecting.app/search?q=${enc}`, bluray: `https://www.blu-ray.com/search/?quicksearch=1&quicksearch_keyword=${enc}&section=theatrical`, hltb: `https://howlongtobeat.com/?q=${enc}`, discogs: `https://www.discogs.com/search/?type=all&q=${enc}` };
     window.open(urls[site], "_blank", "noopener");
   }
 });
@@ -3976,6 +4034,7 @@ const OWN_BOX = { PAL: ["Europe", "United Kingdom", "Australia", "Oceania", "The
 const SISTERS = { "PlayStation 5": ["PlayStation 4", "Xbox Series X|S"], "PlayStation 4": ["PlayStation 5", "Xbox One"], "Xbox Series X|S": ["Xbox One", "PlayStation 5"], "Xbox One": ["Xbox Series X|S", "PlayStation 4"], "PlayStation 3": ["Xbox 360"], "Xbox 360": ["PlayStation 3"],
   "Nintendo Switch 2": ["Nintendo Switch"], "Nintendo Switch": ["Nintendo Switch 2"], "Game Boy": ["Game Boy Color"], "Game Boy Color": ["Game Boy"] };
 const boxRank = (b, region) => { const at = (BOX_REGIONS[region] || BOX_REGIONS[{ USD: "NTSC-U", JPY: "NTSC-J" }[ui.money.cur] || "PAL"]).indexOf(b[0]); return at < 0 ? 99 : at; };
+const boxUrl = b => b && (/^https:/.test(b[1]) ? b[1] : "https://images.launchbox-app.com/" + b[1]);      // our own list has whole addresses
 const boxFor = (g, region) => g.b?.length ? g.b.reduce((best, b) => boxRank(b, region) < boxRank(best, region) ? b : best) : undefined;
 async function findGames(item) {
   const wanted = item.platform && item.platform !== "Unknown" ? [item.platform] : Object.keys(GAME_FILES);
@@ -3987,9 +4046,13 @@ async function findGames(item) {
     const made = lists.flatMap(l => l.bags.get(wordBag(bare.replace(/\bremake\b/ig, " "))) || []), newest = Math.max(...made.map(g => Number(g.y) || 0));
     for (const g of made) if (Number(g.y) === newest) hits.set(g, .97);
   }
-  const exact = hits.size, away = [];
+  const exact = hits.size, away = [], lent = new Map();
   // not in this platform's list: the same game's box on a sister platform can still be picked
-  if (!exact && wanted.length === 1) for (const l of await Promise.all((SISTERS[item.platform] || []).map(p => GameList.load(p).catch(() => null)))) if (l) for (const g of l.by.get(squash(item.title)) || l.by.get(squash(bare)) || []) if (g.b?.length) { hits.set(g, .94); away.push(g); }
+  // (the very same title is taken by itself, and the item says where its cover is from), and so can its box when this platform's entry has none
+  if (wanted.length === 1 && ![...hits.keys()].some(g => g.b?.length)) for (const l of await Promise.all((SISTERS[item.platform] || []).map(p => GameList.load(p).catch(() => null)))) if (l) for (const g of l.by.get(squash(item.title)) || l.by.get(squash(bare)) || []) if (g.b?.length) {
+    const own = [...hits.keys()].find(x => x.p === item.platform && squash(x.t) === squash(g.t)); if (own) { if (!lent.has(own)) lent.set(own, g); continue; }
+    if (!exact) { hits.set(g, !away.length && flat(g.t) === flat(item.title) ? .95 : .94); away.push(g); }
+  }
   // nothing by that exact name, or only one match to offer: add the closest names
   if (!away.length && (!exact || wanted.length === 1)) {
     const close = [];
@@ -3998,8 +4061,8 @@ async function findGames(item) {
     if (!exact && sub.length === 1) hits.set(sub[0], .95);      // "Gran Turismo 3": the only one with a subtitle that came out in this region
   }
   const list = [...hits].map(([g, s]) => {
-    const box = boxFor(g, item.region), url = box && "https://images.launchbox-app.com/" + box[1];
-    return { g, title: g.t, score: s, detail: [g.p, g.y, g.d].filter(Boolean).join(" · "), thumb: url, image: url, fields: { platform: g.p, year: g.y && Number(g.y), developer: g.d, genre: g.g }, from: "the game list" };
+    const from = lent.get(g) || g, url = boxUrl(boxFor(from, item.region)), here = !away.includes(g);      // another platform's release may be from another year
+    return { g, title: g.t, score: s, detail: [g.p, g.y, g.d].filter(Boolean).join(" · "), thumb: url, image: url, boxOf: url && wanted.length === 1 && from.p !== wanted[0] ? from.p : "", fields: { platform: here ? g.p : wanted[0], year: here && g.y ? Number(g.y) : undefined, developer: g.d, genre: g.g }, from: "the game list" };
   }).sort((a, b) => b.score - a.score || !!b.image - !!a.image);
   // sure when one game has this name on this platform: the closest spelling that has a box, then the year if it's known
   let top = list.filter(r => r.score >= .95); if (top.some(r => r.image)) top = top.filter(r => r.image);
@@ -4404,7 +4467,7 @@ async function fillFrom(item, r, colKey, picked) {
   }
   if (r.fields.pcId) {                           // from PriceCharting: its values are in dollars, and the number keeps them up to date
     item.pcId ||= r.fields.pcId;
-    if ("value" in now) for (const k of ["valueCur", "valueAuto", "valueOn"]) item[k] = r.fields[k];
+    if ("value" in now) for (const k of ["valueCur", "valueAuto", "valueOn", "valueFrom"]) item[k] = r.fields[k];
   }
   if (item.check && item[item.check] && item[item.check] !== "Unknown") delete item.check;
   for (const k in before) if (!(k in now) && item[k] === before[k]) now[k] = before[k];
@@ -4412,7 +4475,7 @@ async function fillFrom(item, r, colKey, picked) {
   if (r.image && (!item.cover || hasPoster(item) || item.foundCover)) {
     try {
       let bytes; for (let go = 0; ; go++) try { bytes = await Store.fetchImage(r.image); break; } catch (e) { if (r.spare) { r.image = r.spare; r.spare = ""; continue; } if (go >= 3 || /40[34]/.test(String(e.message || e))) throw e; await new Promise(ok => setTimeout(ok, [2000, 6000, 15000][go])); }
-      await setCover(item, await shrink(new Blob([bytes]))); item.foundCover = true; cover = "new";
+      await setCover(item, await shrink(new Blob([bytes]))); item.foundCover = true; if (r.boxOf) item.coverOf = r.boxOf; cover = "new";
     } catch (e) { if (/40[34]/.test(String(e.message || e))) { r.image = ""; cover = "none"; } else cover = "failed"; }      // none: the service has no picture of this one
   } else if (r.image) cover = "kept"; else if (r.busy) cover = "busy";
   if (cover !== "new") await redrawPoster(item);
@@ -4422,7 +4485,7 @@ async function fillFrom(item, r, colKey, picked) {
 /* ---------- lookup in the side panel ---------- */
 function refreshPanel(item) {
   const col = COLLECTIONS[ui.col];
-  $("fields").replaceChildren(...panelFields(item));
+  $("fields").replaceChildren(...panelFields(item)); Read.draw(ui.isNew ? null : item, true);
   footButtons(item);
   drawCover(item);
   $("photo-clear").hidden = !item.cover; Photos.draw();
@@ -4650,7 +4713,7 @@ const Batch = (() => {
     const item = { id: uid(), added: today(), title: r.typed || "", [r.colKey === "books" || r.colKey === "comics" && isIsbn(r.code) ? "isbn" : "barcode"]: r.code, ...(r.wish ? { wish: true } : r.loan ? { borrowed: true, borrowedOn: today() } : putIn({}, r.list)) };
     const f = r.named && !r.typed ? r.named : null;
     if (f) { Object.assign(item, r.colKey === "movies" ? filmName(f.raw || f.title) : r.colKey === "music" && f.raw ? (({ title, fields }) => ({ title, ...(fields.artist ? { artist: fields.artist } : {}), ...(fields.format ? { format: fields.format } : {}) }))(albumName(f.raw)) : r.colKey === "consoles" ? consoleName(f) : { title: r.colKey === "games" ? f.title : f.raw || f.title });
-      for (const [k, v] of Object.entries(f.fields)) if (k !== "barcode" && k !== "isbn" && COLLECTIONS[r.colKey].fields.some(x => x.k === k) || ["pcId", "valueAuto", "valueCur", "valueOn"].includes(k)) item[k] = v; }
+      for (const [k, v] of Object.entries(f.fields)) if (k !== "barcode" && k !== "isbn" && COLLECTIONS[r.colKey].fields.some(x => x.k === k) || ["pcId", "valueAuto", "valueCur", "valueOn", "valueFrom"].includes(k)) item[k] = v; }
     if (!item.region && r.colKey === "games" && ui.scan.region) item.region = ui.scan.region;
     return item;
   }
@@ -4785,7 +4848,7 @@ async function drawGameList() {                // Settings → Covers and detail
 { const bar = document.querySelector(".bar"), root = document.documentElement;
   // Collection, Wishlist… sit beside the tabs when there's room for the gap between them, else on their own row
   const tabs = bar.querySelector(".tabs"), shelf = bar.querySelector(".shelf"), seg = bar.querySelector(".seg"), at = e => e.getBoundingClientRect();
-  const apart = () => at(shelf).top < at(tabs).bottom - 4 && at(seg).top < at(shelf).bottom - 4;      // nor may the views end up on a row of their own
+  const apart = () => !shelf.offsetWidth ? at(seg).top < at(tabs).bottom - 4 : at(shelf).top < at(tabs).bottom - 4 && at(seg).top < at(shelf).bottom - 4;      // nor may the views end up on a row of their own
   const fit = () => {
     bar.classList.remove("below"); bar.classList.add("beside"); if (!apart()) { bar.classList.remove("beside"); bar.classList.add("below"); }
     root.style.setProperty("--bar-h", bar.offsetHeight + "px");

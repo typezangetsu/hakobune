@@ -54,6 +54,12 @@ test("collections: one renamed, one added, one removed", () => {
   const A = { id: "x", name: "Shelf" }, B = { id: "y", name: "Box" }, C = { id: "z", name: "Loft" };
   eq(run(L([], { lists: [A, B] }), L([], { lists: [{ ...A, name: "Top shelf" }, B, C] }), L([], { lists: [A] })).lib.lists, [{ ...A, name: "Top shelf" }, C]);
 });
+test("goals: a new one on each device, and one changed in two places", () => {
+  const kh = { id: "k", name: "KH", words: "Kingdom Hearts", skip: ["a"] }, sly = { id: "s", name: "Sly", words: "Sly" }, re = { id: "r", name: "RE", words: "Resident Evil" };
+  eq(run(L([], { goals: [kh] }), L([], { goals: [{ ...kh, skip: ["a", "b"] }, sly] }), L([], { goals: [{ ...kh, name: "Every KH", skip: ["a", "c"] }, re] })).lib.goals, [{ ...kh, name: "Every KH", skip: ["a", "c", "b"] }, re, sly]);
+  eq(run(L([], { goals: [kh, sly] }), L([], { goals: [sly] }), L([], { goals: [kh, sly] })).lib.goals, [sly]); eq("goals" in run(L(), L(), L()).lib, false);
+  eq(Merge.differs(L([], { goals: [kh] }), L([], { goals: [{ ...kh, name: "x" }, sly] })), 2);
+});
 test("settings of the library that this version doesn't know are kept", () => eq(run(L(), L(), L([], { later: { a: 1 } })).lib.later, { a: 1 }));
 
 test("never met: everything from both", () => eq(run(null, L([ico]), L([rez])).lib.games.map(i => i.id).sort(), ["a", "b"]));

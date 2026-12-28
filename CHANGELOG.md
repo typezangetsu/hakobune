@@ -7,6 +7,26 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ## Unreleased
 
+## 0.20.0 pre-alpha (2026-12-29)
+
+### Added
+- **Sidebar** with your collections, goals, saved filters and platforms, and how much of the collection each platform is. The
+  button beside the search opens and closes it.
+- **Goals** for games: a series, a platform or both, such as "Every Kingdom Hearts" or "Resident Evil on PlayStation 3". A goal
+  shows what you have and what is missing; a missing game goes on the wishlist with one click. Remasters, other editions and
+  collections are listed under the first release and don't add to the total, and having one of them counts as having the game.
+  "Count it" gives a version a place of its own, and × leaves a game out.
+- **Saved filters**: a filter or search kept under a name.
+- List: group by platform, status, region and more, with a count and a value for each group, and a Columns menu to choose what's shown.
+- **Our own game list** (`games/`), for games the LaunchBox list lacks and for what's in a collection. It starts with Black Ops 6 on
+  PlayStation 5 and Dark Souls Trilogy.
+- Games and consoles: "Search on" has Game Collecting, which has separate prices for PAL copies.
+
+### Changed
+- The panel opens to read: the cover, what it's worth and your copy. Edit turns it into the form.
+- Covers: when a game's own platform has no box in the list, the box of the same game on a sister platform is used, and the panel
+  says which platform it's from.
+
 ## 0.19.1 pre-alpha (2026-12-26)
 
 ### Changed

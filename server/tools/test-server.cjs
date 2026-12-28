@@ -74,7 +74,7 @@ const until = async (pg, f, ms = 12000) => { for (const end = Date.now() + ms; ;
     ok("nothing was replaced, so nothing is kept", others().length === 0, others());
 
     // the other browser hears of it by itself, without touching a panel someone is typing in
-    await q.evaluate(() => { ui.view = "grid"; openPanel("a"); $("form").elements.notes.focus(); });
+    await q.evaluate(() => { ui.view = "grid"; openPanel("a"); $("edit-btn").click(); $("form").elements.notes.focus(); });
     await q.evaluate(() => Others.look()); 
     ok("the other browser takes in the change", await q.evaluate(() => lib.games[0].rating === 5));
     ok("a panel in use isn't redrawn", await q.evaluate(() => document.activeElement === $("form").elements.notes));

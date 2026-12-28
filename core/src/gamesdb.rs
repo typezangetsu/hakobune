@@ -7,7 +7,7 @@
 use quick_xml::{escape::resolve_xml_entity, events::Event, Reader};
 use serde_json::{json, Value};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     io::{BufRead, BufReader, Read, Write},
     path::Path,
@@ -50,6 +50,9 @@ const PLATFORMS: [(&str, &str); 29] = [
     ("Sega Saturn", "saturn"),
     ("Sega Master System", "mastersystem"),
 ];
+
+/// The platforms as our own list writes them, for the platforms it has games of (a test checks it's complete).
+const OURS: [(&str, &str); 2] = [("PlayStation 5", "ps5"), ("PlayStation 4", "ps4")];
 
 /// What the download is doing, for the progress line in the interface.
 #[derive(Default)]
@@ -96,12 +99,64 @@ pub fn status(dir: &Path, p: &Progress) -> Value {
     })
 }
 
-/// One platform's games as JSON text; only the known file names can be asked for.
+/// Our own list: games LaunchBox lacks, what's in a collection, and what is another version of what (see games/README.md).
+const RELEASES: &str = include_str!("../../games/releases.json");
+const COLLECTIONS: &str = include_str!("../../games/collections.json");
+const VERSIONS: &str = include_str!("../../games/versions.json");
+
+fn plain(title: &str) -> String {
+    title.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// Adds our own list to a platform's games. A game LaunchBox has under the same title stays as it is there.
+fn with_ours(games: &mut Vec<Value>, name: &str) -> Result<(), String> {
+    let read = |t: &str| serde_json::from_str::<Vec<Value>>(t).map_err(|e| e.to_string());
+    let text = |v: &Value, k: &str| v[k].as_str().unwrap_or_default().to_string();
+    let title = |v: &Value, k: &str| plain(v[k].as_str().unwrap_or_default());
+    let known: HashSet<String> = games.iter().map(|g| title(g, "t")).collect();
+    for r in read(RELEASES)? {
+        if !OURS.iter().any(|(p, f)| *f == name && r["platform"] == *p) || known.contains(&title(&r, "title")) {
+            continue;
+        }
+        let mut g = json!({ "t": r["title"], "r": r["region"] });
+        if let Some(y) = r["year"].as_u64() {
+            g["y"] = json!(y.to_string());
+        }
+        for (k, from) in [("d", "developer"), ("g", "genre")] {
+            if !text(&r, from).is_empty() {
+                g[k] = r[from].clone();
+            }
+        }
+        if !text(&r, "box").is_empty() {
+            let region = match r["region"].as_str() {
+                Some("PAL") => "Europe",
+                Some("NTSC-J") => "Japan",
+                _ => "North America",
+            };
+            g["b"] = json!([[region, r["box"]]]);
+        }
+        games.push(g);
+    }
+    for (list, from, to) in [(COLLECTIONS, "games", "c"), (VERSIONS, "of", "v")] {
+        let said: HashMap<String, Value> = read(list)?.iter().map(|e| (title(e, "title"), e[from].clone())).collect();
+        for g in games.iter_mut() {
+            if let Some(v) = said.get(&title(g, "t")) {
+                g[to] = v.clone();
+            }
+        }
+    }
+    Ok(())
+}
+
+/// One platform's games as JSON text, with our own list added; only the known file names can be asked for.
 pub fn platform(dir: &Path, name: &str) -> Result<String, String> {
     if !PLATFORMS.iter().any(|(_, f)| *f == name) {
         return Err(format!("not a platform: {name}"));
     }
-    fs::read_to_string(dir.join(FOLDER).join(format!("{name}.json"))).map_err(|e| e.to_string())
+    let text = fs::read_to_string(dir.join(FOLDER).join(format!("{name}.json"))).map_err(|e| e.to_string())?;
+    let mut games: Vec<Value> = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    with_ours(&mut games, name)?;
+    serde_json::to_string(&games).map_err(|e| e.to_string())
 }
 
 /// Download, boil down, swap in. The old list stays in use until the new one is complete.
@@ -165,6 +220,7 @@ fn download(to: &Path, p: &Progress) -> Result<(), String> {
 
 #[derive(Default)]
 struct Game {
+    extra: bool,
     platform: usize,
     title: String,
     year: String,
@@ -230,6 +286,9 @@ pub fn build<R: BufRead>(input: R, out: &Path, date: &str) -> Result<(), String>
                 v[k] = json!(s);
             }
         }
+        if g.extra {
+            v["x"] = json!(1); // never sold in a shop: not something a goal asks for
+        }
         if !g.names.is_empty() {
             v["a"] = json!(g.names);
         }
@@ -265,6 +324,7 @@ fn keep(record: &str, row: &mut HashMap<String, String>, games: &mut HashMap<u64
             let g = games.entry(id).or_default();
             g.platform = platform;
             g.title = take("Name");
+            g.extra = matches!(take("ReleaseType").as_str(), "ROM Hack" | "Homebrew" | "Unlicensed" | "Unreleased" | "DLC");
             g.year = year;
             g.developer = take("Developer");
             g.genre = take("Genres").replace(';', ",").replace(" ,", ",");
@@ -325,5 +385,25 @@ mod tests {
         assert_eq!(read("ps1.json"), json!([{ "t": "Bare", "y": "1999" }]));
         assert_eq!(read("about.json")["games"], 2);
         let _ = fs::remove_dir_all(&out);
+    }
+
+    #[test]
+    fn our_own_list_joins_in() {
+        let list = |t: &str| serde_json::from_str::<Vec<Value>>(t).unwrap();
+        for r in list(RELEASES) {
+            assert!(OURS.iter().any(|(p, _)| r["platform"] == *p), "{} has no file name in OURS", r["platform"]);
+        }
+        let mut ps5 = vec![json!({ "t": "Astro Bot" })];
+        with_ours(&mut ps5, "ps5").unwrap();
+        let ours = ps5.iter().find(|g| g["t"] == "Call of Duty: Black Ops 6").unwrap();
+        assert_eq!((&ours["y"], &ours["r"]), (&json!("2024"), &json!("PAL")));
+        let mut has_it = vec![json!({ "t": "CALL OF DUTY - Black Ops 6", "y": "2024" })];
+        with_ours(&mut has_it, "ps5").unwrap();
+        assert_eq!(has_it.len(), 1);
+        let mut ps3 = vec![json!({ "t": "The Sly Collection" }), json!({ "t": "Resident Evil: Code: Veronica X" })];
+        with_ours(&mut ps3, "ps3").unwrap();
+        assert_eq!(ps3[0]["c"][1], "Sly 2: Band of Thieves");
+        assert_eq!(ps3[1]["v"], "Resident Evil: Code: Veronica");
+        assert_eq!(ps3.len(), 2);
     }
 }

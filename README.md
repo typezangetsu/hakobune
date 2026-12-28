@@ -2,8 +2,8 @@
 
 # Hakobune (箱舟)
 
-A free app for cataloguing what's on your shelves: games, consoles, movies and TV, music, books and graphic novels.
-For Windows, macOS and Linux, and as a [server](#server) for every browser.
+**An ark for the things you own.** Games, consoles, films, music, books and graphic novels in one library that stays yours.
+Free, for Windows, macOS and Linux, and as a [server](#server) for every browser.
 
 <p>
 	<img src="docs/screenshots/wall.png" width="32%" alt="Wall">
@@ -29,7 +29,8 @@ For Windows, macOS and Linux, and as a [server](#server) for every browser.
 - Six collections in one app, each with the fields that matter for it (platform and region, format and edition, ISBN, pressing…)
 - Look up titles, covers and details online, by title or barcode, or scan many barcodes in a row
 - Box art that matches the platform and region you own
-- Wall, Grid, List, Backlog and Stats views
+- Wall, Grid, List, Backlog and Stats views, with a sidebar for collections, platforms and filters you saved
+- Goals: a series or a whole platform to complete, with what you have and what is missing
 - Play status, ratings, an "Up next" list and "Pick for me"
 - Wishlist, lending and borrowing with due dates, and Sold with profit
 - Your own photos next to the cover: manual, poster, map, damage…

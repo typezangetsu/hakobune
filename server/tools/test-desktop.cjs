@@ -113,6 +113,7 @@ const titles = l => l.games.map(i => i.title).sort().join();
     await B.now(); await A.ev(async () => { Trash.take("games", [lib.games.find(i => i.id === "okami")]); await persist(); }); await A.now();
     ok("while Undo is possible the cover stays on the server", titles(serverLib()) === "Ico,Rez" && there_(c3));
     await A.ev(() => Trash.undo()); await A.now(); ok("Undo brings it back everywhere", titles(serverLib()) === "Ico,Okami,Rez" && there_(c3));
+    await B.ev(() => clearTimeout(Sync.t));   // B still syncs 0.4 s after its last save: that could bring the deletion in before B's own edit
     await A.ev(async () => { Trash.take("games", [lib.games.find(i => i.id === "okami")]); await persist(); }); await A.open(); await until(async () => !A.cover(c3)); await A.now();
     ok("after that the cover goes, here and on the server", !A.cover(c3) && !there_(c3), [A.cover(c3), there_(c3), await A.ev(() => [Sync.kind, Sync.text])]);
     await B.ev(async () => { lib.games.find(i => i.id === "okami").notes = "mine"; await persist(); }); await B.now(); await A.now();

@@ -29,8 +29,8 @@ const games = [["Ico", "PlayStation 2", "Finished"], ["Okami", "PlayStation 2", 
     // Bob looks
     const p = await open(bob), ev = (f, x) => p.evaluate(f, x);
     ok("Bob starts in his own library", await ev(() => lib.games[0].title === "Tetris" && $("visit").hidden && Visit.others.length === 1));
-    await p.click("#list-menu-btn"); await shot(p, "menu"); await p.locator("#list-menu .menu-row", { hasText: "ann’s" }).click(); await until(p, () => typeof Visit !== "undefined" && Visit.name === "ann" && lib.games.length === 4); await p.waitForTimeout(400); await shot(p, "look");
-    ok("he opens Ann's from the collections menu, and the page says whose it is", await ev(() => !$("visit").hidden && /ann’s library\s*Look only/.test($("visit-t").innerText)), await ev(() => $("visit-t").innerText));
+    await shot(p, "menu"); await p.locator("#side .side-row", { hasText: "ann’s" }).click(); await until(p, () => typeof Visit !== "undefined" && Visit.name === "ann" && lib.games.length === 4); await p.waitForTimeout(400); await shot(p, "look");
+    ok("he opens Ann's from the sidebar, and the page says whose it is", await ev(() => !$("visit").hidden && /ann’s library\s*Look only/.test($("visit-t").innerText)), await ev(() => $("visit-t").innerText));
     const seen = () => ev(() => ["add", "delete", "sell", "queue", "lend", "photo-clear", "create", "bulk"].filter(k => $(k).checkVisibility()));
     p.puts.length = 0; await ev(() => openPanel("g1")); await p.waitForTimeout(400); await shot(p, "panel");
     ok("a title opens with what is known about it, and nothing to change it with", !(await seen()).length && await ev(() => !$("fields").querySelector("input, select, textarea, button") && /PlayStation 2/.test($("fields").innerText) && /4 of 5/.test($("fields").innerText)), [await seen(), await ev(() => $("fields").innerText)]);

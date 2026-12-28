@@ -7,11 +7,12 @@ Design decisions: [DESIGN.md](DESIGN.md). Versions: `tools/version.py X.Y.Z` sta
 | Path | What |
 |---|---|
 | `ui/` | The interface (HTML, CSS, JS); no build step |
+| `games/` | Our own game list: what the LaunchBox list lacks, see its [README](games/README.md) |
 | `core/` | The shared core (Rust): data folder, look-ups, game list, imports; used by the desktop app and the server |
 | `src-tauri/` | The desktop shell (Rust): window, where the data folder is, packaging |
 | `server/` | The server (Rust): `src/main.rs` the API and the page, `src/people.rs` accounts, `src/oidc.rs` signing in with a provider; `docs/api.md`, `Dockerfile`, `packaging/`, its tests in `tools/`. `vendor/tiny_http` has changes, each marked "Hakobune" |
 | `src-tauri/icons/` | App icons, drawn by `packaging/icon/make.html`, then `npx tauri icon` |
-| `tools/` | `version.py` sets the version; `test-ui.cjs` checks the interface in headless Chromium, `test-merge.cjs` the rules for combining two copies of a library (`ui/merge.js`) |
+| `tools/` | `version.py` sets the version; `test-ui.cjs` and `test-library.cjs` check the interface in headless Chromium, `test-merge.cjs` the rules for combining two copies of a library (`ui/merge.js`) |
 | `.github/workflows/build.yml` | Builds and tests the app and the server for all three systems on every push to `main`; `image.yml` publishes the Docker image with a release |
 
 ## Where the library is
@@ -27,7 +28,7 @@ The interface can be opened straight in a browser (`ui/index.html`) for layout w
 Running the real app locally needs Rust and the Tauri prerequisites (https://tauri.app/start/prerequisites/), then
 `npm ci` and `npm run tauri dev`.
 
-Tests: `cargo test` in `core/` (files, imports, game list) and `src-tauri/`; `node tools/test-ui.cjs` (interface), `node tools/test-merge.cjs` (combining).
+Tests: `cargo test` in `core/` (files, imports, game list) and `src-tauri/`; `node tools/test-ui.cjs` and `node tools/test-library.cjs` (interface), `python3 games/check.py` (our game list), `node tools/test-merge.cjs` (combining).
 
 The server needs only Rust: `cargo run` in `server/` starts it on port 8550 with its library in `server/hakobune-data`. Tests: `cargo test` there,
 and `node server/tools/test-….cjs server/target/release/hakobune-server` (what each one needs is in its first lines).
