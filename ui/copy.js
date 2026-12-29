@@ -76,13 +76,13 @@ const Past = (() => {
 
 /* ---------- the passport: a card to print, and with a server a page of its own that a link and a QR code open ---------- */
 const PassportDlg = (() => {
-  let item = null, tab = "", card = null, holo = null, turn = 0;      // card: the flat one, for paper
+  let item = null, tab = "", holo = null, turn = 0;
   const P = id => $("passport-" + id), base = () => H ? location.origin + location.pathname.replace(/[^/]*$/, "") : Sync.on ? Sync.url + "/" : "", link = () => item.passport && base() ? `${base()}passport.html#${item.passport}` : "";
   const picture = async () => { const buf = item.cover && await Store.getCover(item.cover).catch(() => null); if (!buf) return null; const u = URL.createObjectURL(new Blob([buf])), img = new Image(); try { img.src = u; await img.decode(); return img; } catch (e) { return null; } finally { setTimeout(() => URL.revokeObjectURL(u), 1000); } };
   async function draw() {
     const mine = ++turn, on = !!item.passport, l = link(), can = !!base(); P("on").hidden = !can; P("on").textContent = on ? "Turn the link off" : "Make a link"; P("link").hidden = P("copy").hidden = !l; P("link").value = l;
     P("say").textContent = !can ? "Shows the pictures, details and what's included. Connected to a Hakobune server, it can also have a link and a QR code." : on ? `Anybody with this link or the QR code can see this title and its pictures, without signing in. Never the price, dates, people, notes or history. It opens for whoever can reach ${new URL(base()).host}.` : "A link and a QR code open a page with this title, its pictures, details and what's included, without signing in. Never the price, dates, people, notes or history.";
-    const img = await picture(); if (mine !== turn) return; const next = await Holo.badge(P("card"), { tab, item, img, link: l }); if (mine !== turn) return next.stop(); holo?.stop(); holo = next; card = Passport.card(tab, item, img, l);
+    const img = await picture(); if (mine !== turn) return; const next = await Holo.badge(P("card"), { tab, item, img, link: l }); if (mine !== turn) return next.stop(); holo?.stop(); holo = next;
   }
   const bytes = async () => new Uint8Array(await (await new Promise(r => holo.still().toBlob(r, "image/png"))).arrayBuffer());
   async function flip() {
@@ -96,9 +96,10 @@ const PassportDlg = (() => {
   function wire() {
     if (wire.done) return; wire.done = true; P("on").addEventListener("click", flip);
     P("copy").addEventListener("click", async () => { try { await navigator.clipboard.writeText(P("link").value); toast("Link copied"); } catch (e) { P("link").select(); toast("Press Ctrl+C to copy the link"); } });
-    P("save").addEventListener("click", async () => { if (card) try { toast(`Saved to ${await Store.exportBytes(`passport-${(item.title || "item").normalize("NFKD").replace(/[^\w]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).toLowerCase() || "item"}.png`, await bytes())}`); } catch (e) { toast("Couldn't save: " + (e.message || e), true); } });
-    P("print").addEventListener("click", async () => { if (!card) return; const img = new Image(); img.id = "print-card"; img.src = card.toDataURL("image/png"); await img.decode().catch(() => {}); document.body.append(img); document.documentElement.classList.add("printing"); const end = () => { document.documentElement.classList.remove("printing"); img.remove(); }; addEventListener("afterprint", end, { once: true }); print(); });
-    $("passport").addEventListener("close", () => { holo?.stop(); item = card = holo = null; turn++; P("card").replaceChildren(); });
+    P("save").addEventListener("click", async () => { if (holo) try { toast(`Saved to ${await Store.exportBytes(`passport-${(item.title || "item").normalize("NFKD").replace(/[^\w]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).toLowerCase() || "item"}.png`, await bytes())}`); } catch (e) { toast("Couldn't save: " + (e.message || e), true); } });
+    // the card stays until the dialog closes: a browser may draw the page again for every choice in its print dialog. On the screen it isn't shown
+    P("print").addEventListener("click", async () => { if (!holo) return; const img = new Image(); img.id = "print-card"; img.src = holo.paper().toDataURL("image/png"); await img.decode().catch(() => {}); $("print-card")?.remove(); document.body.append(img); document.documentElement.classList.add("printing"); print(); });
+    $("passport").addEventListener("close", () => { holo?.stop(); item = holo = null; turn++; document.documentElement.classList.remove("printing"); $("print-card")?.remove(); P("card").replaceChildren(); });
   }
-  return { open(i) { wire(); flushEdit(); item = i; tab = ui.col; P("title").textContent = `Passport of ${i.title}`; $("passport").showModal(); draw(); } };
+  return { open(i) { wire(); flushEdit(); item = i; tab = ui.col; $("passport").showModal(); draw(); } };
 })();
