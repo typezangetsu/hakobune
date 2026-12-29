@@ -11,12 +11,14 @@
      - deleted on one side: gone, unless the other side edited it meanwhile
    None of the three is changed; the result is made of new objects. */
 const Merge = (() => {
+  const Included = typeof Parts === "object" ? Parts : require("./item.js").Parts;      // what's included goes by part
   const TABS = ["games", "consoles", "movies", "music", "books", "comics"];
   // Fields that only mean something together. When both sides changed one of `leads`, the whole set comes from one side:
   // no price in the other one's currency, and nothing both sold and lent out.
   const SETS = [
     { leads: ["price", "priceCur"] }, { leads: ["target", "targetCur"] }, { leads: ["value", "valueCur"], rest: ["valueAuto", "valueOn", "valueFrom"] },
     { leads: ["soldFor", "soldForCur"] }, { leads: ["soldCosts", "soldCostsCur"] },
+    { leads: ["cost", "costCur"] },
     { leads: ["cover"], rest: ["coverFrom", "shape", "posterSeed", "foundCover", "coverOf"] },
     { leads: ["wish", "sold", "lentTo", "borrowed"], rest: ["soldOn", "soldFor", "soldForCur", "soldCosts", "soldCostsCur", "soldTo", "lentOn", "dueOn", "borrowedFrom", "borrowedOn"] },
   ];
@@ -47,6 +49,7 @@ const Merge = (() => {
     if (same(mine, base)) return theirs;
     if (k === "tags") return names(tags(base), tags(mine), tags(theirs)).join(", ") || undefined;
     if (["photos", "skip", "count"].includes(k) && [base, mine, theirs].every(texts)) { const l = names(base, mine, theirs); return l.length ? l : undefined; }
+    if (k === "history" && [base, mine, theirs].every(l => l === undefined || Array.isArray(l))) { const l = things(list(base), list(mine), list(theirs), () => clash(theirs)).map(x => x.it); return l.length ? l : undefined; }
     if (plain(mine) && plain(theirs)) return record(plain(base) ? base : {}, mine, theirs, () => clash(theirs));
     clash(theirs); return mine;
   }
@@ -56,15 +59,16 @@ const Merge = (() => {
     return out;
   }
   const changed = (base, now, keys) => keys.some(k => !same(get(base, k), get(now, k)));
-  function item(base, mine, theirs, clash) {
-    const out = record(base, mine, theirs, () => {}), told = new Set();
+  function item(base, mine, theirs, clash, tab) {
+    const out = record(base, mine, theirs, () => {}), told = new Set(), SAID = ["completeness", "parts"], parts = Included.has(tab) && changed(base, mine, SAID) && changed(base, theirs, SAID);
+    const lost = parts && Included.combine(tab, out, base, mine, theirs);
     for (const { leads, rest = [] } of SETS) {
       const all = [...leads, ...rest];
       if (!changed(base, mine, leads) || !changed(base, theirs, leads) || !changed(mine, theirs, all)) continue;
       for (const k of all) { const v = get(mine, k); if (v === undefined) delete out[k]; else out[k] = copy(v); }
       for (const k of all) if (!same(get(mine, k), get(theirs, k))) told.add(k);
     }
-    record(base, mine, theirs, k => told.add(k));
+    record(base, mine, theirs, k => told.add(k)); if (parts) { for (const k of SAID) told.delete(k); if (lost) told.add("completeness"); }
     for (const k of told) if (!byItself(k, theirs)) clash(k, get(theirs, k));
     return out;
   }
@@ -78,7 +82,7 @@ const Merge = (() => {
       if (m && t) {
         const at = b && m.at === b.at ? t.at : m.at;      // moved to another tab
         if (b && m.at !== b.at && t.at !== b.at && m.at !== t.at) clash(m.it, "tab", t.at);
-        out.push({ at, it: item(b ? b.it : {}, m.it, t.it, (k, was) => clash(m.it, k, was)) });
+        out.push({ at, it: item(b ? b.it : {}, m.it, t.it, (k, was) => clash(m.it, k, was), at) });
       } else {
         const left = m || t;                              // new here or there, or deleted on the other side
         if (!b || left.at !== b.at || edited(b.it, left.it)) out.push({ at: left.at, it: copy(left.it) });

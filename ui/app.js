@@ -430,7 +430,7 @@ function toast(msg, err, act) {                   // act: { label, run }, a butt
   clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), Math.max(act ? 10000 : err ? 6000 : 2200, msg.length * 60));
 }
 
-const picturesOf = i => [i.cover, ...(Array.isArray(i.photos) ? i.photos : [])].filter(Boolean);      // every file an item has in covers/
+const picturesOf = i => [i.cover, ...(Array.isArray(i.photos) ? i.photos : []), ...Story.files(i)].filter(Boolean);      // every file an item has in covers/
 
 let saving = Promise.resolve(), queued = null, unread = "", unsaved = false;      // unread: why the library couldn't be opened; nothing is saved over it then
 function persist() {
@@ -1468,6 +1468,7 @@ function tagsEl(item, f) {
 function fieldEl(f, item) {
   const cur = shownCur(item), v = (MONEY.has(f.k) ? amountIn(item, f.k, cur) : item[f.k]) ?? (known(item[f.k]) ? item[f.k] : "") ?? "";
   let input;
+  if (f.k === "completeness" && Parts.has(ui.col)) return partsEl(item, true);
   if (f.options) input = h("select", { name: f.k }, ...[...f.options, ...(v && !f.options.includes(v) ? [v] : [])].map(o => h("option", { value: o, textContent: f.labels?.[o] ?? (o || "—"), selected: o === v })));
   else if (f.type === "stars") return h("div", { className: "field" }, h("span", { textContent: f.label }), starsEl(item, f));
   else if (f.type === "tags") return tagsEl(item, f);
@@ -1490,6 +1491,7 @@ function factsOf(item) {
   const said = f => {
     if (f.k === "keepCur") return ""; if (f.type === "tags") return tagsOf(item).join(", "); if (f.type === "stars") return known(item[f.k]) ? `${starsText(item[f.k])} of 5` : "";
     const v = item[f.k]; if (v === undefined || v === null || v === "") return ""; if (MONEY.has(f.k)) return money(amountIn(item, f.k, cur) ?? v, amountIn(item, f.k, cur) === undefined ? item[f.k + "Cur"] || cur : cur);
+    if (f.k === "completeness") return [v, Parts.say(ui.col, item)].filter(Boolean).join(": ");
     return f.type === "date" ? day(v) : String(f.labels?.[v] ?? v);
   };
   return fieldsFor(item).filter(f => !f.fact && f.k !== "title").map(f => [f, said(f)]).filter(x => x[1]);
@@ -1668,10 +1670,10 @@ const kindOf = (i, name) => i?.photoKinds?.[name] || "";       // item.photoKind
 const kindsOf = i => { const l = [...new Set((Array.isArray(i?.photos) ? i.photos : []).map(n => kindOf(i, n)).filter(Boolean))], at = k => { const n = PHOTO_KINDS[ui.col].indexOf(k); return n < 0 ? 99 : n; }; return l.sort((a, b) => at(a) - at(b) || byName(a, b)); };
 function setKind(i, name, kind) { const k = { ...i.photoKinds }; kind = String(kind || "").replace(/[:;\s]+/g, " ").trim().slice(0, 30); if (kind) k[name] = kind; else delete k[name]; if (Object.keys(k).length) i.photoKinds = k; else delete i.photoKinds; }
 const Photos = (() => {
-  const dlg = $("shot"), strip = $("shots"), pic = $("shot-img"); let item = null, at = 0, n = 0;
+  const dlg = $("shot"), strip = $("shots"), pic = $("shot-img"); let item = null, at = 0, n = 0, only = null;      // only: photos of its history, just to look at
   // in the order they're shown: by what they're of, then as added
   const inOrder = i => { const l = i && Array.isArray(i.photos) ? i.photos : [], ks = kindsOf(i); return ks.length ? [...l].sort((a, b) => rank(ks, kindOf(i, a)) - rank(ks, kindOf(i, b))) : l; };
-  const rank = (ks, k) => k ? ks.indexOf(k) : 999, all = () => inOrder(item);
+  const rank = (ks, k) => k ? ks.indexOf(k) : 999, all = () => only || inOrder(item);
   const inLib = i => Object.keys(COLLECTIONS).some(c => lib[c].includes(i)), kept = i => i === ui.draft || inLib(i);
   async function keepIt(i) { if (inLib(i)) { await persist(); render(); } if (current() === i) draw(); }
   function draw() {
@@ -1695,7 +1697,8 @@ const Photos = (() => {
     }
     await keepIt(i); toast([done && `Added ${done} photo${done === 1 ? "" : "s"}`, bad && `${bad} couldn't be read as a picture`].filter(Boolean).join(" · "), bad > 0, done ? { label: "Say what's on " + (done === 1 ? "it" : "them"), run: () => { if (current() === i && i.photos?.includes(first)) open(i, first); } } : undefined);
   }
-  function open(i, name) { item = i; at = Math.max(0, all().indexOf(name)); if (!dlg.open) dlg.showModal(); show(); }
+  function view(i, names, name) { only = names; open(i, name); }
+  function open(i, name) { item = i; for (const id of ["shot-kinds", "shot-kind-form", "shot-cover", "shot-remove"]) $(id).hidden = !!only; at = Math.max(0, all().indexOf(name)); if (!dlg.open) dlg.showModal(); show(); }
   function disarm() { const b = $("shot-remove"); clearTimeout(b.t); b.classList.remove("armed"); b.textContent = "Remove"; }
   async function show() {
     const list = all(); if (!list.length) { dlg.close(); return; }
@@ -1728,8 +1731,8 @@ const Photos = (() => {
   $("shot-prev").addEventListener("click", () => step(-1)); $("shot-next").addEventListener("click", () => step(1)); $("shot-cover").addEventListener("click", asCover); $("shot-remove").addEventListener("click", remove);
   $("shot-kind-form").addEventListener("submit", e => { e.preventDefault(); const t = $("shot-kind").value.trim(); if (!t) return; $("shot-kind").value = ""; label(PHOTO_KINDS[ui.col].find(k => k.toLowerCase() === t.toLowerCase()) || t); });
   dlg.addEventListener("keydown", e => { if (e.target.matches("input")) return; const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (by && all().length > 1) { e.preventDefault(); step(by); } });
-  dlg.addEventListener("close", () => { disarm(); $("shot-kind").value = ""; pic.removeAttribute("src"); item = null; });
-  return { draw, add };
+  dlg.addEventListener("close", () => { disarm(); $("shot-kind").value = ""; pic.removeAttribute("src"); item = only = null; });
+  return { draw, add, view };
 })();
 const drawCover = item => $("cover-preview").replaceWith(Object.assign(coverEl(item, true), { id: "cover-preview", className: "cover big" }));
 
@@ -2757,10 +2760,11 @@ const csvCell = v => { let t = v == null ? "" : String(v); if (typeof v === "str
    name of the collection the item is in) and a Wishlist column (Yes for wished-for items), so everything comes back
    where it was. Columns are the fields' names; amounts are written in the currency each item is shown in. A CSV can't
    hold pictures: "Export everything with covers" makes a zip of the CSV and the covers, with a Cover and a Photos column. */
+const INCLUDED = "What's included";
 function csvColumns(colKeys) {
   const cols = [];
-  for (const c of colKeys) for (const f of COLLECTIONS[c].fields) if (!cols.includes(f.label)) cols.push(f.label);
-  return ["Section", "Collection", ...cols, "Added", "Wishlist", "Sold", "Borrowed", ...(colKeys.some(c => FLOW[c]) ? ["Up next"] : [])];
+  for (const c of colKeys) for (const f of COLLECTIONS[c].fields) { if (!cols.includes(f.label)) cols.push(f.label); if (f.k === "completeness" && !cols.includes(INCLUDED)) cols.push(INCLUDED); }
+  return ["Section", "Collection", ...cols, "Added", "Wishlist", "Sold", "Borrowed", ...(colKeys.some(c => FLOW[c]) ? ["Up next"] : []), "History"];
 }
 function toCSV(colKeys, entries, covers) {    // entries: [{ colKey, item }]
   colKeys = [].concat(colKeys);
@@ -2770,6 +2774,8 @@ function toCSV(colKeys, entries, covers) {    // entries: [{ colKey, item }]
     if (h0 === "Collection") return listOf(i) && listName(listOf(i));
     if (h0 === "Cover") return i.cover;
     if (h0 === "Photos") return (Array.isArray(i.photos) ? i.photos : []).map(n => (kindOf(i, n) ? kindOf(i, n) + ": " : "") + n).join("; ");
+    if (h0 === INCLUDED) return Parts.say(colKey, i);
+    if (h0 === "History") return Story.write(i);
     if (h0 === "Added") return i.added;
     if (h0 === "Wishlist") return i.wish ? "Yes" : "";
     if (h0 === "Sold") return i.sold ? "Yes" : "";
@@ -2903,7 +2909,7 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
   const maps = {};
   const fieldMap = colKey => maps[colKey] ||= (() => {
     const m = new Map(); for (const f of COLLECTIONS[colKey].fields) { m.set(norm(f.label), f); m.set(norm(f.k), f); }
-    m.set("added", { k: "added" }); m.set("dateadded", { k: "added" }); if (FLOW[colKey]) m.set("upnext", { k: "next", type: "number" }); m.set("name", COLLECTIONS[colKey].fields[0]); return m;
+    m.set("added", { k: "added" }); m.set("dateadded", { k: "added" }); if (FLOW[colKey]) m.set("upnext", { k: "next", type: "number" }); m.set("name", COLLECTIONS[colKey].fields[0]); m.set("whatsincluded", { k: "parts" }); m.set("history", { k: "history" }); return m;
   })();
   const used = new Set(), counts = {}, seen = {}, fresh = [], knownTags = allTags();
   let dup = 0, untitled = 0, covers = 0, photos = 0;
@@ -2911,6 +2917,12 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
   const bringCover = async (item, r) => {
     const name = zip && coverAt >= 0 ? String(r[coverAt] || "").trim() : "", get = name && zip.get("covers/" + name); if (!get || (item.cover && !hasPoster(item))) return;
     try { const bytes = await get(); (await createImageBitmap(new Blob([bytes]))).close(); bytes.ext = /\.(webp|png)$/i.exec(name)?.[1].toLowerCase() || "jpg"; await setCover(item, bytes); covers++; } catch (e) { /* not a picture: the item comes without it */ }
+  };
+  // the photos of its history: under names of their own, and those that aren't in the zip are left out
+  const bringStory = async item => {
+    for (const e of Story.entries(item)) { const own = [];
+      for (const name of e.photos || []) { const get = zip?.get("photos/" + name); if (!get) continue; try { const bytes = await get(); (await createImageBitmap(new Blob([bytes]))).close(); const n = `history-${uid()}.${/\.(webp|png)$/i.exec(name)?.[1].toLowerCase() || "jpg"}`; await Store.putCover(n, bytes); own.push(n); photos++; } catch (x) { /* not a picture */ } }
+      if (own.length) e.photos = own; else delete e.photos; }
   };
   const bringPhotos = async (item, r) => {         // the same for its photos
     if (!zip || photosAt < 0 || picturesOf(item).length > (item.cover ? 1 : 0)) return;
@@ -2930,6 +2942,8 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
       else item[f.k] = raw;
     });
     if (!item.title) { untitled++; continue; }
+    if (item.parts) { const t = item.parts; delete item.parts; Parts.take(colKey, item, t); }
+    if (item.history) { item.history = Story.read(item.history, uid); if (!item.history.length) delete item.history; }
     for (const k of ["price", "value", "target", "soldFor", "soldCosts"]) if (known(item[k])) item[k + "Cur"] = item.keepCur || ui.money.cur;
     if (soldAt >= 0 && /^(yes|y|true|1|x|sold)$/i.test(String(r[soldAt] || "").trim())) item.sold = true;
     else if (borrowedAt >= 0 && /^(yes|y|true|1|x|borrowed)$/i.test(String(r[borrowedAt] || "").trim())) item.borrowed = true;
@@ -2938,7 +2952,7 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
     // what was here before the import, so each row matches one item and two copies of a game stay two
     const here = seen[colKey] ||= lib[colKey].reduce((m2, i) => { const k = same(colKey, i); m2.has(k) ? m2.get(k).push(i) : m2.set(k, [i]); return m2; }, new Map());
     const twin = here.get(same(colKey, item))?.shift(); if (twin) { dup++; if (item.list && !listOf(twin)) putIn(twin, item.list); await bringCover(twin, r); await bringPhotos(twin, r); continue; }
-    await bringCover(item, r); await bringPhotos(item, r); lib[colKey].push(item); fresh.push({ colKey, item }); counts[colKey] = (counts[colKey] || 0) + 1;
+    await bringCover(item, r); await bringPhotos(item, r); await bringStory(item); lib[colKey].push(item); fresh.push({ colKey, item }); counts[colKey] = (counts[colKey] || 0) + 1;
   }
   for (const at of [colAt, listAt, wishAt, soldAt, borrowedAt, zip ? coverAt : -1, zip ? photosAt : -1]) if (at >= 0) used.add(at);
   // a file of every tab has columns that only some of them use: only a name no tab knows is worth mentioning
@@ -3469,7 +3483,7 @@ $("bulk-unsell").addEventListener("click", () => Sale.back(pickedNow()));
 /* ---------- loans: "Lend…" in the panel, or for several in the List, asks who, since when and when it's due back. A lent
    item stays in Collection and its totals, and shows in Loans too. Something borrowed is added in Loans; it isn't yours, so it
    counts nowhere else. Once it's given back it leaves the library, and Undo brings it back. ---------- */
-function endLoan(i) { for (const k of ["borrowed", ...LOAN.map(f => f.k)]) delete i[k]; }
+function endLoan(i) { if (isLent(i) || isBorrowed(i)) Story.ended(i, uid(), today()); for (const k of ["borrowed", ...LOAN.map(f => f.k)]) delete i[k]; }
 const Loans = (() => {
   const dlg = $("loan"); let list = [];
   function open(l) {
@@ -3775,7 +3789,7 @@ $("bulk-delete").addEventListener("click", async () => {
    "Later" asks again after the same interval. Checked when the app starts and every hour while it's open. ---------- */
 const PC_API = "https://www.pricecharting.com/api/product";
 // which PriceCharting price fits the copy: sealed = new, complete = complete in box, otherwise loose
-const pcPriceKey = i => /sealed/i.test(i.completeness || "") || i.condition === "Sealed" ? "new-price" : /complete in box/i.test(i.completeness || "") ? "cib-price" : "loose-price";
+const pcPriceKey = i => /sealed/i.test(i.completeness || "") || i.condition === "Sealed" ? "new-price" : /complete in box/i.test(i.completeness || "") || lib.games.includes(i) && (p => p.box && p.manual)(Parts.of("games", i)) ? "cib-price" : "loose-price";
 const PriceUpdates = (() => {
   let timer = 0, running = false;
   const kept = () => ["games", "consoles"].flatMap(c => lib[c]).filter(i => !i.sold && !i.borrowed && i.valueAuto !== false);

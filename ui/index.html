@@ -202,6 +202,21 @@
   </form>
   <datalist id="loan-people"></datalist>
 </dialog>
+<dialog class="scan sale" id="story" aria-labelledby="story-title">
+  <form class="scan-card" id="story-form" autocomplete="off" novalidate>
+    <h2 id="story-title"></h2>
+    <div class="fields">
+      <label class="field wide"><span>What happened</span><select id="story-what"></select></label>
+      <div class="field wide"><span>When</span><div class="story-date"><input id="story-day" type="number" min="1" max="31" placeholder="Day" aria-label="Day"><select id="story-month" aria-label="Month"></select><input id="story-year" type="number" min="1000" max="9999" placeholder="Year" aria-label="Year"></div></div>
+      <label class="field wide"><span>Note</span><textarea id="story-note" rows="3" maxlength="4000"></textarea></label>
+      <label class="field"><span id="story-cost-t"></span><input id="story-cost" type="number" min="0" step="any"></label>
+      <div class="field"><span>Photos</span><label class="btn small">Add photos…<input type="file" id="story-photos" accept="image/*" multiple hidden></label></div>
+    </div>
+    <div class="story-shots" id="story-shots" hidden></div>
+    <p class="hint warn" id="story-bad" role="alert"></p>
+    <div class="row"><button type="button" class="btn small quiet danger" id="story-remove" hidden>Remove</button><span class="grow"></span><button type="button" class="btn small quiet" data-close>Cancel</button><button type="submit" class="btn small primary" id="story-save">Add</button></div>
+  </form>
+</dialog>
 <dialog class="scan shot" id="shot" aria-labelledby="shot-title">
   <div class="shot-card">
     <div class="pick-head"><h2 id="shot-title"></h2><span class="hint" id="shot-n" aria-live="polite"></span><button type="button" class="icon" data-close aria-label="Close (Esc)"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></div>
@@ -361,8 +376,10 @@
 <div class="footage" aria-hidden="true">
   <div class="ft-tint"></div><canvas class="ft-noise" id="ft-noise" width="320" height="200"></canvas><div class="ft-hs"><b></b><i></i><i></i><i></i></div><div class="ft-stamp" id="ft-stamp"></div>
 </div>
+<script src="item.js"></script>
 <script src="merge.js"></script>
 <script src="side.js"></script>
+<script src="copy.js"></script>
 <script src="app.js"></script>
 
 </body>
