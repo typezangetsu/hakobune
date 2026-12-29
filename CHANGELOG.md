@@ -7,6 +7,8 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ## Unreleased
 
+## 0.20.1 pre-alpha (2026-12-29)
+
 ### Fixed
 - List: a click on a column's name sorts at once and is remembered.
 - Goals: a game opens from a goal whichever collection was open before, and the arrow keys go to the goal's next game. Choosing a
