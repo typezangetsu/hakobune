@@ -129,7 +129,7 @@ const titles = l => l.games.map(i => i.title).sort().join();
     ok("deleted elsewhere: the copy of its cover here goes too", titles(B.lib()) === "Ico,Rez" && await until(() => !B.cover(c3)));
 
     // the server's folder was lost: it gets everything again instead of emptying the computers
-    await down(); for (const f of fs.readdirSync(there)) if (!/^(accounts\.json|hakobune\.db)$/.test(f)) fs.rmSync(path.join(there, f), { recursive: true }); { const db = new (require("node:sqlite").DatabaseSync)(path.join(there, "hakobune.db")); db.exec("DELETE FROM items; DELETE FROM parts; DELETE FROM libraries"); db.close(); } await up(); s = await A.now();
+    await down(); for (const f of fs.readdirSync(there)) if (!/^(accounts\.json|hakobune\.db)$/.test(f)) fs.rmSync(path.join(there, f), { recursive: true }); { const db = new (require("node:sqlite").DatabaseSync)(path.join(there, "hakobune.db")); db.exec("DELETE FROM items; DELETE FROM parts; DELETE FROM libraries; DELETE FROM saves; DELETE FROM gone"); db.close(); } await up(); s = await A.now();
     ok("an emptied server is filled again", s[0] === "ok" && titles(serverLib()) === "Ico,Rez" && there_(c1) && titles(A.lib()) === "Ico,Rez", s);
     await B.now(); ok("the other computer loses nothing by it", titles(B.lib()) === "Ico,Rez", titles(B.lib()));
 

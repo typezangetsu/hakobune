@@ -81,6 +81,11 @@ test("2,000 random pairs of edits end up the same on both devices", () => {
     for (const [x, y] of [[A, B], [B, A]]) for (const c of Merge.TABS) for (const i of x[c]) if (!base.games.some(b => b.id === i.id) && !y.x) assert(ids.includes(i.id), "a new title went missing");
   }
 });
+test("changes: what makes one version the next", () => {
+  const now = { ...L([rez, { ...ico, rating: 1 }]), goals: [{ id: "g" }] }, c = Merge.changes(L([ico]), now); eq(c.lists.games.put.map(i => i.id), ["b", "a"]); eq(Merge.apply(L([ico]), c), now);
+  assert(Merge.none(Merge.changes(now, JSON.parse(JSON.stringify(now))), now) && !Merge.none(c, L([ico])));
+  eq(Merge.apply(L([ico]), Merge.changes(L([ico, rez]), L([ico, rez, { id: "c" }]))), null); eq(Merge.apply({}, Merge.changes(L([ico]), L([ico, rez]))), null);
+});
 test("5,000 titles in well under a second", () => {
   const b = L(Array.from({ length: 5000 }, (_, k) => ({ id: "g" + k, title: "Game " + k, platform: "SNES", price: k, priceCur: "EUR", notes: "n".repeat(80) }))), m = JSON.parse(JSON.stringify(b)), t = JSON.parse(JSON.stringify(b)); m.games[1].rating = 1; t.games[2].rating = 1;
   const at = Date.now(); Merge.combine(b, m, t); const ms = Date.now() - at; console.log("     ", ms, "ms"); assert(ms < 1000, ms + " ms");

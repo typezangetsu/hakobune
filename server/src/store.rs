@@ -12,7 +12,10 @@
 use crate::people::{Book, Invite, Person, Session, Share, Token};
 use hakobune_core as core;
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
-use serde::de::{Deserializer, Error as _, MapAccess, Visitor};
+use serde::{
+    de::{Deserializer, Error as _, MapAccess, Visitor},
+    Deserialize,
+};
 use serde_json::value::RawValue;
 use std::{
     collections::{HashMap, HashSet},
@@ -26,6 +29,8 @@ use std::{
 const FILE: &str = "hakobune.db";
 const BEFORE: &str = "accounts.json";
 const VERSION: i64 = 1;
+/// How many saves back a device may be and still get only what changed since.
+const KEPT: i64 = 500;
 /// What accounts.json says once the accounts are in the database. Older servers refuse it as "from a newer version".
 const NOTE: &str = "{\"version\":2,\"people\":[],\"note\":\"The accounts are in hakobune.db since Hakobune 0.21.0.\"}\n";
 
@@ -40,14 +45,21 @@ CREATE TABLE tokens (
   made INTEGER NOT NULL, seen INTEGER NOT NULL);
 CREATE TABLE invites (hash TEXT PRIMARY KEY, person TEXT NOT NULL, until INTEGER NOT NULL);
 CREATE TABLE shares (owner TEXT NOT NULL, person TEXT NOT NULL, edit INTEGER NOT NULL, PRIMARY KEY (owner, person));
--- whose, the text's fingerprint, and why an earlier version was opened, if one was
-CREATE TABLE libraries (person TEXT PRIMARY KEY, seen TEXT NOT NULL, note TEXT NOT NULL);
--- the library's top level in its order: games, movies, version, ... A part with rows in items has its ids, in order, as value
+-- whose, the text's fingerprint, how many saves there were, and why an earlier version was opened, if one was
+CREATE TABLE libraries (person TEXT PRIMARY KEY, seen TEXT NOT NULL, rev INTEGER NOT NULL, note TEXT NOT NULL);
+-- the library's top level in its order: games, movies, version, ... A part with rows in items has its ids, in order, as value.
+-- rev, here and in items: the save that last changed it. born: the save since which it has been there, with or without rows
 CREATE TABLE parts (
   person TEXT NOT NULL, name TEXT NOT NULL, place INTEGER NOT NULL, listed INTEGER NOT NULL, value TEXT NOT NULL,
+  rev INTEGER NOT NULL, born INTEGER NOT NULL,
   PRIMARY KEY (person, name));
 CREATE TABLE items (
-  person TEXT NOT NULL, part TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL,
+  person TEXT NOT NULL, part TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, rev INTEGER NOT NULL,
+  PRIMARY KEY (person, part, id));
+-- the latest saves with their fingerprints, and what was deleted in them: for devices that ask what's new since one of them
+CREATE TABLE saves (person TEXT NOT NULL, rev INTEGER NOT NULL, seen TEXT NOT NULL, PRIMARY KEY (person, rev));
+CREATE TABLE gone (
+  person TEXT NOT NULL, part TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL,
   PRIMARY KEY (person, part, id));
 ";
 
@@ -64,8 +76,50 @@ pub struct Store {
 pub enum Saved {
     /// the new fingerprint, and the name of the replaced version when it was kept
     Done { seen: u64, other: String },
-    /// it changed since: this is the library as it is now
-    Stale(core::Library),
+    /// it changed since the version these changes are for
+    Stale(News),
+    /// these changes don't fit the library here: the whole one is needed
+    Unfit,
+}
+
+/// What a device doesn't have yet.
+#[derive(Debug, PartialEq)]
+pub enum News {
+    /// JSON in the form of `Changes`, and the library's fingerprint with them
+    Changes { text: String, seen: u64 },
+    /// that device's version is too old, or from somewhere else
+    All(core::Library),
+}
+
+/// What a device sends.
+pub enum New<'a> {
+    Whole(&'a str),
+    Changes(&'a str),
+}
+
+/// The difference between two versions of a library, in either direction; ui/merge.js makes and applies the same.
+#[derive(Deserialize)]
+struct Changes<'a> {
+    /// the whole top level, in its order; what isn't in `values` or `lists` is as it was
+    names: Vec<String>,
+    #[serde(borrow, default)]
+    values: HashMap<String, &'a RawValue>,
+    #[serde(borrow, default)]
+    lists: HashMap<String, ListChanges<'a>>,
+}
+
+#[derive(Deserialize)]
+struct ListChanges<'a> {
+    /// titles that are new or different
+    #[serde(borrow, default)]
+    put: Vec<&'a RawValue>,
+    #[serde(default)]
+    gone: Vec<String>,
+    /// all ids, when they aren't simply the old order with the new ones after it
+    #[serde(default)]
+    order: Option<Vec<String>>,
+    /// how many there are then, to notice when both sides didn't start from the same
+    count: usize,
 }
 
 fn hold(db: &Mutex<Connection>) -> MutexGuard<'_, Connection> {
@@ -199,20 +253,36 @@ impl Store {
         read(&tx, person)
     }
 
+    /// What changed since the version `was` stands for.
+    pub fn news(&self, person: &str, dir: &Path, was: Option<u64>) -> Result<Option<News>, String> {
+        let mut db = hold(&self.db);
+        take_in(&mut db, person, dir)?;
+        let tx = db.transaction().map_err(sql)?;
+        news(&tx, person, was)
+    }
+
     /// Saves a library when it's still the one `was` stands for (or there is none). Only what changed is written. The first
     /// save of a day keeps the version before in Backups; `keep` keeps it there in any case, and its name is returned.
-    pub fn save(&self, person: &str, dir: &Path, was: Option<u64>, text: &str, date: &str, keep: bool) -> Result<Saved, String> {
-        let new = Parts::of(text)?;
+    pub fn save(&self, person: &str, dir: &Path, was: Option<u64>, new: New, date: &str, keep: bool) -> Result<Saved, String> {
+        let whole = if let New::Whole(text) = new { Some(Parts::of(text)?) } else { None };
         let mut db = hold(&self.db);
         take_in(&mut db, person, dir)?;
         let tx = begin(&mut db)?;
         let now = seen(&tx, person)?;
         let mut other = String::new();
+        if now.is_some() && now != was {
+            return news(&tx, person, was)?.map(Saved::Stale).ok_or_else(|| "the library disappeared while it was being saved".into());
+        }
+        let new = match (whole, new) {
+            (Some(p), _) => p,
+            (None, New::Changes(text)) if now.is_some() => match parts(&tx, person)?.with(text)? {
+                Some(p) => p,
+                None => return Ok(Saved::Unfit),
+            },
+            _ => return Ok(Saved::Unfit),
+        };
         if now.is_some() {
-            if now != was {
-                return read(&tx, person)?.map(Saved::Stale).ok_or_else(|| "the library disappeared while it was being saved".into());
-            }
-            let before = || read(&tx, person).map(|l| l.unwrap().text.into_bytes());
+            let before = || parts(&tx, person).map(|p| p.text().into_bytes());
             if keep {
                 other = core::set_aside(dir, "library-other", &before()?)?;
             }
@@ -226,9 +296,9 @@ impl Store {
     /// Puts another library in the place of somebody's, for `hakobune-server import`. The one before is kept in Backups.
     pub fn replace(&self, person: &str, dir: &Path, text: &str) -> Result<String, String> {
         let now = self.seen(person, dir)?;
-        match self.save(person, dir, now, text, "", true)? {
+        match self.save(person, dir, now, New::Whole(text), "", true)? {
             Saved::Done { other, .. } => Ok(other),
-            Saved::Stale(_) => Err("somebody saved this library at the same moment. Try again".into()),
+            _ => Err("somebody saved this library at the same moment. Try again".into()),
         }
     }
 }
@@ -241,7 +311,7 @@ pub fn is_library(text: &str) -> bool {
 /// Takes somebody's library out of the database, as text, when their account goes.
 pub fn take_out(tx: &Transaction, person: &str) -> Result<Option<String>, String> {
     let text = read(tx, person)?.map(|l| l.text);
-    for table in ["items", "parts", "libraries"] {
+    for table in ["items", "parts", "libraries", "saves", "gone"] {
         tx.execute(&format!("DELETE FROM {table} WHERE person = ?1"), [person]).map_err(sql)?;
     }
     Ok(text)
@@ -273,13 +343,34 @@ fn seen(db: &Connection, person: &str) -> Result<Option<u64>, String> {
 fn read(db: &Connection, person: &str) -> Result<Option<core::Library>, String> {
     let note: Option<String> = db.query_row("SELECT note FROM libraries WHERE person = ?1", [person], |r| r.get(0)).optional().map_err(sql)?;
     let (Some(note), Some(seen)) = (note, seen(db, person)?) else { return Ok(None) };
+    Ok(Some(core::Library { text: parts(db, person)?.text(), note, seen }))
+}
+
+/// A row of parts.
+struct Head {
+    name: String,
+    listed: bool,
+    value: String,
+    rev: i64,
+    born: i64,
+}
+
+fn heads(db: &Connection, person: &str) -> Result<Vec<Head>, String> {
+    let mut q = db.prepare_cached("SELECT name, listed, value, rev, born FROM parts WHERE person = ?1 ORDER BY place").map_err(sql)?;
+    let all = q.query_map([person], |r| Ok(Head { name: r.get(0)?, listed: r.get(1)?, value: r.get(2)?, rev: r.get(3)?, born: r.get(4)? })).and_then(Iterator::collect);
+    all.map_err(sql)
+}
+
+fn ids(name: &str, value: &str) -> Result<Vec<String>, String> {
+    serde_json::from_str(value).map_err(|e| format!("{FILE}: {name}: {e}"))
+}
+
+fn parts(db: &Connection, person: &str) -> Result<Parts, String> {
     let mut items = rows(db, person)?;
-    let mut parts = db.prepare_cached("SELECT name, listed, value FROM parts WHERE person = ?1 ORDER BY place").map_err(sql)?;
-    let parts = parts.query_map([person], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).and_then(Iterator::collect::<rusqlite::Result<Vec<(String, bool, String)>>>).map_err(sql)?;
     let mut all = Parts(Vec::new());
-    for (name, listed, value) in parts {
+    for Head { name, listed, value, .. } in heads(db, person)? {
         let part = if listed {
-            let ids: Vec<String> = serde_json::from_str(&value).map_err(|e| format!("{FILE}: {name}: {e}"))?;
+            let ids = ids(&name, &value)?;
             let mut list = Vec::with_capacity(ids.len());
             for id in ids {
                 let key = (name.clone(), id);
@@ -292,7 +383,46 @@ fn read(db: &Connection, person: &str) -> Result<Option<core::Library>, String> 
         };
         all.0.push((name, part));
     }
-    Ok(Some(core::Library { text: all.text(), note, seen }))
+    Ok(all)
+}
+
+/// What changed since the save that left the library as `was`; everything, when that save isn't known here.
+fn news(db: &Connection, person: &str, was: Option<u64>) -> Result<Option<News>, String> {
+    let since: Option<i64> = match was {
+        Some(w) => db.query_row("SELECT max(rev) FROM saves WHERE person = ?1 AND seen = ?2", params![person, format!("{w:016x}")], |r| r.get(0)).map_err(sql)?,
+        None => None,
+    };
+    let (Some(since), Some(seen)) = (since, seen(db, person)?) else { return Ok(read(db, person)?.map(News::All)) };
+    let run = |q: &str| -> rusqlite::Result<Vec<(String, String, String)>> { db.prepare_cached(q)?.query_map(params![person, since], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect() };
+    let new = run("SELECT part, id, data FROM items WHERE person = ?1 AND rev > ?2").map_err(sql)?;
+    let gone = run("SELECT part, id, '' FROM gone WHERE person = ?1 AND rev > ?2").map_err(sql)?;
+    let text = |s: &str| serde_json::Value::from(s).to_string();
+    let (mut names, mut values, mut lists) = (Vec::new(), Vec::new(), Vec::new());
+    for Head { name, listed, value, rev, born } in heads(db, person)? {
+        if !listed {
+            if rev > since {
+                values.push(format!("{}:{value}", text(&name)));
+            }
+        } else {
+            let put: HashMap<&str, &str> = new.iter().filter(|n| n.0 == name).map(|n| (n.1.as_str(), n.2.as_str())).collect();
+            if rev > since || !put.is_empty() {
+                let ids = ids(&name, &value)?;
+                let put: Vec<&str> = ids.iter().filter_map(|i| put.get(i.as_str()).copied()).collect();
+                // a list that wasn't there then: all of its titles are new, so it goes as a whole
+                if born > since {
+                    values.push(format!("{}:[{}]", text(&name), put.join(",")));
+                    names.push(name);
+                    continue;
+                }
+                let gone: Vec<&str> = gone.iter().filter(|g| g.0 == name).map(|g| g.1.as_str()).collect();
+                let order = if rev > since { format!(",\"order\":{value}") } else { String::new() };
+                lists.push(format!("{}:{{\"put\":[{}],\"gone\":{}{order},\"count\":{}}}", text(&name), put.join(","), serde_json::json!(gone), ids.len()));
+            }
+        }
+        names.push(name);
+    }
+    let text = format!("{{\"names\":{},\"values\":{{{}}},\"lists\":{{{}}}}}", serde_json::json!(names), values.join(","), lists.join(","));
+    Ok(Some(News::Changes { text, seen }))
 }
 
 fn rows(db: &Connection, person: &str) -> Result<HashMap<(String, String), String>, String> {
@@ -304,30 +434,48 @@ fn rows(db: &Connection, person: &str) -> Result<HashMap<(String, String), Strin
 /// Writes what differs from the rows that are there.
 fn write(tx: &Transaction, person: &str, new: &Parts, note: &str) -> Result<u64, String> {
     let mut old = rows(tx, person)?;
+    let heads: HashMap<String, Head> = heads(tx, person)?.into_iter().map(|h| (h.name.clone(), h)).collect();
+    let rev = 1 + tx.query_row("SELECT rev FROM libraries WHERE person = ?1", [person], |r| r.get::<_, i64>(0)).optional().map_err(sql)?.unwrap_or(0);
+    // a part that is as it was keeps the number of the save that wrote it
+    let was = |name: &str, listed: bool| heads.get(name).filter(|h| h.listed == listed);
+    let rev_of = |name: &str, listed: bool, value: &str| was(name, listed).filter(|h| h.value == value).map_or(rev, |h| h.rev);
+    let born_of = |name: &str, listed: bool| was(name, listed).map_or(rev, |h| h.born);
     let mut run = || -> rusqlite::Result<u64> {
-        let mut put = tx.prepare_cached("INSERT OR REPLACE INTO items (person, part, id, data) VALUES (?1, ?2, ?3, ?4)")?;
-        let mut part = tx.prepare_cached("INSERT INTO parts (person, name, place, listed, value) VALUES (?1, ?2, ?3, ?4, ?5)")?;
+        let mut put = tx.prepare_cached("INSERT OR REPLACE INTO items (person, part, id, data, rev) VALUES (?1, ?2, ?3, ?4, ?5)")?;
+        let mut back = tx.prepare_cached("DELETE FROM gone WHERE person = ?1 AND part = ?2 AND id = ?3")?;
+        let mut part = tx.prepare_cached("INSERT INTO parts (person, name, place, listed, value, rev, born) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)")?;
         tx.execute("DELETE FROM parts WHERE person = ?1", [person])?;
         for (place, (name, what)) in new.0.iter().enumerate() {
             match what {
-                Part::Value(v) => part.execute(params![person, name, place as i64, false, v])?,
+                Part::Value(v) => part.execute(params![person, name, place as i64, false, v, rev_of(name, false, v), born_of(name, false)])?,
                 Part::List(list) => {
                     for (id, data) in list {
-                        if old.remove(&(name.clone(), id.clone())).as_ref() != Some(data) {
-                            put.execute(params![person, name, id, data])?;
+                        let was = old.remove(&(name.clone(), id.clone()));
+                        if was.as_ref() != Some(data) {
+                            put.execute(params![person, name, id, data, rev])?;
+                        }
+                        if was.is_none() {
+                            back.execute(params![person, name, id])?;
                         }
                     }
                     let ids = serde_json::json!(list.iter().map(|(id, _)| id).collect::<Vec<_>>()).to_string();
-                    part.execute(params![person, name, place as i64, true, ids])?
+                    part.execute(params![person, name, place as i64, true, ids, rev_of(name, true, &ids), born_of(name, true)])?
                 }
             };
         }
         let mut gone = tx.prepare_cached("DELETE FROM items WHERE person = ?1 AND part = ?2 AND id = ?3")?;
+        let mut note_gone = tx.prepare_cached("INSERT OR REPLACE INTO gone (person, part, id, rev) VALUES (?1, ?2, ?3, ?4)")?;
         for (name, id) in old.keys() {
             gone.execute(params![person, name, id])?;
+            note_gone.execute(params![person, name, id, rev])?;
         }
         let seen = core::fingerprint(new.text().as_bytes());
-        tx.execute("INSERT OR REPLACE INTO libraries (person, seen, note) VALUES (?1, ?2, ?3)", params![person, format!("{seen:016x}"), note])?;
+        let text = format!("{seen:016x}");
+        tx.execute("INSERT OR REPLACE INTO libraries (person, seen, rev, note) VALUES (?1, ?2, ?3, ?4)", params![person, text, rev, note])?;
+        tx.execute("INSERT INTO saves (person, rev, seen) VALUES (?1, ?2, ?3)", params![person, rev, text])?;
+        for table in ["saves", "gone"] {
+            tx.execute(&format!("DELETE FROM {table} WHERE person = ?1 AND rev <= ?2"), params![person, rev - KEPT])?;
+        }
         Ok(seen)
     };
     run().map_err(sql)
@@ -341,6 +489,12 @@ enum Part {
     Value(String),
 }
 
+impl Part {
+    fn of(raw: &RawValue) -> Part {
+        serde_json::from_str::<Vec<&RawValue>>(raw.get()).ok().and_then(|l| named(&l)).map_or_else(|| Part::Value(tight(raw.get())), Part::List)
+    }
+}
+
 /// A library's top level, in its order. Titles keep their exact JSON, without the spaces between.
 struct Parts(Vec<(String, Part)>);
 
@@ -352,10 +506,7 @@ impl Parts {
         from.end().map_err(no)?;
         let mut all: Vec<(String, Part)> = Vec::new();
         for (name, raw) in top {
-            let part = match serde_json::from_str::<Vec<&RawValue>>(raw.get()) {
-                Ok(list) if list.iter().all(|i| i.get().starts_with('{')) => Part::List(named(&list)),
-                _ => Part::Value(tight(raw.get())),
-            };
+            let part = Part::of(raw);
             // a name that is there twice: the last one counts, as everywhere in JSON
             match all.iter_mut().find(|(n, _)| *n == name) {
                 Some(p) => p.1 = part,
@@ -363,6 +514,26 @@ impl Parts {
             }
         }
         Ok(Parts(all))
+    }
+
+    /// The library with these changes; None when they are for another one than this.
+    fn with(self, changes: &str) -> Result<Option<Parts>, String> {
+        let mut c: Changes = serde_json::from_str(changes).map_err(|e| format!("those aren't changes to a library: {e}"))?;
+        let mut old: HashMap<String, Part> = self.0.into_iter().collect();
+        let mut all = Vec::with_capacity(c.names.len());
+        for name in c.names {
+            let part = match (c.values.remove(&name), c.lists.remove(&name), old.remove(&name)) {
+                (Some(v), None, _) => Part::of(v),
+                (None, None, Some(p)) => p,
+                (None, Some(l), Some(Part::List(was))) => match l.on(was) {
+                    Some(l) => Part::List(l),
+                    None => return Ok(None),
+                },
+                _ => return Ok(None),
+            };
+            all.push((name, part));
+        }
+        Ok((c.values.is_empty() && c.lists.is_empty()).then_some(Parts(all)))
     }
 
     fn text(&self) -> String {
@@ -392,28 +563,55 @@ impl Parts {
     }
 }
 
-/// Each title's own id, or a made-up one (#4) where it has none or somebody else has it already.
-fn named(list: &[&RawValue]) -> Vec<(String, String)> {
-    #[derive(serde::Deserialize)]
-    struct Id {
-        id: Option<serde_json::Value>,
-    }
-    let own: Vec<Option<String>> = list.iter().map(|i| serde_json::from_str::<Id>(i.get()).ok()?.id?.as_str().map(str::to_string)).collect();
-    let mut taken: HashSet<String> = own.iter().flatten().cloned().collect();
-    let mut used = HashSet::new();
-    let ids: Vec<String> = own
-        .into_iter()
-        .enumerate()
-        .map(|(n, id)| match id.filter(|id| used.insert(id.clone())) {
-            Some(id) => id,
-            None => {
-                let id = (n..).map(|n| format!("#{n}")).find(|id| !taken.contains(id)).unwrap();
-                taken.insert(id.clone());
-                id
+impl ListChanges<'_> {
+    fn on(self, was: Vec<(String, String)>) -> Option<Vec<(String, String)>> {
+        let mut put = named(&self.put)?;
+        let new: HashMap<&str, usize> = put.iter().enumerate().map(|(n, p)| (p.0.as_str(), n)).collect();
+        let gone: HashSet<&str> = self.gone.iter().map(String::as_str).collect();
+        let mut used = vec![false; put.len()];
+        let mut list = Vec::with_capacity(self.count.min(was.len() + put.len()));
+        for (id, data) in was {
+            if gone.contains(id.as_str()) {
+                continue;
             }
+            match new.get(id.as_str()) {
+                Some(n) => {
+                    used[*n] = true;
+                    list.push((id, put[*n].1.clone()));
+                }
+                None => list.push((id, data)),
+            }
+        }
+        let mut n = 0;
+        put.retain(|_| {
+            n += 1;
+            !used[n - 1]
+        });
+        list.extend(put);
+        if let Some(order) = self.order {
+            let mut by: HashMap<String, String> = list.into_iter().collect();
+            if order.len() != by.len() {
+                return None;
+            }
+            list = order.into_iter().map(|id| by.remove(&id).map(|d| (id, d))).collect::<Option<_>>()?;
+        }
+        (list.len() == self.count).then_some(list)
+    }
+}
+
+/// The titles with their ids, when each has one of its own. Otherwise the list is kept in one piece.
+fn named(list: &[&RawValue]) -> Option<Vec<(String, String)>> {
+    #[derive(Deserialize)]
+    struct Id {
+        id: String,
+    }
+    let mut used = HashSet::new();
+    list.iter()
+        .map(|i| {
+            let id = i.get().starts_with('{').then(|| serde_json::from_str::<Id>(i.get()).ok())??.id;
+            (!id.is_empty() && used.insert(id.clone())).then(|| (id, tight(i.get())))
         })
-        .collect();
-    ids.into_iter().zip(list.iter().map(|i| tight(i.get()))).collect()
+        .collect()
 }
 
 /// JSON without the spaces and line breaks between its parts. It was parsed before, so quotes and backslashes are in order.
@@ -524,7 +722,7 @@ mod tests {
     fn done(s: Saved) -> u64 {
         match s {
             Saved::Done { seen, .. } => seen,
-            Saved::Stale(l) => panic!("stale: {}", l.text),
+            other => panic!("{other:?}"),
         }
     }
     fn backups(dir: &Path, kind: &str) -> Vec<PathBuf> {
@@ -537,13 +735,13 @@ mod tests {
         let want = "{\"version\":2,\"games\":[{\"id\":\"b\",\"title\":\"a \\\" b \\\\\",\"n\":1.50,\"z\":1,\"a\":2},{\"id\":\"a\",\"title\":\"箱  舟\\u0041\"},{\"title\":\"no id\"},{\"id\":\"a\"},{\"id\":7},{\"id\":\"#2\"}],\"movies\":[],\"odd\":[1,{\"x\":2}],\"lists\":[{\"id\":\"l\"}],\"ui\":{\"b\":[],\"a\":null}}";
         let d = place("same");
         let s = Store::open(&d).unwrap();
-        let seen = done(s.save("p", &d, None, text, "", false).unwrap());
+        let seen = done(s.save("p", &d, None, New::Whole(text), "", false).unwrap());
         let l = s.library("p", &d).unwrap().unwrap();
         assert_eq!(l.text, want);
         assert!(l.seen == seen && seen == core::fingerprint(want.as_bytes()) && s.seen("p", &d).unwrap() == Some(seen));
-        assert_eq!(done(s.save("p", &d, Some(seen), want, "", false).unwrap()), seen, "the same library has the same fingerprint");
+        assert_eq!(done(s.save("p", &d, Some(seen), New::Whole(want), "", false).unwrap()), seen, "the same library has the same fingerprint");
         for bad in ["", "[]", "{", "{} x", "\"a\"", "{\"a\":}", "null"] {
-            assert!(s.save("p", &d, Some(seen), bad, "", false).is_err(), "{bad}");
+            assert!(s.save("p", &d, Some(seen), New::Whole(bad), "", false).is_err(), "{bad}");
         }
         assert_eq!(s.library("p", &d).unwrap().unwrap().text, want);
         assert!(s.library("other", &d.join("other")).unwrap().is_none());
@@ -555,22 +753,74 @@ mod tests {
         let d = place("save");
         let s = Store::open(&d).unwrap();
         let lib = |titles: &[(usize, &str)]| format!("{{\"games\":[{}]}}", titles.iter().map(|(i, t)| format!("{{\"id\":\"{i}\",\"title\":\"{t}\"}}")).collect::<Vec<_>>().join(","));
-        let one = done(s.save("p", &d, None, &lib(&[(1, "Ico"), (2, "Rez"), (3, "Okami")]), "2026-12-29", false).unwrap());
+        let one = done(s.save("p", &d, None, New::Whole(&lib(&[(1, "Ico"), (2, "Rez"), (3, "Okami")])), "2026-12-29", false).unwrap());
         assert!(backups(&d, "library-").is_empty(), "nothing was there before");
         let written = || hold(&s.db).total_changes();
         let before = written();
-        // one changed, one gone, one new, another order: three items, the part's two writes, the library's one
-        let two = done(s.save("p", &d, Some(one), &lib(&[(4, "Journey"), (3, "Okami"), (1, "ICO")]), "2026-12-29", false).unwrap());
-        assert!(written() - before <= 7, "{}", written() - before);
+        // one changed, one gone, one new, another order: three items and what goes with them, whatever the size
+        let two = done(s.save("p", &d, Some(one), New::Whole(&lib(&[(4, "Journey"), (3, "Okami"), (1, "ICO")])), "2026-12-29", false).unwrap());
+        assert!(written() - before <= 14, "{}", written() - before);
         assert_eq!(s.library("p", &d).unwrap().unwrap().text, lib(&[(4, "Journey"), (3, "Okami"), (1, "ICO")]));
         assert_eq!(fs::read_to_string(d.join("Backups/library-2026-12-29.json")).unwrap(), lib(&[(1, "Ico"), (2, "Rez"), (3, "Okami")]));
         for old in [Some(one), None] {
-            assert!(matches!(s.save("p", &d, old, "{}", "", false).unwrap(), Saved::Stale(l) if l.seen == two));
+            assert!(matches!(s.save("p", &d, old, New::Whole("{}"), "", false).unwrap(), Saved::Stale(n) if matches!(&n, News::Changes { seen, .. } | News::All(core::Library { seen, .. }) if *seen == two)));
         }
-        let Saved::Done { other, .. } = s.save("p", &d, Some(two), "{}", "2026-12-29", true).unwrap() else { panic!() };
+        let Saved::Done { other, .. } = s.save("p", &d, Some(two), New::Whole("{}"), "2026-12-29", true).unwrap() else { panic!() };
         assert_eq!(fs::read_to_string(d.join(other)).unwrap(), lib(&[(4, "Journey"), (3, "Okami"), (1, "ICO")]));
         assert_eq!(hold(&s.db).query_row("SELECT count(*) FROM items", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
         let _ = fs::remove_dir_all(d); // Windows keeps an open database
+    }
+
+    #[test]
+    fn changes_go_both_ways() {
+        let d = place("changes");
+        let s = Store::open(&d).unwrap();
+        let start = "{\"version\":2,\"games\":[{\"id\":\"a\",\"t\":1},{\"id\":\"b\"},{\"id\":\"c\"}],\"odd\":[{\"x\":1}],\"lists\":[]}";
+        let one = done(s.save("p", &d, None, New::Whole(start), "", false).unwrap());
+        let text = || s.library("p", &d).unwrap().unwrap().text;
+        let change = |was, c: &str| s.save("p", &d, Some(was), New::Changes(c), "", false);
+        // one changed, one gone, one new; a value; a part that is new and one that goes
+        let two = done(change(one, "{\"names\":[\"version\",\"games\",\"odd\",\"goals\"],\"values\":{\"version\":3,\"goals\":[ {\"id\":\"g\"} ]},\"lists\":{\"games\":{\"put\":[{\"id\":\"d\"},{\"id\": \"a\",\"t\":2}],\"gone\":[\"b\"],\"count\":3}}}").unwrap());
+        let now = "{\"version\":3,\"games\":[{\"id\":\"a\",\"t\":2},{\"id\":\"c\"},{\"id\":\"d\"}],\"odd\":[{\"x\":1}],\"goals\":[{\"id\":\"g\"}]}";
+        assert!(text() == now && two == core::fingerprint(now.as_bytes()), "{}", text());
+        // another order
+        let three = done(change(two, "{\"names\":[\"version\",\"games\",\"odd\",\"goals\"],\"lists\":{\"games\":{\"order\":[\"d\",\"a\",\"c\"],\"count\":3}}}").unwrap());
+        let last = now.replace("{\"id\":\"a\",\"t\":2},{\"id\":\"c\"},{\"id\":\"d\"}", "{\"id\":\"d\"},{\"id\":\"a\",\"t\":2},{\"id\":\"c\"}");
+        assert_eq!(text(), last);
+        // what a device that has an older version is told brings it to the same library
+        for (was, before) in [(one, start), (two, now), (three, last.as_str())] {
+            let Some(News::Changes { text: c, seen }) = s.news("p", &d, Some(was)).unwrap() else { panic!() };
+            assert!(seen == three && Parts::of(before).unwrap().with(&c).unwrap().unwrap().text() == last, "{c}");
+            assert!(was != three || c == "{\"names\":[\"version\",\"games\",\"odd\",\"goals\"],\"values\":{},\"lists\":{}}", "{c}");
+        }
+        assert!(matches!(s.news("p", &d, Some(7)).unwrap(), Some(News::All(_))) && matches!(s.news("p", &d, None).unwrap(), Some(News::All(_))));
+        assert!(matches!(change(one, "{\"names\":[]}").unwrap(), Saved::Stale(News::Changes { .. })));
+        // changes for another library, and nonsense: nothing is written
+        for unfit in ["{\"names\":[\"nope\"]}", "{\"names\":[],\"values\":{\"x\":1}}", "{\"names\":[\"games\"],\"lists\":{\"games\":{\"count\":4}}}", "{\"names\":[\"games\"],\"lists\":{\"games\":{\"order\":[\"a\",\"a\",\"c\"],\"count\":3}}}", "{\"names\":[\"version\"],\"lists\":{\"version\":{\"count\":0}}}", "{\"names\":[\"games\"],\"lists\":{\"games\":{\"put\":[{\"t\":1}],\"count\":3}}}", "{\"names\":[\"games\",\"games\"]}"] {
+            assert_eq!(change(three, unfit).unwrap(), Saved::Unfit, "{unfit}");
+        }
+        assert!(change(three, "[]").is_err() && change(three, "").is_err() && text() == last);
+        assert_eq!(s.save("new", &d.join("new"), None, New::Changes("{\"names\":[]}"), "", false).unwrap(), Saved::Unfit);
+        // a title that was deleted and comes back isn't told as deleted
+        done(change(three, "{\"names\":[\"games\"],\"lists\":{\"games\":{\"put\":[{\"id\":\"b\"}],\"count\":4}}}").unwrap());
+        assert!(matches!(s.news("p", &d, Some(one)).unwrap(), Some(News::Changes { text, .. }) if text.contains("\"gone\":[]")));
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn only_the_latest_saves_are_remembered() {
+        let d = place("many");
+        let s = Store::open(&d).unwrap();
+        let first = done(s.save("p", &d, None, New::Whole("{\"n\":-1}"), "", false).unwrap());
+        let mut was = first;
+        for n in 0..KEPT {
+            let list = if n % 2 == 0 { "{\"id\":\"a\"}" } else { "" };
+            was = done(s.save("p", &d, Some(was), New::Whole(&format!("{{\"n\":{n},\"games\":[{list}]}}")), "", false).unwrap());
+        }
+        assert!(matches!(s.news("p", &d, Some(first)).unwrap(), Some(News::All(_))));
+        let count = |t: &str| hold(&s.db).query_row(&format!("SELECT count(*) FROM {t}"), [], |r| r.get::<_, i64>(0)).unwrap();
+        assert!(count("saves") == KEPT && count("gone") <= 1);
+        let _ = fs::remove_dir_all(d);
     }
 
     #[test]
@@ -592,13 +842,13 @@ mod tests {
         fs::write(q.join("library.json.bak"), "{\"games\":[]}").unwrap();
         let l = s.library("q", &q).unwrap().unwrap();
         assert!(l.text == "{\"games\":[]}" && l.note.contains("damaged") && !backups(&q, "library-damaged-").is_empty());
-        s.save("q", &q, Some(l.seen), "{}", "", false).unwrap();
+        s.save("q", &q, Some(l.seen), New::Whole("{}"), "", false).unwrap();
         assert_eq!(s.library("q", &q).unwrap().unwrap().note, "");
         // one that can't be read at all stays where it is, and is never "no library yet"
         let r = d.join("people").join("r");
         fs::create_dir_all(&r).unwrap();
         fs::write(r.join("library.json"), "{").unwrap();
-        assert!(s.library("r", &r).is_err() && s.save("r", &r, None, "{}", "", false).is_err() && r.join("library.json").exists());
+        assert!(s.library("r", &r).is_err() && s.save("r", &r, None, New::Whole("{}"), "", false).is_err() && r.join("library.json").exists());
         let _ = fs::remove_dir_all(d); // Windows keeps an open database
     }
 

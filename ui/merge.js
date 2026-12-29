@@ -106,6 +106,38 @@ const Merge = (() => {
     for (const [a, b] of [[all(base || {}), all(now)], [list((base || {}).lists), list(now.lists)], [list((base || {}).goals), list(now.goals)]]) for (const id of new Set([...a.keys(), ...b.keys()])) { const x = a.get(id), y = b.get(id); if (!x || !y || x.at !== y.at || !same(x.it, y.it)) n++; }
     return n;
   }
-  return { combine, differs, same, TABS };
+  /* What makes one version of a library the next, so that only this has to travel; the server's store.rs makes and applies the same:
+       { names: the top level in its order, values: { name: all of it }, lists: { name: { put, gone, order, count } } }
+     Lists of things that each have an id go by thing: put holds the new and changed ones, gone the ids of the deleted,
+     order all ids where it isn't simply the old order with the new ones after it, count how many there are then. */
+  const listed = l => { if (!Array.isArray(l)) return false; const ids = new Set(l.map(i => plain(i) && typeof i.id === "string" ? i.id : "")); return ids.size === l.length && !ids.has(""); };
+  function changes(base, now) {
+    const names = Object.keys(now).filter(k => now[k] !== undefined), values = {}, lists = {};
+    for (const k of names) {
+      const b = get(base, k), n = now[k]; if (b !== undefined && same(b, n)) continue;
+      if (!listed(b) || !listed(n)) { values[k] = n; continue; }
+      const was = new Map(b.map(i => [i.id, i])), here = new Set(n.map(i => i.id)), put = n.filter(i => !was.has(i.id) || !same(was.get(i.id), i)), gone = b.filter(i => !here.has(i.id)).map(i => i.id);
+      const plainly = [...b.filter(i => here.has(i.id)), ...put.filter(i => !was.has(i.id))];
+      lists[k] = { put, gone, count: n.length, ...(plainly.every((i, at) => i.id === n[at].id) ? {} : { order: n.map(i => i.id) }) };
+    }
+    return { names, values, lists };
+  }
+  const none = (c, base) => !Object.keys(c.values).length && !Object.keys(c.lists).length && Object.keys(base).filter(k => base[k] !== undefined).join("\n") === c.names.join("\n");
+  // → the library with these changes, or null when they are for another one than base. What didn't change is base's own.
+  function apply(base, c) {
+    const out = {};
+    for (const k of c.names) {
+      const v = get(c.values, k), l = get(c.lists, k), b = get(base, k);
+      if (v !== undefined) { out[k] = v; continue; }
+      if (b === undefined) return null; if (!l) { out[k] = b; continue; } if (!listed(b)) return null;
+      const put = new Map((l.put || []).map(i => [i.id, i])), gone = new Set(l.gone || []), was = new Set(b.map(i => i.id));
+      let list = [...b.filter(i => !gone.has(i.id)).map(i => put.get(i.id) || i), ...(l.put || []).filter(i => !was.has(i.id) || gone.has(i.id))];
+      if (l.order) { const by = new Map(list.map(i => [i.id, i])); if (by.size !== l.order.length) return null; list = l.order.map(id => by.get(id)); }
+      if (list.length !== l.count || list.some(i => !i)) return null;
+      out[k] = list;
+    }
+    return out;
+  }
+  return { combine, differs, same, changes, none, apply, TABS };
 })();
 if (typeof module === "object") module.exports = Merge;

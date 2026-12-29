@@ -313,13 +313,30 @@ pub fn call(dir: &Path, keys: &Path, what: &str, with: &Value) -> Result<Value, 
             };
             ask(&at, "GET", "library", &[], None, MAX_LIBRARY * 2)?.json()
         }
-        "save" => {
+        // what's new there since the version both last agreed on; everything from a server before 0.21.0, or when it doesn't know that one
+        "changes" => {
+            let (way, since) = (way()?, text("since")?);
+            if !since.is_empty() && since.chars().all(|c| c.is_ascii_hexdigit()) {
+                let r = ask(&way, "GET", &format!("library/changes?since={since}"), &[], None, MAX_LIBRARY * 2)?;
+                if r.status != 404 {
+                    return r.json();
+                }
+            }
+            ask(&way, "GET", "library", &[], None, MAX_LIBRARY * 2)?.json()
+        }
+        // "save" sends the library, "change" only what's different in it
+        "save" | "change" => {
             let mut headers = vec![("Content-Type", "application/json"), ("X-Hakobune-Merge", "1"), ("X-Hakobune-Seen", text("seen")?), ("X-Hakobune-Date", text("date")?)];
             if with["keep"] == true {
                 headers.push(("X-Hakobune-Keep", "1"));
             }
-            let r = ask(&way()?, "PUT", "library", &headers, Some(text("text")?.as_bytes()), MAX_LIBRARY * 2)?;
-            if r.status == 409 { Ok(json!({ "stale": true })) } else { r.json() }
+            let r = ask(&way()?, if what == "save" { "PUT" } else { "PATCH" }, "library", &headers, Some(text("text")?.as_bytes()), MAX_LIBRARY * 2)?;
+            match r.status {
+                409 => Ok(json!({ "stale": true })),
+                // the server wants the whole library, or is from before 0.21.0
+                422 | 404 if what == "change" => Ok(json!({ "unfit": true })),
+                _ => r.json(),
+            }
         }
         "covers" => ask(&way()?, "GET", "covers", &[], None, MAX_LIBRARY)?.json(),
         // → whether there was a file to send or fetch

@@ -81,11 +81,37 @@ A shared library answers at `/api/v1/shared/<owner's id>/…`, with everything u
 | `GET /api/v1/library` | `204` when there's no library yet, else `{"text":…,"note":…,"seen":…}`: `text` is the library as JSON; `note` is empty, or says why an earlier version was opened (a `library.json` that was taken in was damaged); `seen` is the library's fingerprint. |
 | `PUT /api/v1/library` | Body: the library as JSON (an object, up to 64 MB). Headers: `X-Hakobune-Seen` (the `seen` you last got), `X-Hakobune-Date` (today, `YYYY-MM-DD`, for the daily backup), `X-Hakobune-Merge: 1` (you can combine, see below) and `X-Hakobune-Keep: 1` (keep the version this save replaces in Backups). Answer: `{"other":…,"seen":…}`; `other` is empty, or names the kept version. |
 | `GET /api/v1/library/seen` | `{"seen":…}`, or `204` when there's no library yet: a quick way to ask whether anything changed. |
+| `GET /api/v1/library/changes?since=<seen>` | What changed since the version with that fingerprint: `{"changes":…,"seen":…}`, see below. The whole library, as `GET /api/v1/library` gives it, when the server doesn't know that version (any more: it remembers the last 500 saves). `204` when there's no library yet. |
+| `PATCH /api/v1/library` | Body: only the changes, see below. Headers as with `PUT`; `X-Hakobune-Merge` isn't needed. Answer as with `PUT`. |
 
 When the library changed since your `seen`, nothing is saved and the answer is `409`: with `X-Hakobune-Merge: 1` it holds
 the library as it is now, in the form `GET /api/v1/library` gives it, else a sentence. Combine it with yours, starting
 from the version both came from, and send the result with the new `seen`. Hakobune's rules are in `ui/merge.js`; send
 `X-Hakobune-Keep: 1` when your version replaces something the other side had changed too.
+
+### Changes
+
+What makes one version of a library the next, in both directions:
+
+```json
+{
+  "names": ["version", "lists", "games", "movies"],
+  "values": { "version": 2 },
+  "lists": { "games": { "put": [{ "id": "a", "title": "Ico" }], "gone": ["b"], "order": ["c", "a"], "count": 2 } }
+}
+```
+
+- `names`: the library's whole top level, in its order. What isn't in `values` or `lists` stays as it was.
+- `values`: parts that are replaced as a whole. A list that wasn't there before goes here too.
+- `lists`: for lists of things that each have an `id` of their own. `put` holds the new and changed ones, complete; `gone` the
+  ids of the deleted ones; `order` all ids, needed only when it isn't the old order with the new ones after it; `count` how
+  many there are then.
+
+`PATCH` answers `409` when the library changed since your `X-Hakobune-Seen`, with what `library/changes` gives for it: combine
+that with yours and send again. It answers `422` when the changes don't fit the library it has: send the whole one with `PUT`.
+`ui/merge.js` has both sides of this (`changes`, `apply`).
+
+### Format
 
 The server keeps each title as it was sent, without the spaces between. The library's format is the desktop app's `library.json`: an object with `version` and one list per tab (`games`,
 `consoles`, `movies`, `music`, `books`, `comics`) plus `lists` (your collections).

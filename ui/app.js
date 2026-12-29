@@ -269,43 +269,48 @@ const Visit = (() => {
 })();
 // The server's API, next to the page. Changes carry X-Hakobune, which another site's page can't send. base and seen: the library
 // as last read or saved here, and its fingerprint. When someone else saved in between, the server refuses the save and sends
-// what it has; both sets of changes are then combined (merge.js) and saved together.
+// what changed there; both sets of changes are then combined (merge.js) and saved together. Only changes travel, either way; the
+// whole library goes when there's nothing to compare with, or when the server asks for it.
 // a file the browser saves; the address is let go once it has had time to
 function download(name, blob) { const a = h("a", { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return name; }
 const Server = (() => {
   let seen = "", base = null;
   async function ask(path, { method = "GET", body, headers = {}, as = "json" } = {}) {
-    const at = Visit.path(path), r = await fetch("api/v1/" + at, { method, body, cache: path === "library" ? "no-store" : "default", headers: { ...(method === "GET" ? {} : { "X-Hakobune": "1" }), ...(Sign.me ? { "X-Hakobune-Person": Sign.me.id } : {}), ...headers } });
+    const at = Visit.path(path), r = await fetch("api/v1/" + at, { method, body, cache: /^library/.test(path) ? "no-store" : "default", headers: { ...(method === "GET" ? {} : { "X-Hakobune": "1" }), ...(Sign.me ? { "X-Hakobune-Person": Sign.me.id } : {}), ...headers } });
     if (r.status === 204) return null;
     if (r.status === 401 && Sign.me) Sign.again();      // signed out elsewhere, or too long ago
     if (at !== path && Visit.name && (r.status === 410 || r.status === 403 && !Visit.looking)) Visit.changed(r.status === 410);
-    if (r.status === 409 && as === "save") return { stale: await r.json() };
+    if (r.status === 409 && as === "save") return { stale: await r.json() }; if (r.status === 422 && as === "save") return { unfit: true };
     // a plain sentence, as the desktop app's errors are
     if (!r.ok) throw (await r.text()).slice(0, 300) || `The server answered ${r.status}`;
     return as === "json" || as === "save" ? r.json() : as === "text" ? r.text() : r.arrayBuffer();
   }
   const file = name => encodeURIComponent(name);
   // nothing may wait between reading the library here and changing it, or something typed meanwhile would be lost
-  function takeIn(r) { const theirs = JSON.parse(r.text), m = Merge.combine(base, lib, theirs); adopt(m.lib); base = theirs; seen = r.seen; return m.clashes.length > 0; }
+  // changes to a version this page doesn't have: everything
+  async function whole(r) { return r && r.changes && !(base && (r.lib = Merge.apply(base, r.changes))) ? ask("library") : r; }
+  function takeIn(r) { const theirs = r.lib || JSON.parse(r.text), m = Merge.combine(base, lib, theirs); adopt(m.lib); base = theirs; seen = r.seen; return m.clashes.length > 0; }
   return {
     ask,
     where: async () => { const i = await ask("info"); return `the server at ${location.host}, in ${Visit.id ? `${Visit.whose(Visit.name)} library` : i.data}`; },
     load: async () => { const r = await ask("library"); if (!r) return null; seen = r.seen; base = JSON.parse(r.text); return { lib: JSON.parse(r.text), note: r.note }; },
     // → the name a replaced version is kept under when both sides had changed the same thing, or ""
     save: async () => {
-      let clashed = false;
+      let clashed = false, all = false;
       for (let tries = 0; tries < 6; tries++) {
-        const body = JSON.stringify(lib, null, 1);
-        const r = await ask("library", { method: "PUT", body, as: "save", headers: { "Content-Type": "application/json", "X-Hakobune-Seen": seen, "X-Hakobune-Date": today(), "X-Hakobune-Merge": "1", ...(clashed ? { "X-Hakobune-Keep": "1" } : {}) } });
-        if (!r.stale) { seen = r.seen; base = JSON.parse(body); return r.other; }
-        if (takeIn(r.stale)) clashed = true;
+        const some = base && !all && Merge.changes(base, lib); if (some && !clashed && Merge.none(some, base)) return "";
+        const body = JSON.stringify(some || lib);
+        const r = await ask("library", { method: some ? "PATCH" : "PUT", body, as: "save", headers: { "Content-Type": "application/json", "X-Hakobune-Seen": seen, "X-Hakobune-Date": today(), "X-Hakobune-Merge": "1", ...(clashed ? { "X-Hakobune-Keep": "1" } : {}) } });
+        if (r.unfit) { all = true; continue; }
+        if (!r.stale) { seen = r.seen; base = some ? Merge.apply(base, JSON.parse(body)) : JSON.parse(body); return r.other; }
+        const theirs = await whole(r.stale); if (theirs && takeIn(theirs)) clashed = true;
       }
       throw "another device keeps saving at the same moment. Your changes are still here and go out with the next save";
     },
     // what other devices saved since; true when something was new
     pull: async () => {
-      const now = await ask("library/seen"); if (!now || now.seen === seen) return false;
-      const r = await ask("library"); if (!r) return false; takeIn(r); return true;
+      const r = await ask("library/changes?since=" + seen); if (!r || r.seen === seen) return false;
+      const theirs = await whole(r); if (!theirs) return false; takeIn(theirs); return true;
     },
     putCover: (name, bytes) => ask("covers/" + file(name), { method: "PUT", body: bytes }),
     getCover: name => ask("covers/" + file(name), { as: "bytes" }),
@@ -494,23 +499,24 @@ const Sync = (() => {
   // take what it hadn't written yet for deleted.
   async function keepHere() { await persist(); if (unsaved) throw "the library couldn't be saved on this computer"; }
   async function takeIn(first) {
-    const mine = epoch, r = await ask("library"); if (mine !== epoch) throw STOPPED;
+    const mine = epoch; let r = await ask("changes", { since: base ? seen : "" }); const some = r?.changes && base && Merge.apply(base, r.changes); if (r?.changes && !some) r = await ask("library"); if (mine !== epoch) throw STOPPED;
     if (!r) { base = null; seen = ""; there = null; return; }      // the server was emptied or replaced: it gets everything again
-    const theirs = JSON.parse(r.text); if (theirs.version > NEWEST) throw "the library on the server comes from a newer Hakobune. Update this one first";
+    const theirs = some || JSON.parse(r.text); if (theirs.version > NEWEST) throw "the library on the server comes from a newer Hakobune. Update this one first";
     const here = new Set(await ask("mine")), want = [...pictures(theirs)].filter(n => !here.has(n));
     if (want.length) await each(want, "fetch_cover", "Getting covers:");      // before the titles, so none shows without its cover
     if (mine !== epoch) throw STOPPED;
     // from here to adopt() nothing may wait, or something typed meanwhile would be lost
     const before = pictures(lib), m = Merge.combine(base, lib, theirs); if (m.clashes.length && !first) keep = clashed = true;
     adopt(m.lib); base = theirs; seen = r.seen; there = null;
-    await keepHere(); if (mine !== epoch) throw STOPPED; await ask("settle", { text: r.text, seen });
+    await keepHere(); if (mine !== epoch) throw STOPPED; await ask("settle", { text: some ? JSON.stringify(some) : r.text, seen });
     if (!first) { const used = new Set([...pictures(lib), ...Trash.held(), ...(ui.draft ? picturesOf(ui.draft) : [])]); for (const n of before) if (!used.has(n)) { T.core.invoke("del_cover", { name: n }).catch(() => {}); dropCopies(n); } }
   }
   async function send() {
     const mine = epoch, body = text, now = JSON.parse(body), used = pictures(now);
     there ||= new Set(await ask("covers")); const want = [...used].filter(n => !there.has(n));
     if (want.length) await each(want, "send_cover", "Sending covers:");
-    const r = await ask("save", { text: body, seen, date: today(), keep }); if (mine !== epoch) throw STOPPED;
+    let r = base ? await ask("change", { text: JSON.stringify(Merge.changes(base, now)), seen, date: today(), keep }) : { unfit: true };
+    if (r.unfit && mine === epoch) r = await ask("save", { text: body, seen, date: today(), keep }); if (mine !== epoch) throw STOPPED;
     if (r.stale) return false;
     base = now; seen = r.seen; await ask("settle", { text: body, seen });
     if (clashed && r.other) toast(`Something you changed had also been changed on another device. Yours is saved; the version it replaced is kept on the server as ${r.other}.`, true);

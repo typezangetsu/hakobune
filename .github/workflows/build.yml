@@ -124,6 +124,7 @@ jobs:
           node server/tools/test-upgrade.cjs $server
           node server/tools/test-connections.cjs $server
           node server/tools/test-logins.cjs $server
+          node server/tools/test-changes.cjs $server
           node server/tools/test-oidc.cjs $server
           node server/tools/test-sharing.cjs $server "$pw"
           node server/tools/test-oidc-page.cjs $server "$pw"

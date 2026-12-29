@@ -30,7 +30,7 @@ use include_dir::{include_dir, Dir};
 use oidc::{For, Oidc};
 use people::{By, Login, No, People};
 use serde_json::{json, Value};
-use store::{Saved, Store};
+use store::{New, News, Saved, Store};
 use std::{
     borrow::Cow,
     collections::HashMap,
@@ -790,7 +790,13 @@ fn library(hako: &Hakobune, request: &mut Request, method: &Method, parts: &[&st
             Ok(Some(seen)) => Answer::json(json!({ "seen": format!("{seen:016x}") })),
             Err(e) => Answer::text(500, e),
         },
-        (Method::Put, ["library"]) => save_library(hako, request, (dir, whose), me, owner),
+        // what changed since the version the asker has, or everything when that one isn't known any more
+        (Method::Get, ["library", "changes"]) => match hako.store.news(whose, dir, query(url, "since").and_then(|s| u64::from_str_radix(&s, 16).ok())) {
+            Ok(None) => Answer::none(),
+            Ok(Some(n)) => new_to(&n),
+            Err(e) => Answer::text(500, e),
+        },
+        (Method::Put | Method::Patch, ["library"]) => save_library(hako, request, (dir, whose), me, owner),
         (Method::Get, ["covers"]) => Answer::json(json!(core::covers(dir))),
         (Method::Get, ["covers", "small"]) => Answer::json(json!(core::small_covers(dir))),
         (Method::Get, ["covers", "small", name]) => file(core::small_path(dir, name), name),
@@ -850,7 +856,8 @@ fn library(hako: &Hakobune, request: &mut Request, method: &Method, parts: &[&st
 /// Saves the library. The page sends the fingerprint of what it last read or wrote as X-Hakobune-Seen. When it
 /// changed since (another device), nothing is saved: the answer is 409 with the
 /// library as it is now, for the page to combine with its own and send again (X-Hakobune-Merge: 1 says it can; a page from
-/// before 0.2.0 gets a sentence to show). X-Hakobune-Keep: 1 keeps the version this save replaces in Backups, for when both
+/// before 0.2.0 gets a sentence to show). With PATCH only what changed is sent, and a 409 holds only what changed here
+/// since; 422 asks for the whole library instead. X-Hakobune-Keep: 1 keeps the version this save replaces in Backups, for when both
 /// sides had changed the same thing; the answer names it.
 fn save_library(hako: &Hakobune, request: &mut Request, (dir, whose): (&Path, &str), me: &Login, owner: Option<&str>) -> Answer {
     let seen = header(request, "X-Hakobune-Seen").and_then(|s| u64::from_str_radix(s.trim(), 16).ok());
@@ -861,6 +868,7 @@ fn save_library(hako: &Hakobune, request: &mut Request, (dir, whose): (&Path, &s
         Ok(b) => b,
         Err(a) => return a,
     };
+    let part = request.method() == &Method::Patch;
     let text = match String::from_utf8(bytes) {
         Ok(t) if store::is_library(&t) => t,
         _ => return Answer::text(400, "that isn't a library"),
@@ -878,11 +886,26 @@ fn save_library(hako: &Hakobune, request: &mut Request, (dir, whose): (&Path, &s
             Err(no) => return refused(no),
         }
     }
-    match hako.store.save(whose, dir, seen, &text, &date, keep) {
+    match hako.store.save(whose, dir, seen, if part { New::Changes(&text) } else { New::Whole(&text) }, &date, keep) {
         Ok(Saved::Done { seen, other }) => Answer::json(json!({ "other": other, "seen": format!("{seen:016x}") })),
-        Ok(Saved::Stale(l)) if merges => Answer { status: 409, ..told(&l) },
+        Ok(Saved::Unfit) => Answer::text(422, "These changes are for another version of the library. Send the whole one."),
+        Ok(Saved::Stale(n)) if part => Answer { status: 409, ..new_to(&n) },
+        Ok(Saved::Stale(_)) if merges => match hako.store.library(whose, dir) {
+            Ok(Some(l)) => Answer { status: 409, ..told(&l) },
+            Ok(None) => Answer::text(500, "the library disappeared while it was being saved"),
+            Err(e) => Answer::text(500, e),
+        },
         Ok(Saved::Stale(_)) => Answer::text(409, "The library was changed on another device since this page opened it. Reload the page, then make the change again."),
         Err(e) => Answer::text(500, e),
+    }
+}
+
+/// What a device doesn't have yet: {changes, seen}, or the whole library.
+fn new_to(n: &News) -> Answer {
+    match n {
+        // made here, so it's put in as it is
+        News::Changes { text, seen } => Answer::new(200, "application/json", format!("{{\"changes\":{text},\"seen\":\"{seen:016x}\"}}")),
+        News::All(l) => told(l),
     }
 }
 

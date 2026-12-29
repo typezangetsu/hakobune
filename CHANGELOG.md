@@ -11,6 +11,8 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 - Server: accounts and libraries are kept in a database (`hakobune.db`, SQLite, built in) instead of JSON files, and a save writes
   only the titles that changed. An update moves everything over by itself and keeps the old library in `Backups`. Going back to an
   older version needs a copy of the data folder from before. Pictures and `Backups` stay files, and the desktop app is as it was.
+- Browsers and connected apps send only the titles that changed, and fetch only what changed on other devices, instead of the whole
+  library each time. An older app or server goes on working with a newer one, with the whole library as before.
 
 ### Added
 - Server: `hakobune-server export <name> <file>` and `import <name> <file>` write a library to a file and put one back, such as a

@@ -76,6 +76,9 @@ const library = require("./library.cjs");
     const img = await ev(async () => { ui.view = "grid"; render(); await new Promise(r => setTimeout(r, 600)); const i = [...document.querySelectorAll("img")].find(x => x.src.includes("/api/v1/covers/")); return i ? [i.src, i.naturalWidth] : null; });
     ok("the cover is shown from the server", !!img && img[1] > 0, img);
 
+    { const sent = [], on = r => { if (/api\/v1\/library$/.test(r.url()) && r.method() !== "GET") sent.push([r.method(), r.postData().length]); }; p.on("request", on); const all = await ev(async () => { lib.games[0].notes = "only this one"; await persist(); await persist(); return JSON.stringify(lib).length; }); p.off("request", on);
+      ok("a change sends that title, not the library, and nothing changed sends nothing", sent.length === 1 && sent[0][0] === "PATCH" && JSON.parse(library(data)).games[0].notes === "only this one", [sent, all]); await ev(async () => { delete lib.games[0].notes; await persist(); }); }
+
     // a second browser saves in between: both sets of changes stay, and there's nothing to keep in Backups
     const q = await open(), others = () => { try { return fs.readdirSync(path.join(data, "Backups")).filter(f => f.startsWith("library-other-")); } catch (e) { return []; } };
     const onDisk = () => JSON.parse(library(data));
