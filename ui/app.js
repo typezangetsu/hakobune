@@ -227,7 +227,8 @@ const MONEY = new Set(["price", "value", "profit", "target", "soldFor", "soldCos
 const valueOf = (i, k, cur = ui.money.cur) => k === "profit" ? profitIn(i, cur) : k === "made" ? madeIn(i, cur) : k === "reached" ? (reached(i) ? "Target reached" : "") : k === "loan" ? loanWho(i) : k === "loanOn" ? (isLent(i) ? i.lentOn : i.borrowedOn) : MONEY.has(k) ? amountIn(i, k, cur) : i[k];
 const plain = (n, cur) => cur === "JPY" ? String(Math.round(n)) : n.toFixed(2);
 const signed = (n, cur = ui.money.cur) => (n > 0 ? "+" : n < 0 ? "−" : "") + plain(Math.abs(n), cur);
-const money = (n, cur) => { try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur }).format(n); } catch (e) { return `${n.toFixed(2)} ${cur}`; } };
+const purses = new Map();                        // one formatter for each currency: setting one up takes longer than a thousand uses
+const money = (n, cur) => { try { if (!purses.has(cur)) purses.set(cur, new Intl.NumberFormat(undefined, { style: "currency", currency: cur })); return purses.get(cur).format(n); } catch (e) { return `${n.toFixed(2)} ${cur}`; } };
 // an import that couldn't tell an item's platform (or a console's maker) marks it, so it can be found and fixed
 const CHECK_TEXT = { platform: "Platform unknown: the import couldn't tell which. Choose the right one.", manufacturer: "Maker unknown: the import couldn't tell which. Choose the right one." };
 
@@ -480,7 +481,7 @@ const Others = (() => {
 const Sync = (() => {
   const NEWEST = 2, ask = (what, args = {}) => T.core.invoke("server", { what, with: args });
   const self = { on: false, url: "", who: "", kind: "off", text: "", waiting: 0, last: "" };
-  let base = null, seen = "", gone = new Set(), there = null, text = "", keep = false, clashed = false, running = null, again = false, epoch = 0;
+  let base = null, level = [], seen = "", gone = new Set(), there = null, text = "", keep = false, clashed = false, running = null, again = false, epoch = 0;
   const pictures = l => new Set(Merge.TABS.flatMap(c => (Array.isArray(l?.[c]) ? l[c] : []).flatMap(i => i ? picturesOf(i) : [])).filter(n => typeof n === "string"));
   function say(kind, words = "") { self.kind = kind; self.text = words; self.waiting = self.on && text && (kind === "away" || kind === "problem" || kind === "out") ? Merge.differs(base, JSON.parse(text)) : 0; self.draw?.(); }
   // several at once, in order; stops at the first that fails
@@ -519,7 +520,7 @@ const Sync = (() => {
     for (let tries = 0; tries < 8; tries++) {
       if ((await ask("seen") || "") !== seen) await takeIn(first && !tries);
       if (!text || unsaved) await keepHere();
-      if (base && Merge.same(base, JSON.parse(text))) return tidy();
+      if (base && (level[0] === base && level[1] === text || Merge.same(base, JSON.parse(text)))) { level = [base, text]; return tidy(); }      // level: these two were compared before
       say("busy", "Sending changes"); if (await send()) return tidy();
     }
     throw "another device keeps saving at the same moment. It's tried again in a moment";
@@ -627,7 +628,7 @@ async function bakeAhead(list, look) {           // the open tab first, then the
   const all = new Set([...list, ...Object.keys(COLLECTIONS).flatMap(c => lib[c])]); let k = 0;
   for (const i of all) {
     const l = k++ < list.length && ui.view === "wall" ? look : ""; if (!i.cover || copies.has(`${i.cover}|s|${l}`) || (!l && onDisk.has(i.cover))) continue;
-    while (me === ahead && (bakers || document.hidden)) await new Promise(r => setTimeout(r, 60));
+    while (me === ahead && (bakers || document.hidden)) await (document.hidden ? new Promise(r => document.addEventListener("visibilitychange", r, { once: true })) : new Promise(r => setTimeout(r, 60)));
     if (me !== ahead) return;
     await copyURL(i.cover, true, l); await new Promise(r => setTimeout(r, 12));
   }
@@ -730,6 +731,42 @@ function place(parent, els) {
   if (same && odd.length <= 20 && odd.every(k => els[k].parentElement !== parent)) { const was = odd.map(k => now[k]); odd.forEach((k, n) => was[n].replaceWith(els[k])); return; }
   parent.replaceChildren(...els);
 }
+/* The List draws every row up to 200. In a longer one only the rows near the window exist, with an empty row of the right height
+   above and below: laying out thousands of them held up every letter typed in the search. The columns are as wide as with all
+   rows there: the longest texts of each stand in a row without height under the headings. */
+const Rows = (() => {
+  const main = $("main"), body = $("list-body"), size = h("tr", { className: "list-size", ariaHidden: "true" }), gap = () => h("tr", { className: "list-gap", ariaHidden: "true" }, h("td", {})), above = gap(), below = gap();
+  let rows = [], tops = null, from = 0, to = 0, raf = 0, high = { row: 43, group: 48, first: 38 };      // the first group of all sits closer to the headings
+  const measure = () => { tops = new Float64Array(rows.length + 1); rows.forEach((r, k) => { tops[k + 1] = tops[k] + (r.id ? high.row : k ? high.group : high.first); }); };
+  const at = y => { let a = 0, b = rows.length; while (a < b) { const m = (a + b) >> 1; if (tops[m + 1] <= y) a = m + 1; else b = m; } return a; };
+  function paint(again) {
+    raf = 0; if (!tops || !main.clientHeight || $("list").hidden) return;
+    const top = main.scrollTop - ((above.isConnected ? above : body).getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop), end = top + main.clientHeight;
+    if (!again && (!from || tops[from] < top - 300) && (to === rows.length || tops[to] > end + 300)) return;
+    from = at(Math.max(0, top - 900)); to = Math.min(rows.length, at(end + 900) + 1); if (from >= to) from = Math.max(0, to - 40);
+    const want = rows.slice(from, to).map(r => r.make()), set = new Set(want);
+    above.firstChild.style.height = tops[from] + "px"; below.firstChild.style.height = tops[rows.length] - tops[to] + "px";
+    // rows that stay aren't touched, so one with the focus keeps it
+    for (const e of [...body.children]) if (!set.has(e)) e.remove();
+    let next = body.firstChild; for (const e of want) if (e === next) next = next.nextSibling; else body.insertBefore(e, next);
+    if (from) body.prepend(above); if (to < rows.length) body.append(below);
+    if (again === 2) return;
+    const seen = { row: body.querySelector("tr[data-id] + tr[data-id]")?.getBoundingClientRect().height, group: body.querySelector("tr.group:not(:first-child)")?.getBoundingClientRect().height, first: body.querySelector("tr.group:first-child")?.getBoundingClientRect().height }, all = Object.keys(high);
+    if (all.some(k => seen[k] && Math.abs(seen[k] - high[k]) > .05)) { for (const k of all) high[k] = seen[k] || high[k]; measure(); paint(2); }
+  }
+  const soon = () => { if (tops && !raf) raf = requestAnimationFrame(() => paint()); };
+  main.addEventListener("scroll", soon, { passive: true }); new ResizeObserver(soon).observe(main);
+  return {
+    head: "",
+    set(all, widest, wide) {
+      rows = all; if (rows.length <= 200) { tops = null; size.remove(); place(body, rows.map(r => r.make())); return; }
+      size.replaceChildren(h("td", { className: "pick" }), h("td", { className: "thumb" }), ...widest().map(c => h("td", { className: c.num ? "num" : "" }, ...c.texts.map(t => h("i", { textContent: t })))));
+      if (!size.isConnected) $("list-head").after(size); above.firstChild.colSpan = below.firstChild.colSpan = wide; measure(); paint(1);
+    },
+    // brings an item's row near, so that it exists
+    near(id) { if (!tops || $("list").hidden || body.querySelector(`[data-id="${CSS.escape(id)}"]`)) return; const k = rows.findIndex(r => r.id === id); if (k < 0) return; const first = (above.isConnected ? above : body).getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop; main.scrollTop = first + tops[k] - main.clientHeight / 2; paint(1); },
+  };
+})();
 const initials = t => (t || "").trim() ? t.trim().split(/\s+/).slice(0, 3).map(w => w[0]).join("").toUpperCase() : "?";
 
 // photos are scaled down to 900 px on the long side and stored as JPEG, so the folder stays small and quick to copy
@@ -782,13 +819,14 @@ const facetsOf = colKey => COLLECTIONS[colKey].fields.filter(f => FACETS.include
 const filterNow = () => ui.show[ui.col] ||= { ticks: {}, rating: 0, from: "", to: "" };
 const facetValues = (i, k) => { const v = k === "genre" ? String(i.genre || "").split(/\s*[,;/|]\s*/).filter(Boolean) : k === "tags" ? tagsOf(i) : k === "photoKinds" ? [...new Set(Object.values(i.photoKinds || {}))] : i[k] ? [String(i[k])] : []; return v.length ? v : [""]; };   // "": not set
 function filterCount() { const f = filterNow(); return facetsOf(ui.col).filter(x => f.ticks[x.k]?.length).length + (f.rating && ui.shelf === "owned" && hasRating(ui.col) ? 1 : 0) + (f.from || f.to ? 1 : 0); }
-function passes(i, skip) {                       // skip: the field whose own ticks don't count, for the numbers next to its values
-  const f = filterNow();
-  if (f.rating && skip !== "rating" && ui.shelf === "owned" && hasRating(ui.col) && !(i.rating >= f.rating)) return false;
-  if ((f.from && !(i.year >= f.from)) || (f.to && !(i.year <= f.to))) return false;
-  return facetsOf(ui.col).every(({ k }) => k === skip || !f.ticks[k]?.length || facetValues(i, k).some(v => f.ticks[k].includes(v)));
+function passing(skip) {                         // → the test for one item. skip: the field whose own ticks don't count, for the numbers next to its values
+  const f = filterNow(), least = skip !== "rating" && ui.shelf === "owned" && hasRating(ui.col) && f.rating, ticked = facetsOf(ui.col).filter(({ k }) => k !== skip && f.ticks[k]?.length).map(({ k }) => [k, new Set(f.ticks[k])]);
+  return i => !(least && !(i.rating >= least)) && !((f.from && !(i.year >= f.from)) || (f.to && !(i.year <= f.to))) && ticked.every(([k, on]) => facetValues(i, k).some(v => on.has(v)));
 }
-const matchesSearch = i => { const q = ui.q.trim().toLowerCase(); return !q || COLLECTIONS[ui.col].fields.some(f => String(i[f.k] ?? "").toLowerCase().includes(q)) || Object.values(i.photoKinds || {}).some(k => k.toLowerCase().includes(q)); };
+function searching() {                           // → the test for one item, the same way
+  const q = ui.q.trim().toLowerCase(), fields = COLLECTIONS[ui.col].fields; if (!q) return () => true;
+  return i => fields.some(f => String(i[f.k] ?? "").toLowerCase().includes(q)) || Object.values(i.photoKinds || {}).some(k => k.toLowerCase().includes(q));
+}
 const sortId = () => ui.col + (["sold", "loans"].includes(ui.shelf) ? "-" + ui.shelf : ""), sortKey = () => ui.sort[sortId()] || (ui.shelf === "sold" ? "soldOn" : ui.shelf === "loans" ? "dueOn" : "title");   // sold: the latest sale first; loans: what is due first
 const dirOf = k => ui.dir[sortId()] || (["added", "soldOn", "soldFor", "made", "rating", "hours", "imdb", "rt", "tmdb"].includes(k) ? -1 : 1);          // newest and best first
 /* Scores of others (IMDb, Rotten Tomatoes, TMDB) come from a lookup and are never typed: shown as they are, with a small mark
@@ -816,7 +854,7 @@ const groupOf = (i, k) => facetValues(i, k)[0];
 const starsText = n => known(n) ? `★ ${n}` : "";
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true }), byName = (a, b) => collator.compare(a, b);      // one for all: localeCompare sets itself up again on every call
 function visible() {
-  const some = filterCount() > 0, out = items().filter(i => matchesSearch(i) && (!some || passes(i)));
+  const found = searching(), fits = filterCount() > 0 ? passing() : () => true, out = items().filter(i => found(i) && fits(i));
   const k = sortKey(), dir = dirOf(k), vals = new Map(out.map(i => [i, valueOf(i, k)]));
   out.sort((a, b) => {
     const x = vals.get(a), y = vals.get(b);
@@ -852,7 +890,8 @@ function render() {
   const isOn = c => !(ui.offCols[ui.col] || []).includes(c) && ((ui.onCols[ui.col] || []).includes(c) || ["title", "status", "rating"].includes(c) || !here.length && !SCORES.includes(c) || here.some(i => { const v = valueOf(i, c); return v !== undefined && v !== "" && v !== null; }));
   const cols = columnsAll(col), couldShow = cols.filter(isOn);
   const room = innerWidth - (Side.isOpen() ? 232 : 0), tight = !!(ui.sel || ui.isNew) && room < 1780, by0 = view === "list" && groupNow(), shown = couldShow.filter(c => c === "title" || c !== by0 && (!tight || [col.columns[1], groupNow() && "edition", "value", room > 1100 && "profit", "target", "soldFor", "made", "dueOn", "loan"].includes(c)));
-  document.body.className = ui.col + (ui.sel || ui.isNew ? " panel-open" : "");
+  // all at once: taking a class off and putting it back would lay out the whole page twice
+  const cls = [ui.col, (ui.sel || ui.isNew) && "panel-open", Side.isOpen() && "side-open", view === "wall" && list.length && "view-wall"].filter(Boolean).join(" "); if (document.body.className !== cls) document.body.className = cls;
   for (const b of document.querySelectorAll(".tabs button")) { b.setAttribute("aria-selected", String(b.dataset.col === ui.col)); b.hidden = ui.hiddenCols.includes(b.dataset.col); }
   for (const b of document.querySelectorAll(".seg button[data-view]")) b.setAttribute("aria-checked", String(b.dataset.view === view));
   document.querySelector('.seg [data-view="board"]').hidden = !hasBoard();
@@ -896,11 +935,10 @@ function render() {
   const grid = view === "grid", wall = view === "wall", stats = view === "stats";
   if (stats) { $("empty").hidden = true; renderStats(); }
   $("grid").hidden = !grid || !list.length; $("list").hidden = view !== "list" || !list.length; $("wall").hidden = !wall || !list.length; $("board").hidden = view !== "board"; if (view === "board") { $("empty").hidden = !empty; $("board").hidden = empty; }   // nothing to line up yet: only the invitation to add something
-  // the Wall fills the page edge to edge, but only when it's showing: an empty collection keeps the normal page, so
-  // the "No games yet" message sits in the same place in every view
-  document.body.classList.toggle("view-wall", !$("wall").hidden);
+  // the Wall fills the page edge to edge (view-wall, above), but only when it's showing: an empty collection keeps the
+  // normal page, so the "No games yet" message sits in the same place in every view
   bakeAhead(list, vhsLook());
-  if (view === "goal") $("empty").hidden = true; Goals.draw(); Side.draw(); Read.draw(ui.sel ? current() : null);
+  if (view === "goal") $("empty").hidden = true; Goals.draw(); Read.draw(ui.sel ? current() : null);
   $("list-bar").hidden = $("list").hidden; if (view === "list") drawListBar(cols, isOn);
   if (wall) Wall.set(list);
   else if (view === "board") Board.draw(list);
@@ -916,28 +954,31 @@ function render() {
   } else if (view === "list") {
     const k = sortKey(), dir = dirOf(k);
     const allOn = list.length && list.every(i => ui.picked.has(i.id));
-    $("list-head").replaceChildren(h("th", { className: "pick" }, h("input", { type: "checkbox", className: "pick-all", checked: !!allOn, ariaLabel: "Select all shown" })), h("th", { className: "thumb" }), ...shown.map(c => h("th", {
-      textContent: c === "value" ? "Value" : col.fields.find(f => f.k === c)?.short || label(ui.col, c), title: label(ui.col, c), className: NUMERIC.has(c) ? "num" : "", dataset: { k: c },
-      ariaSort: c === k ? (dir > 0 ? "ascending" : "descending") : "none" })));
-    const by = groupNow(), rows = []; let group;
-    list.forEach(i => {
-      const cells = shown.map(c => {
-        const cur = shownCur(i), v = valueOf(i, c, cur), cash = MONEY.has(c);
-        let text = cash && known(v) ? (c === "profit" || c === "made" ? signed(v, cur) : plain(v, cur)) + (i.keepCur ? " " + cur : "") : c === "rating" ? starsText(v) : known(v) && SCORES.includes(c) ? scoreText(c, v) : (v ?? "");
-        if (c === i.check) text = "⚠ " + text;
-        return { textContent: String(text), title: c === i.check ? CHECK_TEXT[i.check] : String(text),
-          className: [NUMERIC.has(c) ? "num" : "", (c === "profit" || c === "made") && v ? (v > 0 ? "gain" : "loss") : "", c === "reached" && v ? "gain" : "", c === "dueOn" && isLate(i) ? "loss" : "", c === i.check ? "check" : ""].join(" ").trim() };
-      });
-      const on = ui.picked.has(i.id), el = keep("row", i, [i.title, i.cover, ...cells.map(c => c.className + "|" + c.textContent)].join("\n"), old => h("tr", { dataset: { id: i.id }, tabIndex: 0 },
+    const heads = shown.map(c => ({ textContent: c === "value" ? "Value" : col.fields.find(f => f.k === c)?.short || label(ui.col, c), title: label(ui.col, c), className: NUMERIC.has(c) ? "num" : "", dataset: { k: c }, ariaSort: c === k ? (dir > 0 ? "ascending" : "descending") : "none" })), sig = JSON.stringify(heads);
+    if (Rows.head !== sig) { Rows.head = sig; $("list-head").replaceChildren(h("th", { className: "pick" }, h("input", { type: "checkbox", className: "pick-all", ariaLabel: "Select all shown" })), h("th", { className: "thumb" }), ...heads.map(c => h("th", c))); }
+    $("list-head").querySelector(".pick-all").checked = !!allOn;
+    const by = groupNow(), rows = [], groups = new Map(); let group; if (by) for (const i of list) { const v = groupOf(i, by), g = groups.get(v) || [0, 0]; g[0]++; g[1] += amountIn(i, "value", ui.money.cur) || 0; groups.set(v, g); }
+    const cellsOf = i => shown.map(c => {
+      const cur = shownCur(i), v = valueOf(i, c, cur), cash = MONEY.has(c);
+      let text = cash && known(v) ? (c === "profit" || c === "made" ? signed(v, cur) : plain(v, cur)) + (i.keepCur ? " " + cur : "") : c === "rating" ? starsText(v) : known(v) && SCORES.includes(c) ? scoreText(c, v) : (v ?? "");
+      if (c === i.check) text = "⚠ " + text;
+      return { textContent: String(text), title: c === i.check ? CHECK_TEXT[i.check] : String(text),
+        className: [NUMERIC.has(c) ? "num" : "", (c === "profit" || c === "made") && v ? (v > 0 ? "gain" : "loss") : "", c === "reached" && v ? "gain" : "", c === "dueOn" && isLate(i) ? "loss" : "", c === i.check ? "check" : ""].join(" ").trim() };
+    });
+    const rowOf = i => {
+      const cells = cellsOf(i), on = ui.picked.has(i.id), el = keep("row", i, [i.title, i.cover, ...cells.map(c => c.className + "|" + c.textContent)].join("\n"), old => h("tr", { dataset: { id: i.id }, tabIndex: 0 },
         h("td", { className: "pick" }, h("input", { type: "checkbox", className: "pick-one", ariaLabel: "Select " + (i.title || "item") })),
         h("td", { className: "thumb" }, coverAgain(i, old)), ...cells.map(c => h("td", c))));
-      el.classList.toggle("picked", on); el.querySelector(".pick-one").checked = on;
-      if (by) { const v = groupOf(i, by); if (v !== group) { group = v; const l = list.filter(x => groupOf(x, by) === v), w = l.reduce((s, x) => s + (amountIn(x, "value", ui.money.cur) || 0), 0); rows.push(h("tr", { className: "group" }, h("td", { colSpan: shown.length + 2 }, h("b", { textContent: v || "Not set" }), h("span", { textContent: [l.length, w && money(w, ui.money.cur)].filter(Boolean).join(" · ") })))); } }
-      rows.push(el);
-    });
-    place($("list-body"), rows);
+      if (el.classList.contains("picked") !== on) { el.classList.toggle("picked", on); el.querySelector(".pick-one").checked = on; }
+      if ((el.getAttribute("aria-current") === "true") !== (i.id === ui.sel)) el.setAttribute("aria-current", String(i.id === ui.sel)); return el;
+    };
+    for (const i of list) {
+      if (by) { const v = groupOf(i, by); if (v !== group) { group = v; const [n, w] = groups.get(v); rows.push({ make: () => h("tr", { className: "group" }, h("td", { colSpan: shown.length + 2 }, h("b", { textContent: v || "Not set" }), h("span", { textContent: [n, w && money(w, ui.money.cur)].filter(Boolean).join(" · ") }))) }); } }
+      rows.push({ id: i.id, make: () => rowOf(i) });
+    }
+    Rows.set(rows, () => { const all = list.map(cellsOf); return shown.map((_, k) => ({ num: all[0][k].className.includes("num"), texts: [...new Set(all.map(r => r[k].textContent))].sort((a, b) => b.length - a.length).slice(0, 8) })); }, shown.length + 2);
   }
-  dropKept(); markCurrent(); renderBulk(); learnShapes();
+  dropKept(); markCurrent(); renderBulk(); Side.draw(); learnShapes();
   if (ui.shelf === "wish") {
     const n = items().length, hit = items().filter(reached).length, cur = ui.money.cur, want = items().reduce((s, i) => s + (amountIn(i, "target", cur) || 0), 0);
     $("count").textContent = n ? [`${n} on the wishlist`, want && `${money(want, cur)} in target prices`, hit && `✓ ${hit} at or below target`].filter(Boolean).join(" · ") : "";
@@ -973,7 +1014,8 @@ $("main").addEventListener("pointerdown", () => { if (sideOver()) Side.toggle();
 document.querySelector(".bar").addEventListener("click", e => { if (ui.goal && e.target.closest(".tabs button, .seg button, .shelf button")) { ui.goal = null; ui.goalEdit = false; setTimeout(render); } }, true);      // drawn again even when that view was already the chosen one
 $("edit-btn").addEventListener("click", () => { flushEdit(); ui.editing = !ui.editing; const i = current(); if (i) { refreshPanel(i); $("panel-body").scrollTop = 0; } });
 function markCurrent() {
-  for (const e of document.querySelectorAll("[data-id]")) e.setAttribute("aria-current", String(e.dataset.id === ui.sel));
+  for (const e of document.querySelectorAll('[data-id][aria-current="true"]')) if (e.dataset.id !== ui.sel) e.setAttribute("aria-current", "false");
+  if (ui.sel) for (const e of document.querySelectorAll(`[data-id="${CSS.escape(ui.sel)}"]`)) e.setAttribute("aria-current", "true");
 }
 
 /* ---------- Wall ----------
@@ -1510,7 +1552,7 @@ function openPanel(id, isNew) {
   render();
   if (isNew) setTimeout(() => $("fields").contains(document.activeElement) || $("form").elements.title.focus(), 60);      // not away from a field somebody is typing in already
   else if (viewNow() === "wall") Wall.focus(id);
-  else document.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  else { Rows.near(id); document.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
 }
 function footButtons(item) {
   const on = (id, yes) => { $(id).hidden = ui.isNew || !yes; };
@@ -1544,6 +1586,7 @@ let editTimer = 0, editNow = null;
 // typing is saved a moment after the last key; leaving the panel or the window saves it at once
 function flushEdit() { if (!editNow) return; clearTimeout(editTimer); const run = editNow; editNow = null; run(); }
 addEventListener("blur", flushEdit); addEventListener("pagehide", flushEdit);
+for (const on of ["blur", "focus"]) addEventListener(on, () => document.documentElement.classList.toggle("away", on === "blur"));      // the line under the tab rests
 $("form").addEventListener("input", e => {
   if (e.target.name === "in-list") {
     const item = current(); if (!item) return;
@@ -3137,11 +3180,11 @@ const Filter = (() => {
   const box = $("filter-menu"), btn = $("show"), openGroups = new Set(["status", "platform", "manufacturer", "format"]);
   const changed = () => { ui.goal = null; Wall.reset(); $("main").scrollTop = 0; render(); draw(); };
   function draw() {
-    const f = filterNow(), pool = items().filter(matchesSearch), at = document.activeElement?.dataset?.key, top = box.scrollTop, kids = [];
+    const f = filterNow(), pool = items().filter(searching()), at = document.activeElement?.dataset?.key, top = box.scrollTop, kids = [];
     kids.push(h("div", { className: "filter-head" }, h("span", { className: "menu-head", textContent: "Filter " + (COLLECTIONS[ui.col].many || COLLECTIONS[ui.col].label.toLowerCase()) }),
       h("button", { type: "button", className: "link", textContent: "Clear all", hidden: !filterCount(), dataset: { key: "clear" }, onclick: () => { delete ui.show[ui.col]; changed(); } })));
     for (const x of facetsOf(ui.col)) {
-      const n = new Map(), on = f.ticks[x.k] || []; for (const i of pool) if (passes(i, x.k)) for (const v of facetValues(i, x.k)) n.set(v, (n.get(v) || 0) + 1);
+      const n = new Map(), on = f.ticks[x.k] || [], fits = passing(x.k); for (const i of pool) if (fits(i)) for (const v of facetValues(i, x.k)) n.set(v, (n.get(v) || 0) + 1);
       for (const v of on) if (!n.has(v)) n.set(v, 0);
       const named = [...n.keys()].filter(Boolean); if (!named.length) continue;
       named.sort((a, b) => x.options ? x.options.indexOf(a) - x.options.indexOf(b) : byName(a, b)); if (n.has("")) named.push("");

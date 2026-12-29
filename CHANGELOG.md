@@ -17,6 +17,19 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 - Sidebar: a new collection can't get a name that is already taken.
 - CSV import: an inch mark, as in 12" LP, no longer swallows the rows after it.
 - Sorting: titles without a value for the sorted field stay in order of title.
+- Saved filters: one shows as chosen in whichever order its values were ticked.
+- Game list: an update that can't be finished leaves the list that was there.
+- Connected to a server: covers removed during a sync are no longer sometimes forgotten, and nothing of the connection stays behind
+  after Disconnect.
+- Server: too many connections at once, or one that breaks off early, no longer stop it from answering. A request with endless
+  headers is refused, instead of filling the memory. Removing a person whose account can't be saved puts their library back.
+
+### Changed
+- The app does nothing while it's left alone: the line under the open tab used to have the window drawn ten times a second.
+- List: with 1,500 titles, searching and sorting take about 20 ms instead of 300 to 500. Only the rows near the window are drawn.
+- Opening another tab in the Grid takes about half as long, and Stats, the filter menu and opening a title are quicker too.
+- Server: the interface is compressed once and not for every visit, so pages open sooner. An app connected to a server no longer
+  goes through the whole library every half minute when nothing changed.
 
 ## 0.20.0 pre-alpha (2026-12-29)
 

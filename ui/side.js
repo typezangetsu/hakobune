@@ -135,7 +135,7 @@ const Side = (() => {
   const isOpen = () => ui.side ?? innerWidth > 1150;
   const row = (text, n, on, run, props = {}) => h("button", { type: "button", className: "side-row", ariaCurrent: String(!!on), onclick: run, ...props }, h("span", { className: "side-t", textContent: text }), h("span", { className: "n", textContent: n ?? "" }));
   const head = (t, add, tip) => h("div", { className: "side-head" }, h("span", { textContent: t }), add ? h("button", { type: "button", className: "side-add", title: tip, ariaLabel: tip, onclick: add }, icon("plus")) : "");
-  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const flat = f => JSON.stringify([Object.entries(f.ticks).map(([k, v]) => [k, [...v].sort()]).sort(), f.rating, f.from, f.to, f.q, f.sort, f.dir]), same = (a, b) => flat(a) === flat(b);      // in whichever order it was ticked
   function name(kind, ph, done, bad) {           // a name typed in place; bad: why it can't be that one
     if (naming !== kind) return "";
     const i = h("input", { className: "side-name", placeholder: ph, maxLength: 40, ariaLabel: ph, autocomplete: "off", spellcheck: false }), end = () => { naming = ""; draw(); };
@@ -167,7 +167,7 @@ const Side = (() => {
     else if (!saved.length) kids.push(h("p", { className: "side-none", textContent: "Filter or search, then save it here" }));
     const f = mainFacet();
     if (f) {
-      const c = new Map(); for (const i of items()) if (matchesSearch(i) && passes(i, f.k)) { const v = facetValues(i, f.k)[0]; c.set(v, (c.get(v) || 0) + 1); }
+      const c = new Map(), found = searching(), fits = passing(f.k); for (const i of items()) if (found(i) && fits(i)) { const v = facetValues(i, f.k)[0]; c.set(v, (c.get(v) || 0) + 1); }
       const list = [...c].sort((a, b) => !a[0] - !b[0] || b[1] - a[1] || byName(a[0], b[0])), most = Math.max(1, ...list.map(x => x[1])), t = filterNow().ticks; if (list.length) kids.push(head(f.label));
       for (const [v, k] of more ? list : list.slice(0, 14)) { const on = !ui.goal && t[f.k]?.includes(v), r = row(v || "Not set", k, on, e => { ui.goal = null; const now = t[f.k] || []; t[f.k] = e.ctrlKey || e.metaKey ? on ? now.filter(x => x !== v) : [...now, v] : on && now.length === 1 ? [] : [v]; Wall.reset(); $("main").scrollTop = 0; render(); }, { className: "side-row part-row", title: "Ctrl-click to choose several" }); r.style.setProperty("--part", k / most); kids.push(r); }
       if (list.length > 14) kids.push(h("button", { type: "button", className: "side-row new", textContent: more ? "Show fewer" : `Show all ${list.length}`, onclick: () => { more = !more; draw(); } }));

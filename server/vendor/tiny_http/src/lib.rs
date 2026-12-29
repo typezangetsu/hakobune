@@ -301,7 +301,7 @@ impl Server {
                     Ok((sock, _)) => {
                         use util::RefinedTcpStream;
                         sock.patience(IDLE, STUCK);
-                        let (read_closable, write_closable) = match ssl {
+                        let halves = match ssl {
                             None => RefinedTcpStream::new(sock),
                             #[cfg(any(feature = "ssl-openssl", feature = "ssl-rustls"))]
                             Some(ref ssl) => {
@@ -318,7 +318,7 @@ impl Server {
                             Some(ref _ssl) => unreachable!(),
                         };
 
-                        Ok(ClientConnection::new(write_closable, read_closable))
+                        halves.map(|(read, write)| ClientConnection::new(write, read))
                     }
                     Err(e) => Err(e),
                 };
@@ -343,9 +343,10 @@ impl Server {
                     }
 
                     Err(e) => {
+                        // Hakobune: a visitor who is gone already, or no file handle free for one more: that connection is
+                        // lost, but not the server. A short wait, or it would ask without a pause until one is free.
                         log::error!("Error accepting new client: {}", e);
-                        inside_messages.push(e.into());
-                        break;
+                        thread::sleep(Duration::from_millis(50));
                     }
                 }
             }

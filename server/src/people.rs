@@ -672,16 +672,18 @@ impl People {
 
     /// The account goes; its library stays on the server, set aside as people/removed-<id>.
     pub fn remove(&self, me: &str, person: &str) -> Result<(), No> {
-        self.change(|b| {
+        let (dir, aside) = (self.data.join("people").join(person), self.data.join("people").join(format!("removed-{person}")));
+        let mut moved = false;
+        let done = self.change(|b| {
             if person == me {
                 return said("You can't remove your own account.");
             }
             if b.person_mut(person)?.first {
                 return said("The first account can't be removed: its library is the server's own data folder.");
             }
-            let dir = self.data.join("people").join(person);
             if dir.exists() {
-                fs::rename(&dir, self.data.join("people").join(format!("removed-{person}"))).map_err(|e| No::Broken(format!("the library can't be set aside: {e}")))?;
+                fs::rename(&dir, &aside).map_err(|e| No::Broken(format!("the library can't be set aside: {e}")))?;
+                moved = true;
             }
             b.people.retain(|p| p.id != person);
             b.sessions.retain(|s| s.person != person);
@@ -689,7 +691,12 @@ impl People {
             b.invites.retain(|i| i.person != person);
             b.shares.retain(|s| s.person != person && s.owner != person);
             Ok(())
-        })
+        });
+        // the accounts couldn't be saved, so this one is still there: its library goes back too
+        if done.is_err() && moved {
+            let _ = fs::rename(&aside, &dir);
+        }
+        done
     }
 }
 
@@ -814,6 +821,10 @@ mod tests {
         assert!(p.remove(&ann, &ann).is_err() && p.remove(&bob, &ann).is_err());
         p.set_admin(&bob, false).unwrap();
         assert!(p.set_admin(&ann, false).is_err());
+        // the accounts can't be saved: account and library both stay
+        fs::create_dir(d.join("accounts.json.tmp")).unwrap();
+        assert!(p.remove(&ann, &bob).is_err() && dir.join("library.json").exists() && p.login(Some(&s), None).unwrap().is_some());
+        fs::remove_dir(d.join("accounts.json.tmp")).unwrap();
         p.remove(&ann, &bob).unwrap();
         assert!(p.login(Some(&s), None).unwrap().is_none());
         assert!(d.join("people").join(format!("removed-{bob}")).join("library.json").exists() && !dir.exists());

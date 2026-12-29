@@ -175,13 +175,26 @@ pub fn refresh(dir: &Path, p: &Progress, date: &str) -> Result<(), String> {
         p.done.store(0, Ordering::SeqCst);
         let counted = Counted { inner: xml, p };
         build(BufReader::with_capacity(1 << 18, counted), &fresh, date)?;
-        let dest = dir.join(FOLDER);
-        let _ = fs::remove_dir_all(&dest);
-        fs::rename(&fresh, &dest).map_err(|e| e.to_string())
+        swap(&fresh, &dir.join(FOLDER), &dir.join("Game list.old"))
     })();
     let _ = fs::remove_file(&zip);
     let _ = fs::remove_dir_all(&fresh);
     result
+}
+
+/// Puts the new list in the old one's place. The old one is only moved aside until that worked, and comes back if it didn't
+/// (on Windows a folder with an open file can't be replaced).
+fn swap(fresh: &Path, dest: &Path, old: &Path) -> Result<(), String> {
+    let _ = fs::remove_dir_all(old);
+    if dest.exists() {
+        fs::rename(dest, old).map_err(|e| e.to_string())?;
+    }
+    if let Err(e) = fs::rename(fresh, dest) {
+        let _ = fs::rename(old, dest);
+        return Err(e.to_string());
+    }
+    let _ = fs::remove_dir_all(old);
+    Ok(())
 }
 
 struct Counted<'a, R> {
@@ -360,6 +373,20 @@ fn keep(record: &str, row: &mut HashMap<String, String>, games: &mut HashMap<u64
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_old_list_stays_until_the_new_one_is_in_place() {
+        let d = std::env::temp_dir().join(format!("hako-swap-{}", std::process::id()));
+        let (fresh, dest, old) = (d.join("new"), d.join(FOLDER), d.join("old"));
+        fs::create_dir_all(&dest).unwrap();
+        fs::write(dest.join("a"), "1").unwrap();
+        assert!(swap(&fresh, &dest, &old).is_err() && dest.join("a").exists() && !old.exists());
+        fs::create_dir_all(&fresh).unwrap();
+        fs::write(fresh.join("a"), "2").unwrap();
+        swap(&fresh, &dest, &old).unwrap();
+        assert!(fs::read_to_string(dest.join("a")).unwrap() == "2" && !old.exists() && !fresh.exists());
+        let _ = fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn keeps_platforms_names_and_the_best_box() {

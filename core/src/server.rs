@@ -6,7 +6,13 @@
 
 use crate::{cover_path, get_cover, plain_name, put_cover, set_aside, signin, USER_AGENT};
 use serde_json::{json, Value};
-use std::{fs, io::Read, path::Path, time::Duration};
+use std::{
+    fs,
+    io::Read,
+    path::Path,
+    sync::{Mutex, MutexGuard},
+    time::Duration,
+};
 
 const STATE: &str = "server.json";
 const BASE: &str = "server-base.json";
@@ -152,6 +158,13 @@ fn check(typed: &str) -> Result<Value, String> {
     }
 }
 
+/// Held while the files of a connection are changed: the page asks for several things at once, and each change reads,
+/// changes and writes the whole of server.json. Never held while the server is asked something.
+fn alone() -> MutexGuard<'static, ()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    ONE.lock().unwrap_or_else(|p| p.into_inner())
+}
+
 fn state(dir: &Path) -> Value {
     fs::read(dir.join(STATE))
         .ok()
@@ -176,6 +189,7 @@ fn forget(dir: &Path, name: &str) -> Result<(), String> {
     }
 }
 
+/// Call it with alone() held.
 fn change(dir: &Path, key: &str, value: Value) -> Result<(), String> {
     let mut s = state(dir);
     if s.is_null() {
@@ -221,15 +235,19 @@ pub fn call(dir: &Path, keys: &Path, what: &str, with: &Value) -> Result<Value, 
     let way = || Way::connected(dir, keys);
     // the names these files had before 0.19.0, when the server was called Hitsu
     for (folder, old, new) in [(dir, "hitsu.json", STATE), (dir, "hitsu-base.json", BASE), (keys, "hitsu-token.json", signin::FILE)] {
-        if !folder.join(new).exists() && folder.join(old).exists() {
+        if folder.join(old).exists() {
+            let _one = alone();
             // another request may have just done it
-            fs::rename(folder.join(old), folder.join(new)).or_else(|e| if folder.join(new).exists() { Ok(()) } else { Err(e.to_string()) })?;
+            if !folder.join(new).exists() && folder.join(old).exists() {
+                fs::rename(folder.join(old), folder.join(new)).map_err(|e| e.to_string())?;
+            }
         }
     }
     match what {
         "state" => Ok(state(dir)),
         "check" => check(text("url")?),
         "connect" => {
+            let _one = alone();
             forget(dir, BASE)?;
             let url = address(text("url")?)?;
             let person = signin::kept(keys, dir, &url).map_or(Value::Null, |k| k["person"].clone());
@@ -252,6 +270,7 @@ pub fn call(dir: &Path, keys: &Path, what: &str, with: &Value) -> Result<Value, 
         // connected before the server had accounts (0.18.0): from now on it's this person's library. What both sides last agreed on may
         // have been another one, so it's forgotten and the two are combined afresh: nothing is taken for deleted.
         "claim" => {
+            let _one = alone();
             let s = state(dir);
             let kept = signin::kept(keys, dir, s["url"].as_str().unwrap_or("")).ok_or(OUT)?;
             forget(dir, BASE)?;
@@ -259,6 +278,7 @@ pub fn call(dir: &Path, keys: &Path, what: &str, with: &Value) -> Result<Value, 
             change(dir, "person", kept["person"].clone()).map(|_| Value::Null)
         }
         "disconnect" => {
+            let _one = alone();
             if let Some(url) = state(dir)["url"].as_str() {
                 sign_out(dir, keys, url)?;
             }
@@ -271,10 +291,17 @@ pub fn call(dir: &Path, keys: &Path, what: &str, with: &Value) -> Result<Value, 
         },
         // base first: with an old fingerprint next to it, the library is only looked at once more
         "settle" => {
+            let _one = alone();
+            if state(dir).is_null() {
+                return Err("not connected to a server".into());      // disconnected meanwhile: no base is left behind
+            }
             write(dir, BASE, text("text")?)?;
             change(dir, "seen", json!(text("seen")?)).map(|_| Value::Null)
         }
-        "gone" => change(dir, "gone", with["names"].clone()).map(|_| Value::Null),
+        "gone" => {
+            let _one = alone();
+            change(dir, "gone", with["names"].clone()).map(|_| Value::Null)
+        }
         "keep" => set_aside(dir, if with["theirs"] == true { "library-server" } else { "library-before-server" }, text("text")?.as_bytes()).map(|n| json!(n)),
         "mine" => Ok(json!(crate::covers(dir))),
         "seen" => ask(&way()?, "GET", "library/seen", &[], None, 100_000)?.json().map(|v| v["seen"].clone()),
@@ -357,6 +384,26 @@ mod tests {
         assert!(!dir.join("hitsu.json").exists() && dir.join("server.json").exists() && dir.join("keys/server-token.json").exists());
         ask("disconnect").unwrap();
         assert_eq!(ask("state").unwrap(), Value::Null);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn changes_at_the_same_time_all_stay() {
+        let dir = std::env::temp_dir().join(format!("hako-both-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let ask = |what: &str, with: Value| call(&dir, &dir.join("keys"), what, &with);
+        ask("connect", json!({ "url": "127.0.0.1:9" })).unwrap();
+        for k in 0..60 {
+            std::thread::scope(|s| {
+                let a = s.spawn(|| ask("gone", json!({ "names": [k.to_string()] })));
+                let b = s.spawn(|| ask("settle", json!({ "text": "{}", "seen": k.to_string() })));
+                assert!(a.join().unwrap().is_ok() && b.join().unwrap().is_ok());
+            });
+            let s = ask("state", json!({})).unwrap();
+            assert_eq!((&s["gone"][0], &s["seen"]), (&json!(k.to_string()), &json!(k.to_string())));
+        }
+        ask("disconnect", json!({})).unwrap();
+        assert!(ask("settle", json!({ "text": "{}", "seen": "1" })).is_err() && !dir.join(BASE).exists());
         let _ = fs::remove_dir_all(&dir);
     }
 

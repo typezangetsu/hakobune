@@ -23,6 +23,18 @@ const until = async (pg, f, ms = 12000) => { for (const end = Date.now() + ms; ;
     stuck += all.filter(c => !c.got).length; all.forEach(c => c.destroy()); s.kill(); await new Promise(r => s.once("exit", r)); fs.rmSync(d, { recursive: true, force: true });
     if (round === 11) ok("connections that arrive together are all answered", stuck === 0, stuck);
   }
+  // headers without an end are cut off, and the server goes on
+  const raw = (at, text) => new Promise(r => { const c = require("net").connect(at, "127.0.0.1"); let got = ""; c.on("data", d => { got += d; }); c.on("error", () => {}); c.on("close", () => r(got)); c.write(text); setTimeout(() => c.destroy(), 3000); });
+  ok("a request with endless headers is refused", / 431 /.test(await raw(port, "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Long: " + "a".repeat(70000))));
+  ok("an ordinary one is answered", / 200 /.test(await raw(port, "GET /api/v1/info HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nX-Long: " + "a".repeat(20000) + "\r\n\r\n")));
+  // more connections than the system lets it have open: it answers again once they're gone
+  if (process.platform !== "win32") {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), "hako-full-")), at = port + 2000, s = spawn("sh", ["-c", `ulimit -n 48; exec "${bin}"`], { env: { ...process.env, HAKOBUNE_DATA: d, HAKOBUNE_ADDR: `127.0.0.1:${at}` }, stdio: ["ignore", "ignore", "pipe"] });
+    await new Promise(r => s.stderr.once("data", r));
+    const many = Array.from({ length: 90 }, () => { const c = require("net").connect(at, "127.0.0.1"); c.on("error", () => {}); return c; }); await new Promise(r => setTimeout(r, 1200)); many.forEach(c => c.destroy()); await new Promise(r => setTimeout(r, 500));
+    ok("too many connections at once don't end the server", / 200 /.test(await raw(at, "GET /api/v1/info HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")));
+    s.kill(); await new Promise(r => s.once("exit", r)); fs.rmSync(d, { recursive: true, force: true });
+  }
   const b = await chromium.launch(process.argv[4] ? { executablePath: process.argv[4] } : {});
   const url = `http://127.0.0.1:${port}/`, errors = [], welcomed = [];
   const open = async () => {

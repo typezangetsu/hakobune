@@ -28,11 +28,13 @@ use oidc::{For, Oidc};
 use people::{By, Login, No, People};
 use serde_json::{json, Value};
 use std::{
-    io::{Read, Write},
+    borrow::Cow,
+    collections::HashMap,
+    io::{Cursor, Read, Write},
     net::IpAddr,
     panic::{catch_unwind, AssertUnwindSafe},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, LazyLock, Mutex, OnceLock},
     thread,
     time::{Duration, Instant},
 };
@@ -76,13 +78,15 @@ struct Asking {
 struct Answer {
     status: u16,
     kind: &'static str,
-    body: Vec<u8>,
+    body: Cow<'static, [u8]>,
+    /// The same body compressed, where that was done already
+    small: Option<&'static [u8]>,
     headers: Vec<(&'static str, String)>,
 }
 
 impl Answer {
     fn new(status: u16, kind: &'static str, body: impl Into<Vec<u8>>) -> Self {
-        Answer { status, kind, body: body.into(), headers: Vec::new() }
+        Answer { status, kind, body: Cow::Owned(body.into()), small: None, headers: Vec::new() }
     }
     fn json(v: serde_json::Value) -> Self {
         Answer::new(200, "application/json", v.to_string())
@@ -210,7 +214,8 @@ fn main() {
 
 fn serve(hako: &Hakobune, mut request: Request) {
     let answer = packed(answer(hako, &mut request), header(&request, "Accept-Encoding"), header(&request, "If-None-Match"));
-    let mut resp = Response::from_data(answer.body).with_status_code(answer.status);
+    let size = answer.body.len();
+    let mut resp = Response::new(answer.status.into(), Vec::new(), Cursor::new(answer.body), Some(size), None);
     let mut headers = vec![
         ("Content-Type", answer.kind.to_string()),
         ("X-Content-Type-Options", "nosniff".into()),
@@ -237,7 +242,7 @@ fn packed(mut a: Answer, accepts: Option<&str>, has: Option<&str>) -> Answer {
     if let (Some(tag), Some(has)) = (tag, has) {
         if has.split(',').any(|t| t.trim().trim_start_matches("W/") == tag.trim_start_matches("W/")) {
             a.status = 304;
-            a.body = Vec::new();
+            a.body = Cow::default();
             return a;
         }
     }
@@ -246,14 +251,19 @@ fn packed(mut a: Answer, accepts: Option<&str>, has: Option<&str>) -> Answer {
     if text && a.body.len() > 1024 {
         a = a.with("Vary", "Accept-Encoding");
         if gzip {
-            let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
-            if let Ok(small) = gz.write_all(&a.body).and_then(|_| gz.finish()) {
+            let small = a.small.map(Cow::Borrowed).or_else(|| gzipped(&a.body, flate2::Compression::default()).map(Cow::Owned));
+            if let Some(small) = small {
                 a.body = small;
                 a = a.with("Content-Encoding", "gzip");
             }
         }
     }
     a
+}
+
+fn gzipped(body: &[u8], how: flate2::Compression) -> Option<Vec<u8>> {
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), how);
+    gz.write_all(body).and_then(|_| gz.finish()).ok()
 }
 
 fn header<'a>(request: &'a Request, name: &'static str) -> Option<&'a str> {
@@ -885,7 +895,41 @@ fn file(path: Result<PathBuf, String>, name: &str) -> Answer {
     }
 }
 
-/// The interface, built into the program. index.html is told it runs on a server, and which version it is.
+/// A file of the interface, ready to send: made on its first visit and kept, as it never changes while the server runs.
+struct Page {
+    body: Cow<'static, [u8]>,
+    small: Option<Vec<u8>>,
+    tag: String,
+}
+
+impl Page {
+    /// index.html is told it runs on a server, and which version it is.
+    fn made(name: &str, bytes: &'static [u8]) -> Page {
+        let body = if name == "index.html" {
+            let html = String::from_utf8_lossy(bytes).replacen("<head>", &format!("<head>\n<meta name=\"hakobune-server\" content=\"{VERSION}\">\n<link rel=\"icon\" type=\"image/png\" href=\"icon.png\">\n<link rel=\"apple-touch-icon\" href=\"icon.png\">"), 1);
+            Cow::Owned(html.into_bytes())
+        } else {
+            Cow::Borrowed(bytes)
+        };
+        let small = kind_of(name).starts_with("text/").then(|| gzipped(&body, flate2::Compression::best())).flatten();
+        // no-cache: the browser asks every time, and is told "unchanged" by this tag (see packed)
+        Page { tag: format!("W/\"{:016x}\"", core::fingerprint(&body)), body, small }
+    }
+}
+
+/// The interface, built into the program.
+static PAGES: LazyLock<HashMap<String, (&'static [u8], OnceLock<Page>)>> = LazyLock::new(|| {
+    fn all(d: &'static Dir<'static>, into: &mut HashMap<String, (&'static [u8], OnceLock<Page>)>) {
+        for f in d.files() {
+            into.insert(f.path().to_string_lossy().replace('\\', "/"), (f.contents(), OnceLock::new()));
+        }
+        d.dirs().for_each(|d| all(d, into));
+    }
+    let mut found = HashMap::new();
+    all(&UI, &mut found);
+    found
+});
+
 fn page(path: &str) -> Answer {
     let rel = path.trim_start_matches('/');
     let rel = if rel.is_empty() { "index.html" } else { rel };
@@ -896,18 +940,13 @@ fn page(path: &str) -> Answer {
     if rel == "icon.png" || rel == "favicon.ico" {
         return Answer::bytes("image/png", ICON.to_vec()).with("Cache-Control", "public, max-age=86400");
     }
-    let Some(f) = UI.get_file(Path::new(rel)) else {
+    let Some((bytes, ready)) = PAGES.get(rel) else {
         return Answer::text(404, "not found");
     };
-    let mut body = f.contents().to_vec();
-    if rel == "index.html" {
-        let html = String::from_utf8_lossy(&body).replacen("<head>", &format!("<head>\n<meta name=\"hakobune-server\" content=\"{VERSION}\">\n<link rel=\"icon\" type=\"image/png\" href=\"icon.png\">\n<link rel=\"apple-touch-icon\" href=\"icon.png\">"), 1);
-        body = html.into_bytes();
-    }
-    // no-cache: the browser asks every time, and is told "unchanged" by this tag (see packed)
-    let tag = format!("W/\"{:016x}\"", core::fingerprint(&body));
+    let p = ready.get_or_init(|| Page::made(rel, bytes));
+    let a = Answer { body: Cow::Borrowed(&p.body), small: p.small.as_deref(), ..Answer::bytes(kind_of(rel), Vec::new()) };
     // the desktop app's rules (tauri.conf.json), with the API next to the page in place of the app's own channels
-    Answer::bytes(kind_of(rel), body).with("Cache-Control", "no-cache").with("ETag", tag).with(
+    a.with("Cache-Control", "no-cache").with("ETag", &p.tag).with(
         "Content-Security-Policy",
         "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; \
          connect-src 'self' https://api.frankfurter.dev; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -948,7 +987,7 @@ mod tests {
         let whole = page("/app.js").body;
         let a = packed(page("/app.js"), Some("br, gzip"), None);
         let mut back = Vec::new();
-        flate2::read::GzDecoder::new(a.body.as_slice()).read_to_end(&mut back).unwrap();
+        flate2::read::GzDecoder::new(&a.body[..]).read_to_end(&mut back).unwrap();
         assert!(back == whole && a.body.len() * 2 < whole.len());
         assert!(packed(page("/app.js"), None, None).body == whole);
         let tag = a.headers.iter().find(|h| h.0 == "ETag").unwrap().1.clone();

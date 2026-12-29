@@ -97,6 +97,7 @@ body.panel-open main { padding-right: 1rem; margin-right: var(--panel-w); }
   position: relative; aspect-ratio: var(--shape, var(--ratio)); border-radius: var(--radius); overflow: hidden; background: var(--fill2);
   box-shadow: var(--shadow); display: grid; place-items: center;
 }
+.card .cover { content-visibility: auto; }   /* one out of sight is only its frame: opening a tab with many hundreds takes half as long */
 /* a cover keeps its own shape (--shape, width / height). In the grid it stands on the bottom edge of a frame with the
    collection's usual shape, so titles line up */
 :root { --ratio: .75; } .books, .comics, .movies { --ratio: .6667; } .consoles, .music { --ratio: 1; }
@@ -111,6 +112,7 @@ body.panel-open main { padding-right: 1rem; margin-right: var(--panel-w); }
 .card .s { font-size: .75rem; color: var(--ink2); margin-top: -.375rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .list { width: 100%; border-collapse: collapse; font-size: .8125rem; }
+.list .list-size td { height: 0; padding-block: 0 !important; border: 0 !important; line-height: 0; visibility: hidden; } .list-size i { display: block; height: 0; overflow: hidden; } .list tr.list-gap, .list tr.list-gap:hover { background: none; cursor: default; } .list tr.list-gap td { padding: 0 !important; border: 0 !important; max-width: none; }
 .list th { position: sticky; z-index: 2; top: -1rem; background: var(--bg); text-align: left; font-weight: 600; font-size: .75rem; color: var(--ink2); padding: .5rem .75rem; border-bottom: 1px solid var(--line); cursor: pointer; user-select: none; white-space: nowrap; }
 .list th[aria-sort="ascending"]::after { content: " ↑"; } .list th[aria-sort="descending"]::after { content: " ↓"; }
 .list td { padding: .25rem .75rem; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 18rem; }
@@ -719,7 +721,7 @@ body.view-wall.panel-open main { padding-right: 0; }
 :root:not([data-theme="vhs"]) body { font-family: var(--font); font-size: .875rem; }
 :root:not([data-theme="vhs"]) body::after { content: ""; position: fixed; inset: 0; z-index: 9000; pointer-events: none; background: repeating-linear-gradient(transparent 0 2px, var(--scan) 2px 3px); }
 :root:not([data-theme="vhs"]) ::selection { background: var(--accent); color: var(--on-accent); }
-@keyframes iris-line { to { background-position: 100% 100%; } }
+@keyframes iris-line { to { transform: translateX(-66.6667%); } }
 @keyframes iris-em { to { background-position: -12em 0; } }
 
 /* header: name, search and tools on the first line; numbered tabs, collections and views on the second */
@@ -736,7 +738,11 @@ body.view-wall.panel-open main { padding-right: 0; }
 :root:not([data-theme="vhs"]) .tabs button[hidden] { counter-increment: none; }
 :root:not([data-theme="vhs"]) .tabs .n { letter-spacing: 0; }
 :root:not([data-theme="vhs"]) .tabs button[aria-selected="true"], :root:not([data-theme="vhs"]) :is(.seg, .shelf) button[aria-checked="true"] { box-shadow: none; }
-:root:not([data-theme="vhs"]) .tabs button[aria-selected="true"] { color: var(--ink); background: var(--iris) 0 100% / 300% 2px no-repeat; animation: iris-line 16s steps(160) infinite alternate; }
+:root:not([data-theme="vhs"]) .tabs button[aria-selected="true"] { color: var(--ink); background: none; position: relative; overflow: hidden; }
+/* a strip three times as wide slides along under the name, on a layer of its own: as a moving background it had the page painted ten times a second.
+   It rests while another window is in use. */
+:root:not([data-theme="vhs"]) .tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 0; bottom: 0; width: 300%; height: 2px; background: var(--iris); will-change: transform; animation: iris-line 16s steps(160) infinite alternate; }
+:root.away .tabs button[aria-selected="true"]::after { animation-play-state: paused; }
 :root:not([data-theme="vhs"]) .tabs button[aria-selected="true"]::before { color: var(--accent); }
 :root:not([data-theme="vhs"]) :is(.seg, .shelf) button[aria-checked="true"] { color: var(--accent); background: linear-gradient(var(--accent), var(--accent)) 0 100% / 100% 2px no-repeat; text-shadow: 0 0 .6em var(--lit); }
 
@@ -809,7 +815,7 @@ body.view-wall.panel-open main { padding-right: 0; }
 @media (max-width: 66rem) { :root:not([data-theme="vhs"]) .shelf { margin-left: 0; } }
 @media (max-width: 52rem) { :root:not([data-theme="vhs"]) .tabs { flex-wrap: wrap; } }
 @media (max-width: 48rem) { :root:not([data-theme="vhs"]) .seg { margin-left: 0; } :root:not([data-theme="vhs"]) .bar .search { flex-basis: 100%; } :root:not([data-theme="vhs"]) :is(.tabs, .seg, .shelf) button { padding-inline: .5rem; letter-spacing: .04em; } }
-@media (prefers-reduced-motion: reduce) { :root:not([data-theme="vhs"]) .tabs button[aria-selected="true"] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :root:not([data-theme="vhs"]) .tabs button[aria-selected="true"]::after { animation: none; } }
 @media (max-width: 560px) { .batch-row { position: relative; gap: .5rem; } .batch-row > .tag { position: absolute; top: .375rem; right: .25rem; } .scan-bar { flex-wrap: wrap; } .scan-bar input { flex-basis: 100%; } .batch .scan-pick select:nth-child(2) { flex-basis: 100%; } .batch .batch-foot { flex-wrap: wrap; } }
 .move-to { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
 :root:not([data-theme="vhs"]) .lookup-results > button, :root:not([data-theme="vhs"]) .lookup-results .th { border-radius: var(--small); }
