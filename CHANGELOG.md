@@ -7,6 +7,17 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ## Unreleased
 
+### Fixed
+- List: a click on a column's name sorts at once and is remembered.
+- Goals: a game opens from a goal whichever collection was open before, and the arrow keys go to the goal's next game. Choosing a
+  collection, searching or filtering leaves the goal. A goal counts again after the game list is updated, and tries again when
+  part of the list couldn't be read. "New goal" starts empty while another goal is being changed, a goal no longer stays over
+  another tab, and the bar for ticked titles no longer lies over it.
+- Panel: the stars take several presses of an arrow key in a row, and a renamed collection shows its new name.
+- Sidebar: a new collection can't get a name that is already taken.
+- CSV import: an inch mark, as in 12" LP, no longer swallows the rows after it.
+- Sorting: titles without a value for the sorted field stay in order of title.
+
 ## 0.20.0 pre-alpha (2026-12-29)
 
 ### Added

@@ -7,7 +7,7 @@ const Goals = (() => {
   const REGION = { PAL: ["Europe", "United Kingdom", "Australia", "Oceania", "The Netherlands", "France", "Spain", "Italy", "Germany", "World"], "NTSC-U": ["North America", "United States", "Canada", "World"], "NTSC-J": ["Japan", "Asia", "World"] };
   const key = t => words(oneTitle(t).replace(/\bI(?=\.\d)/g, "1")).filter(w => !/^(the|version|and)$/.test(w)).map(w => w === "zero" ? "0" : w).join(""), has = (t, want) => { const l = " " + words(t).join(" ") + " "; return want.every(w => l.includes(" " + w + " ")); };
   const done = new Map(); let show = "all";
-  const all = () => lib.goals || [], open = () => ui.goal === "new" ? draft : all().find(g => g.id === ui.goal);
+  const all = () => lib.goals || [], open = () => ui.col !== "games" ? null : ui.goal === "new" ? draft : all().find(g => g.id === ui.goal);
   let draft = null;
   const sig = g => JSON.stringify([g.words, g.platform, g.region, g.skip, g.count]);
   /* One line per game. The same game under another name, remastered or in another edition is listed under the first release and
@@ -41,10 +41,10 @@ const Goals = (() => {
   }
   // the games of a goal: one line per game, whatever platforms and versions it came out on
   async function find(g) {
-    const s = sig(g), had = done.get(g.id); if (had?.s === s) return had.rows;
-    const want = words(g.words), rows = new Map(), skip = new Set(g.skip || []); if (!want.length && !g.platform) return [];
+    const s = sig(g), had = done.get(g.id); if (had?.s === s && !(had.part && Date.now() - had.part > 15000)) return had.rows;      // part: a list couldn't be read then, so it's tried again
+    const want = words(g.words), rows = new Map(), skip = new Set(g.skip || []); let part = 0; if (!want.length && !g.platform) return [];
     for (const p of g.platform ? [g.platform] : Object.keys(GAME_FILES)) {
-      const l = await GameList.load(p).catch(() => null); if (!l) continue;
+      const l = await GameList.load(p).catch(() => null); if (!l) { part = Date.now(); continue; }
       for (const x of l.rows) {
         if (x.x || want.length && !has(x.t, want) || g.region && (x.r ? x.r !== g.region : !(x.b || []).some(b => REGION[g.region].includes(b[0])))) continue;
         const k = key(x.t), r = rows.get(k);
@@ -54,7 +54,7 @@ const Goals = (() => {
     const { lines, loose } = group(g, [...rows.values()]), order = (a, b) => (Number(a.g.y) || 9999) - (Number(b.g.y) || 9999) || byName(a.g.t, b.g.t);
     const out = lines.filter(l => !skip.has(l.k)).sort(order); for (const l of out) l.alts.sort(order); out.loose = loose.filter(l => !skip.has(l.k)).sort(order); out.left = new Set(lines.filter(l => skip.has(l.k)).flatMap(l => [l, ...l.alts]).flatMap(r => r.names));
     out.near = new Set(); if (g.platform && !want.length) for (const p of SISTERS[g.platform] || []) for (const x of (await GameList.load(p).catch(() => null))?.rows || []) if (!x.x) out.near.add(key(x.t));      // for what this platform's list lacks
-    done.set(g.id, { s, rows: out }); return out;
+    done.set(g.id, { s, rows: out, part }); return out;
   }
   function match(g, rows) {                       // what's here already, owned or wished for
     const want = words(g.words), named = new Map(), put = (n, l, as) => { const had = named.get(n); if (!had) named.set(n, [[l, as]]); else if (!had.some(x => x[0] === l)) had.push([l, as]); };
@@ -78,7 +78,8 @@ const Goals = (() => {
     for (const g of all()) await find(g); render();
   }
   const save = async () => { await persist(); render(); };
-  function start() { draft = { id: uid(), name: "", words: "", platform: "", region: "" }; if (ui.sel || ui.isNew) closePanel(); ui.goal = "new"; render(); $("goal").querySelector("input")?.focus(); }
+  const forget = () => { done.clear(); asked = ""; };
+  function start() { ui.goalEdit = false; draft = { id: uid(), name: "", words: "", platform: "", region: "" }; if (ui.sel || ui.isNew) closePanel(); ui.goal = "new"; render(); $("goal").querySelector("input")?.focus(); }
   function edit(g) {
     const box = h("form", { className: "goal-form" }), line = h("p", { className: "hint", textContent: " " });
     const pick = (label, k, list, any) => h("label", { className: "field" }, h("span", { textContent: label }), h("select", { name: k }, h("option", { value: "", textContent: any }), ...list.map(v => h("option", { value: v, textContent: v, selected: g[k] === v }))));
@@ -125,7 +126,7 @@ const Goals = (() => {
       extras.length && show === "all" ? h("div", { className: "goal-extra" }, h("h3", { textContent: "Collections" }), h("p", { className: "hint", textContent: "These hold several games and don't count for the total." }), h("div", { className: "grid" }, ...extras)) : "");
     $("main").scrollTop = top; markCurrent();
   }
-  return { draw, start, count, countAll, all, rowsOf: g => done.get(g.id)?.rows };
+  return { draw, start, forget, count, countAll, all, rowsOf: g => done.get(g.id)?.rows };
 })();
 
 /* ---------- the sidebar ---------- */
@@ -135,10 +136,10 @@ const Side = (() => {
   const row = (text, n, on, run, props = {}) => h("button", { type: "button", className: "side-row", ariaCurrent: String(!!on), onclick: run, ...props }, h("span", { className: "side-t", textContent: text }), h("span", { className: "n", textContent: n ?? "" }));
   const head = (t, add, tip) => h("div", { className: "side-head" }, h("span", { textContent: t }), add ? h("button", { type: "button", className: "side-add", title: tip, ariaLabel: tip, onclick: add }, icon("plus")) : "");
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  function name(kind, ph, done) {                // a name typed in place
+  function name(kind, ph, done, bad) {           // a name typed in place; bad: why it can't be that one
     if (naming !== kind) return "";
     const i = h("input", { className: "side-name", placeholder: ph, maxLength: 40, ariaLabel: ph, autocomplete: "off", spellcheck: false }), end = () => { naming = ""; draw(); };
-    i.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); end(); } if (e.key === "Enter" && i.value.trim()) { e.preventDefault(); naming = ""; done(i.value.trim()); } }); i.addEventListener("blur", () => { if (naming === kind) end(); }); setTimeout(() => i.focus(), 0); return i;
+    i.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); end(); } if (e.key === "Enter" && i.value.trim()) { e.preventDefault(); const t = i.value.trim().replace(/\s+/g, " "), no = bad?.(t); if (no) { toast(no, true); return; } naming = ""; done(t); } }); i.addEventListener("blur", () => { if (naming === kind) end(); }); setTimeout(() => i.focus(), 0); return i;
   }
   const go = (shelf, list = "all") => { ui.goal = null; showShelf(shelf, list); };
   const filterState = () => { const f = filterNow(); return { ticks: Object.fromEntries(Object.entries(f.ticks).filter(x => x[1].length)), rating: f.rating, from: f.from, to: f.to, q: ui.q.trim(), sort: sortKey(), dir: dirOf(sortKey()) }; };
@@ -150,7 +151,7 @@ const Side = (() => {
     const lists = [...lib.lists].sort((a, b) => byName(a.name, b.name)), at_ = on("owned") && lists.some(l => l.id === ui.list) ? ui.list : "all";
     const kids = [...(Visit.others.length ? [head("Libraries"), ...[{ id: "", name: "" }, ...Visit.others].map(o => row(o.id ? Visit.whose(o.name) : "Mine", o.id && !o.edit ? "Look only" : "", o.id === Visit.id, () => Visit.go(o.id))), head("Collections")] : []),
       own(row("Collection", n(isOwned), on("owned") && ui.list === "all", () => go("owned")), at_ === "all"), ...lists.map(l => own(row(l.name, n(i => isOwned(i) && listOf(i) === l.id), on("owned") && ui.list === l.id, () => go("owned", l.id), { className: "side-row sub" }), at_ === l.id)),
-      naming === "list" ? name("list", "Collection name", async t => { const id = addList(t); go("owned", id); await persist(); render(); }) : Visit.looking ? "" : h("button", { type: "button", className: "side-row new", textContent: "New collection", onclick: () => { naming = "list"; draw(); } }),
+      naming === "list" ? name("list", "Collection name", async t => { const id = addList(t); go("owned", id); await persist(); render(); }, t => listTaken(t) && "That name is taken.") : Visit.looking ? "" : h("button", { type: "button", className: "side-row new", textContent: "New collection", onclick: () => { naming = "list"; draw(); } }),
       row("Wishlist", n(isWish), on("wish"), () => go("wish")), row("Loans", n(onLoan), on("loans"), () => go("loans")), lib[ui.col].some(isSold) || on("sold") ? row("Sold", n(isSold), on("sold"), () => go("sold")) : ""];
     if (ui.col === "games") {
       kids.push(head("Goals", Visit.looking ? null : Goals.start, "New goal"));
@@ -183,9 +184,9 @@ const Read = (() => {
   function draw(item, again) {
     const p = $("panel"), on = !!item && !ui.isNew && !Visit.looking && !ui.editing; p.classList.toggle("reading", on); $("edit-btn").hidden = !item || ui.isNew || Visit.looking; $("edit-btn").textContent = on ? "Edit" : "Done";
     if (!on) { was = ""; $("read").replaceChildren(); return; }
-    const sig = JSON.stringify(item) + ui.money.cur + ui.money.ratesOn; if (sig === was && !again) return;
-    const box = $("read"); if (box.contains(document.activeElement) && box.querySelector("select:focus, .stars :focus") && item.id === draw.id) { was = ""; return; }
-    was = sig; draw.id = item.id;
+    const sig = JSON.stringify(item) + listName(listOf(item)) + ui.money.cur + ui.money.ratesOn; if (sig === was && !again) return;
+    const box = $("read"); if (box.contains(document.activeElement) && box.querySelector("select:focus") && item.id === draw.id) { was = ""; return; }
+    was = sig; const stars = item.id === draw.id && !!box.querySelector(".stars:focus"); draw.id = item.id;
     const cur = shownCur(item), v = amountIn(item, "value", cur), paid = amountIn(item, "price", cur), gain = v !== undefined && paid !== undefined ? v - paid : undefined, F = COLLECTIONS[ui.col].fields, field = k => F.find(f => f.k === k && showsField(f, item));
     const quick = ["status", "rating"].map(field).filter(Boolean).map(f => fieldEl(f, item));
     const from = item.valueFrom === "gamecollecting" ? "Game Collecting" : item.valueFrom === "pricecharting" || item.pcId && item.valueAuto ? "PriceCharting" : "";
@@ -197,6 +198,7 @@ const Read = (() => {
     box.replaceChildren(h("div", { className: "read-cover" }, coverEl(item, true)), item.coverOf && item.cover ? h("p", { className: "read-sub cover-of" }, `Cover of the ${item.coverOf} version `, h("button", { type: "button", className: "link", textContent: "Change", onclick: () => { $("edit-btn").click(); $("lookup-btn").click(); } })) : "", h("p", { className: "read-sub", textContent: [item.platform || item.manufacturer || item.author || item.artist || item.director, item.year, item.developer].filter(Boolean).join(" · ") }), worth,
       quick.length ? h("div", { className: "read-quick" }, ...quick) : "", h("dl", { className: "read-rows" }, ...rows.map(([l, t]) => h("div", {}, h("dt", { textContent: l }), h("dd", { textContent: t })))),
       tags.length ? h("div", { className: "read-tags" }, ...tags.map(t => h("span", { className: "tag", textContent: t }))) : "", item.notes ? h("p", { className: "read-notes", textContent: item.notes }) : "");
+    if (stars) box.querySelector(".stars")?.focus({ preventScroll: true });      // or the next arrow key would go to the next title
   }
   return { draw };
 })();

@@ -43,7 +43,14 @@ async function desktop(b, name, errors) {
   await ctx.route(/^https:/, r => r.abort());
   const self = { dir, lib: () => read(lib), cover: n => fs.existsSync(cover(n)), close: async () => { await ctx.close(); web.close(); web.closeAllConnections(); p.stdin.end(); } };
   self.open = async () => { if (self.page) await self.page.close(); const g = self.page = await ctx.newPage(); g.on("pageerror", e => errors.push(name + ": " + e.message)); await g.goto(`http://127.0.0.1:${web.address().port}/`); await g.waitForFunction(() => $("version-t").textContent); await g.evaluate(() => { ui.auto = false; Welcome.close(); }); };
-  self.ev = (f, x) => self.page.evaluate(f, x);
+  // The page keeps the result until it's fetched: on a busy machine Chromium at times collects an awaited promise the moment it's
+  // done ("Promise was collected"), and Playwright then speaks of a navigation that never was.
+  let asked = 0;
+  self.ev = async (f, x) => {
+    const g = self.page, n = ++asked;
+    await g.evaluate(`{ const o = (window.results ||= {})[${n}] = {}; (async () => (${f})(${JSON.stringify(x)}))().then(v => { o.v = v; o.done = true; }, e => { o.e = String(e?.stack || e); o.done = true; }); } 0`);
+    for (;;) { const o = await g.evaluate(n => { const o = results[n]; if (!o.done) return null; delete results[n]; return o; }, n); if (o) { if ("e" in o) throw new Error(o.e); return o.v; } await sleep(10); }
+  };
   self.add = (id, title, color) => self.ev(async ([id, title, color]) => { const item = { id, title, added: today() }; if (color) { const c = document.createElement("canvas"); c.width = 30; c.height = 40; const g = c.getContext("2d"); g.fillStyle = color; g.fillRect(0, 0, 30, 40); const y = new Uint8Array(await (await new Promise(r => c.toBlob(r, "image/png"))).arrayBuffer()); y.ext = "png"; lib.games.push(item); await setCover(item, y); } else lib.games.push(item); await persist(); render(); return item.cover; }, [id, title, color]);
   self.signIn = async (name = "ann", o) => { const said = await browser(b, (await self.ev(url => Sync.signin(url), url)).open, name, o); return [said, await self.ev(async () => { for (;;) { try { const w = await Sync.signed(); if (w) return w.name; } catch (e) { return String(e); } await new Promise(r => setTimeout(r, 50)); } })]; };
   self.connect = async (how, same) => { await self.signIn(); return self.link(how, same); };

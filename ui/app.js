@@ -405,6 +405,7 @@ function upgradeLists() {
   lib.lists = lib.lists.filter(l => l !== main || named).map(l => l === main ? { ...l, id } : l); delete lib.home; lib.version = 2;
 }
 const inListCount = id => Object.keys(COLLECTIONS).reduce((n, c) => n + lib[c].filter(i => isOwned(i) && (id === "all" || listOf(i) === id)).length, 0);
+const listTaken = (name, own = "") => name.toLowerCase() !== own.toLowerCase() && [...lib.lists.map(l => l.name), "Wishlist", "Collection", "Loans", "Sold"].some(n => n.toLowerCase() === name.toLowerCase());
 function addList(name) { const l = { id: uid(), name }; lib.lists.push(l); return l.id; }
 const NOT_MINE = new Set(["boughtFrom", "boughtOn", "price", "keepCur", "value"]);      // means nothing for something borrowed
 const showsField = (f, i) => f.sold ? i.sold : f.wish ? i.wish : f.loan ? !!(f.loan === "lent" ? isLent(i) : f.loan === "borrowed" ? i.borrowed : onLoan(i)) : i.borrowed ? !NOT_MINE.has(f.k) : !(i.wish && f.owned);
@@ -819,7 +820,7 @@ function visible() {
   const k = sortKey(), dir = dirOf(k), vals = new Map(out.map(i => [i, valueOf(i, k)]));
   out.sort((a, b) => {
     const x = vals.get(a), y = vals.get(b);
-    if (x === y || (x == null && y == null)) return byName(a.title || "", b.title || "") || byName(String(a.number ?? ""), String(b.number ?? ""));      // volumes of one title in order
+    if (x === y || (x ?? "") === "" && (y ?? "") === "") return byName(a.title || "", b.title || "") || byName(String(a.number ?? ""), String(b.number ?? ""));      // volumes of one title in order
     if (x == null || x === "") return 1; if (y == null || y === "") return -1;
     return (NUMERIC.has(k) ? x - y : byName(String(x), String(y))) * dir;
   });
@@ -1491,7 +1492,7 @@ function openPanel(id, isNew) {
   if (isNew || id !== ui.sel) ui.editing = false;
   ui.sel = isNew ? null : id; ui.isNew = !!isNew;
   ui.draft = isNew ? { id: uid(), title: "", added: today(), ...newHere() } : null;
-  const item = isNew ? ui.draft : items().find(i => i.id === id);
+  const item = isNew ? ui.draft : (viewNow() === "goal" ? lib.games : items()).find(i => i.id === id);      // a goal shows games from every collection
   if (!item) return closePanel();
   $("panel-title").textContent = isNew ? `New ${col.one}` : item.title || "Untitled";
   $("fields").replaceChildren(...panelFields(item));
@@ -1528,7 +1529,7 @@ function closePanel() {
   ui.sel = null; ui.isNew = false; ui.draft = null;
   const p = $("panel"); p.classList.remove("open"); p.inert = true;
   render();
-  if (back && ui.view === "wall") $("wall").focus({ preventScroll: true });
+  if (back && viewNow() === "wall") $("wall").focus({ preventScroll: true });
   else if (back) document.querySelector(`[data-id="${CSS.escape(back)}"]`)?.focus({ preventScroll: true });
 }
 const current = () => ui.isNew ? ui.draft : lib[ui.col].find(i => i.id === ui.sel);   // not items(): it may just have moved to another collection
@@ -1720,10 +1721,11 @@ for (const b of document.querySelectorAll(".seg button[data-view]")) b.addEventL
   if (ui.view === b.dataset.view) return;
   ui.view = b.dataset.view; keepUi(); render();
 });
-$("q").addEventListener("input", e => { ui.q = e.target.value; render(); });
+$("q").addEventListener("input", e => { ui.q = e.target.value; if (ui.q.trim()) ui.goal = null; render(); });      // what is found shows in the collection, not in a goal
 $("list-head").addEventListener("click", e => {
   const k = e.target.closest("th")?.dataset.k; if (!k) return;
-  if (sortKey() === k) ui.dir[sortId()] = -dirOf(k); else { delete ui.dir[sortId()]; ui.sort[sortId()] = k; }      // a new column starts the way dirOf has it keepUi(); render();
+  if (sortKey() === k) ui.dir[sortId()] = -dirOf(k); else { delete ui.dir[sortId()]; ui.sort[sortId()] = k; }      // a new column starts the way dirOf has it
+  keepUi(); render();
 });
 $("main").addEventListener("click", e => { const t = e.target.closest("[data-id]"); if (t && !t.classList.contains("tile")) openPanel(t.dataset.id); });
 $("list-body").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.id) openPanel(e.target.dataset.id); });
@@ -1746,9 +1748,9 @@ document.addEventListener("keydown", e => {
   if (e.key === "/") { e.preventDefault(); $("q").focus(); return; }
   // arrow keys step through the collection while the panel is open
   if (ui.sel && ["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"].includes(e.key)) {
-    const list = visible(), i = list.findIndex(x => x.id === ui.sel);
-    const next = list[i + (e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1)];
-    if (next) { e.preventDefault(); openPanel(next.id); }
+    const list = viewNow() === "goal" ? [...$("goal").querySelectorAll(".card[data-id]")].map(c => c.dataset.id) : visible().map(x => x.id), i = list.indexOf(ui.sel);
+    const next = i >= 0 && list[i + (e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1)];
+    if (next) { e.preventDefault(); openPanel(next); }
   }
 });
 
@@ -2785,7 +2787,7 @@ function parseCSV(text) {
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
-    else if (c === '"') q = true;
+    else if (c === '"' && !cell.trim()) { q = true; cell = ""; }      // anywhere else it's an inch mark: 12" LP
     else if (c === sep) { row.push(cell); cell = ""; }
     else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
     else cell += c;
@@ -3063,7 +3065,7 @@ async function importOther(file) {
    into the collection with today's date. ---------- */
 function showShelf(shelf, list = ui.list) {
   if (ui.sel || ui.isNew) closePanel();
-  ui.shelf = shelf; ui.list = list; ui.picked.clear(); bulkUndo = null; keepUi(); Wall.reset(); render(); $("main").scrollTop = 0;
+  ui.goal = null; ui.goalEdit = false; ui.shelf = shelf; ui.list = list; ui.picked.clear(); bulkUndo = null; keepUi(); Wall.reset(); render(); $("main").scrollTop = 0;
 }
 for (const b of document.querySelectorAll(".shelf [data-shelf]")) b.addEventListener("click", () => {
   const shelf = b.dataset.shelf; if ((ui.shelf || "owned") !== shelf) showShelf(shelf); else if (shelf === "owned") ListMenu.toggle();
@@ -3081,7 +3083,7 @@ const ListMenu = (() => {
     f.addEventListener("submit", e => {
       e.preventDefault(); const name = input.value.trim().replace(/\s+/g, " ");
       if (!name) { note.textContent = "Type a name first."; return; }
-      if (name.toLowerCase() !== value.toLowerCase() && [...lib.lists.map(l => l.name), "Wishlist", "Collection", "Loans", "Sold"].some(n => n.toLowerCase() === name.toLowerCase())) { note.textContent = "That name is taken."; return; }
+      if (listTaken(name, value)) { note.textContent = "That name is taken."; return; }
       done(name);
     });
     setTimeout(() => { input.focus(); input.select(); }, 0);
@@ -3133,7 +3135,7 @@ $("queue").addEventListener("click", async () => {
 /* ---------- the filter menu ---------- */
 const Filter = (() => {
   const box = $("filter-menu"), btn = $("show"), openGroups = new Set(["status", "platform", "manufacturer", "format"]);
-  const changed = () => { Wall.reset(); $("main").scrollTop = 0; render(); draw(); };
+  const changed = () => { ui.goal = null; Wall.reset(); $("main").scrollTop = 0; render(); draw(); };
   function draw() {
     const f = filterNow(), pool = items().filter(matchesSearch), at = document.activeElement?.dataset?.key, top = box.scrollTop, kids = [];
     kids.push(h("div", { className: "filter-head" }, h("span", { className: "menu-head", textContent: "Filter " + (COLLECTIONS[ui.col].many || COLLECTIONS[ui.col].label.toLowerCase()) }),
@@ -3624,7 +3626,7 @@ new ResizeObserver(([e]) => { if (e.contentRect.height) $("toast").style.setProp
 const remember = i => ({ i, was: Object.fromEntries(["region", "edition", "list", "status", "next", "tags"].map(k => [k, i[k]])) });      // for Undo in the bulk bar
 function renderBulk() {
   const col = COLLECTIONS[ui.col], n = items().filter(i => ui.picked.has(i.id)).length;
-  $("bulk").hidden = ui.view !== "list" || !n;
+  $("bulk").hidden = viewNow() !== "list" || !n;
   if ($("bulk").hidden) return;
   $("bulk-n").textContent = `${n} ${n === 1 ? col.one : col.many || col.label.toLowerCase()} selected`;
   const reg = col.fields.find(f => f.k === "region");
@@ -4022,13 +4024,14 @@ const GameList = (() => {
     clearTimeout(timer);
     timer = setTimeout(async () => {
       let s; try { s = await status(); } catch (e) { s = { running: false, error: String(e) }; }
-      if (!s.running && !s.error) loaded.clear();
+      if (!s.running && !s.error) reload();
       if (!s.running && !s.error && s.ready && started) { started = false; toast("The game list is ready"); }
       for (const d of [...waiting]) d(s);
       if (s.running) watch();
     }, 400);
   }
-  return { status, load, prompt, isReady: async () => ready || (await status().catch(() => ({}))).ready };
+  function reload() { loaded.clear(); Goals.forget(); }           // there is a newer list: everything taken from the old one goes
+  return { status, load, prompt, reload, isReady: async () => ready || (await status().catch(() => ({}))).ready };
 })();
 const OWN_BOX = { PAL: ["Europe", "United Kingdom", "Australia", "Oceania", "The Netherlands", "France", "Spain", "Italy", "Germany"], "NTSC-U": ["North America", "United States", "Canada"], "NTSC-J": ["Japan", "Asia"] };
 const SISTERS = { "PlayStation 5": ["PlayStation 4", "Xbox Series X|S"], "PlayStation 4": ["PlayStation 5", "Xbox One"], "Xbox Series X|S": ["Xbox One", "PlayStation 5"], "Xbox One": ["Xbox Series X|S", "PlayStation 4"], "PlayStation 3": ["Xbox 360"], "Xbox 360": ["PlayStation 3"],
