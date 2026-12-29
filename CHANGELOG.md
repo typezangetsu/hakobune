@@ -12,7 +12,7 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
   parts can be added by name. Completeness is worked out from them; what was set before is kept.
 - History: every item shows when it was bought, finished, lent and sold. Repairs, cleaning and memories can be added, with a date, a
   note, a cost and photos. A loan that ends stays in it. A cost here doesn't count towards what was paid.
-- Passport: a boarding pass for one item, that shimmers and tilts under the pointer, to save as a picture or print as a plain card. With a server it can have a link and a QR code that open a page for
+- Passport: a holographic trading card for one item, that turns over and catches the light as you move it, to save as a picture or print as a plain card. With a server it can have a link and a QR code that open a page for
   anybody, with its pictures, details and what's included. It can be turned off again.
 - CSV: columns for what's included and the history.
 
