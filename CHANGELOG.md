@@ -18,6 +18,10 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 - Server: `hakobune-server export <name> <file>` and `import <name> <file>` write a library to a file and put one back, such as a
   copy from `Backups`.
 
+### Fixed
+- Wall and globe: a double click on a cover, or a second click while it glides, no longer leaves it halfway with another cover in the
+  middle.
+
 ## 0.20.1 pre-alpha (2026-12-29)
 
 ### Fixed

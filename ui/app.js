@@ -1049,7 +1049,7 @@ const Wall = (() => {
   let list = [], ratio = .75, TW = 300, th = 400, px = 340, py = 440, C = 1, R = 1, vw = 0, vh = 0;
   let z = 1, zt = 1, ZMAX = 1.7; // zoom (1 = the normal Wall); all the way in, one cover fills the view
   let cam = { x: 0, y: 0 }, vel = { x: 0, y: 0 }, target = null, raf = 0, last = 0, wheelT = 0;
-  let live = new Map(), spare = [], drag = null, centerEl = null, pressEl = null, placed = false, key = "", picked = null, stay = null;
+  let live = new Map(), spare = [], drag = null, centerEl = null, pressEl = null, placed = false, key = "", picked = null, stay = null, aim = null;      // aim: where a cover that was opened glides to
   const mod = (a, n) => ((a % n) + n) % n;
 
   function geometry() {
@@ -1312,11 +1312,11 @@ const Wall = (() => {
         zt = z; pinch = { ...spread(), z }; draw(); return;
       }
     }
-    const wasMoving = moving();
+    const wasMoving = moving(), to = target && target === aim?.to ? aim : null;
     target = null; vel = { x: 0, y: 0 }; clearTimeout(wheelT);
     try { root.setPointerCapture(e.pointerId); } catch (_) {}
     root.focus({ preventScroll: true }); root.classList.remove("kbd");
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, cam: { ...cam }, moved: false, stop: wasMoving, touch: e.pointerType !== "mouse",
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, cam: { ...cam }, moved: false, stop: wasMoving, aim: to, touch: e.pointerType !== "mouse",
              hist: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }] };
     // feedback on the press itself; a touch has no hover, so the press also shows the title
     if (!wasMoving) pressEl = e.target.closest(".tile");
@@ -1352,6 +1352,10 @@ const Wall = (() => {
       const v = a && b && b.t > a.t ? { x: -(b.x - a.x) / (b.t - a.t) / z, y: -(b.y - a.y) / (b.t - a.t) / z } : { x: 0, y: 0 };
       const f = DECEL / (1 - DECEL);
       vel = v; moveTo(snapTarget({ x: cam.x + v.x * f, y: cam.y + v.y * f }), true);
+    } else if (d.aim) {
+      // on the way to an opened cover: a double click lets it arrive, a later click on another cover opens that one
+      const t = e.type === "pointerup" && e.timeStamp - d.aim.at > 500 && document.elementFromPoint(e.clientX, e.clientY)?.closest(".tile");
+      if (t && t.dataset.id !== ui.sel) { picked = { id: t.dataset.id, i: t.ci, j: t.cj }; openPanel(t.dataset.id); } else { target = d.aim.to; kick(); }
     } else if (d.stop) {
       moveTo(snapTarget(cam));                                      // stopped mid-glide: settle where it is
     } else if (e.type === "pointerup") {
@@ -1404,8 +1408,9 @@ const Wall = (() => {
 
   function focus(id) {
     const p = picked; picked = null;
-    if (p && p.id === id) { moveTo(camFor(cellXY(p.i, p.j))); return; }
-    const k = list.findIndex(i => i.id === id); if (k >= 0) centerOn(k, true);
+    if (p && p.id === id) moveTo(camFor(cellXY(p.i, p.j)));
+    else { const k = list.findIndex(i => i.id === id); if (k >= 0) centerOn(k, true); }
+    aim = target && { to: target, at: performance.now() };
   }
   return { set, draw, focus, reveal,
            stayAt: id => { stay = id; },         // the next list (after a delete) opens here, not back at the first cover
