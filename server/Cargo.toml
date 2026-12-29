@@ -11,7 +11,9 @@ license = "GPL-3.0-only"
 hakobune-core = { path = "../core" }
 tiny_http = "0.12"
 include_dir = "0.7"
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
+# the database, SQLite built in: the core reads GAMEYE backups with the same one
+rusqlite = { version = "0.44", features = ["bundled", "fallible_uint"] }
 flate2 = "1"
 serde = { version = "1", features = ["derive"] }
 # passwords (Argon2id); ring is the one the https client already uses: random numbers, SHA-256, OIDC signatures

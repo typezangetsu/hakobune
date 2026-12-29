@@ -14,7 +14,8 @@ macOS and Linux. Until 0.19.0 it was called Hitsu; see [Coming from Hitsu](#comi
 - The whole Hakobune interface in a browser: look-ups, barcodes, all views, stats and themes
 - The desktop app connects to it under Settings → Library, keeps a full copy and sends its changes when the server can be
   reached. Update both at the same time
-- The same data folder as the desktop app (`library.json`, `covers/`, `Backups/`): copy the folder to move a library either way
+- One data folder: a database (SQLite, built in) for accounts and libraries, `covers/` with the pictures, and `Backups/` with a
+  copy of the library for each day it changed; see [The data folder](#the-data-folder)
 - One program with the interface built in, or a Docker image of about 20 MB that runs as user 1000
 - Changes from two devices are combined; when both changed the same thing, the replaced version is kept in `Backups`
 - Everything goes through a small [HTTP API](docs/api.md)
@@ -71,6 +72,33 @@ cargo build --release
 
 The interface is built into the program, so the one file is all you need.
 
+## The data folder
+
+| | |
+|---|---|
+| `hakobune.db` | The accounts and everybody's library, a row for each title. Only the server's own user can read it. |
+| `covers/` | Pictures, with small copies in `covers/small/` |
+| `Backups/` | The library as JSON, as it was before the first change of each day and before it was replaced; the newest ten of a kind |
+| `people/` | The pictures and backups of every account but the first |
+| `accounts.json` | Only a note, so that a server from before 0.21.0 doesn't take the folder for a new one |
+
+**Update from before 0.21.0:** nothing to do. The first start moves the accounts into the database, and each library when it's
+first opened; the old `library.json` is kept in `Backups`. It can't go back to an older version by itself: copy the folder first
+if you may want to.
+
+**To back it up,** copy the whole folder. Stop the server for that, or leave it running and take the copy with a tool that makes
+snapshots.
+
+**Libraries go in and out as files**, also while the server runs, in the format of the desktop app's `library.json`:
+
+```sh
+hakobune-server export ann library.json    # with Docker: docker exec hakobune hakobune-server export ann /data/library.json
+hakobune-server import ann library.json    # also takes a file from Backups; the library it replaces is kept there
+```
+
+The pictures aren't in that file. To bring a library over from the desktop app, connect the app under Settings → Library, which
+sends both. Or copy its `library.json` and `covers/` into the data folder of an account that has no library yet.
+
 ## Settings
 
 | Setting | Default | What it does |
@@ -101,8 +129,8 @@ docker exec hakobune hakobune-server reset-password <name>                      
 sudo HAKOBUNE_DATA=/var/lib/hakobune-server hakobune-server reset-password <name>     # apt or pacman
 ```
 
-The accounts are in `accounts.json` in the data folder, with passwords as Argon2id. Backups made by the server and exports don't
-contain it; a copy of the whole data folder does, so keep that private.
+The accounts are in the database, with passwords as Argon2id. Backups made by the server and exports don't
+contain them; a copy of the whole data folder does, so keep that private.
 
 ### Signing in with OIDC
 

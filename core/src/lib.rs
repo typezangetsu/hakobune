@@ -189,6 +189,15 @@ pub fn set_aside(dir: &Path, kind: &str, bytes: &[u8]) -> Result<String, String>
     back_up(dir, kind, &at.to_string(), bytes)
 }
 
+/// The first save of a day (`date`: 2026-12-29) keeps the library as it was before.
+pub fn keep_day(dir: &Path, date: &str, before: impl FnOnce() -> Result<Vec<u8>, String>) -> Result<(), String> {
+    let day = date.len() == 10 && date.chars().all(|c| c.is_ascii_digit() || c == '-');
+    if day && !dir.join(BACKUPS).join(format!("library-{date}.json")).exists() {
+        back_up(dir, "library", date, &before()?)?;
+    }
+    Ok(())
+}
+
 fn back_up(dir: &Path, kind: &str, when: &str, bytes: &[u8]) -> Result<String, String> {
     let folder = dir.join(BACKUPS);
     let name = format!("{kind}-{when}.json");
@@ -238,10 +247,7 @@ pub fn write_library(dir: &Path, seen: Option<u64>, text: &str, date: &str) -> R
             if seen != Some(fingerprint(&now)) {
                 other = set_aside(dir, "library-other", &now)?;
             }
-            let day = date.len() == 10 && date.chars().all(|c| c.is_ascii_digit() || c == '-');
-            if day && !dir.join(BACKUPS).join(format!("library-{date}.json")).exists() {
-                back_up(dir, "library", date, &now)?;
-            }
+            keep_day(dir, date, || Ok(now.clone()))?;
             fs::write(dir.join("library.json.bak"), &now).map_err(|e| e.to_string())?;
         }
         Err(e) if e.kind() == ErrorKind::NotFound => {}

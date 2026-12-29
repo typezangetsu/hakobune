@@ -1,5 +1,5 @@
-//! Hakobune's server. One program that keeps a library in a data folder (the same
-//! library.json, covers and Backups as the desktop app, so a library moves either way) and serves it to browsers: the
+//! Hakobune's server. One program that keeps libraries in a data folder (hakobune.db, see store.rs, with covers and
+//! Backups next to it as in the desktop app's) and serves them to browsers: the
 //! Hakobune interface itself (ui/, built in) and a small HTTP API under /api/v1. The work is done by
 //! hakobune-core, the same code the desktop app runs; see core/.
 //!
@@ -18,15 +18,19 @@
 //! Everything needs a login (people.rs) except the page itself, signing in, and asking whether this is a server. Each
 //! account has a library folder of its own; the game list is shared.
 //!   hakobune-server reset-password <name>   prints a link to choose a new password with
+//!   hakobune-server export <name> <file>    writes this person's library as the desktop app's library.json
+//!   hakobune-server import <name> <file>    puts one in the place of theirs
 
 mod oidc;
 mod people;
+mod store;
 
 use hakobune_core::{self as core, gamesdb};
 use include_dir::{include_dir, Dir};
 use oidc::{For, Oidc};
 use people::{By, Login, No, People};
 use serde_json::{json, Value};
+use store::{Saved, Store};
 use std::{
     borrow::Cow,
     collections::HashMap,
@@ -53,6 +57,7 @@ struct Hakobune {
     dir: PathBuf,
     hosts: Vec<String>,
     proxies: Vec<IpAddr>,
+    store: Arc<Store>,
     people: People,
     /// The server's own address, when it was told (HAKOBUNE_URL)
     url: Option<String>,
@@ -131,18 +136,44 @@ fn list(name: &str) -> Vec<String> {
 
 /// `hakobune-server` alone is the server; anything after it is one of these.
 fn command(dir: &Path, args: &[String]) -> i32 {
+    // only where a server has been: a wrong HAKOBUNE_DATA mustn't make a new, empty one
+    let open = || {
+        if !["hakobune.db", "accounts.json"].iter().any(|f| dir.join(f).exists()) {
+            return Err(No::Said(format!("There's no Hakobune server's data in {}. HAKOBUNE_DATA says where it is.", dir.display())));
+        }
+        let store = Arc::new(Store::open(dir).map_err(No::Broken)?);
+        Ok((People::new(dir, Arc::clone(&store)), store))
+    };
+    let said = |r: Result<String, No>| match r {
+        Ok(s) => {
+            println!("{s}");
+            0
+        }
+        Err(No::Said(s) | No::Broken(s)) => {
+            eprintln!("{s}");
+            1
+        }
+        Err(No::Wait(_)) => 1,
+    };
+    let whose = |name: &str| open().and_then(|(people, store)| people.named(name).map(|p| (p.dir(dir), p.id, store)));
     match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         ["--version" | "-V"] => println!("Hakobune server {VERSION}"),
-        ["reset-password", name] => match People::open(dir).invite_by_name(name) {
-            Ok(code) => println!("Open Hakobune in a browser with this at the end of its address, within 7 days:\n\n  /#invite={code}\n\nIt works once. {name} chooses a new password there and is signed out everywhere else."),
-            Err(No::Said(s) | No::Broken(s)) => {
-                eprintln!("{s}");
-                return 1;
-            }
-            Err(No::Wait(_)) => return 1,
-        },
+        ["reset-password", name] => return said(open().and_then(|(people, _)| people.invite_by_name(name)).map(|code| {
+            format!("Open Hakobune in a browser with this at the end of its address, within 7 days:\n\n  /#invite={code}\n\nIt works once. {name} chooses a new password there and is signed out everywhere else.")
+        })),
+        ["export", name, file] => return said(whose(name).and_then(|(dir, id, store)| {
+            let Some(l) = store.library(&id, &dir).map_err(No::Broken)? else { return Err(No::Said(format!("{name} has no library yet."))) };
+            std::fs::write(file, l.text).map_err(|e| No::Said(format!("{file}: {e}")))?;
+            Ok(format!("Written to {file}. The pictures are in {}", dir.join("covers").display()))
+        })),
+        ["import", name, file] => return said(whose(name).and_then(|(dir, id, store)| {
+            let text = std::fs::read_to_string(file).map_err(|e| No::Said(format!("{file}: {e}")))?;
+            let kept = store.replace(&id, &dir, &text).map_err(No::Said)?;
+            let kept = if kept.is_empty() { String::new() } else { format!(" The one before is kept as {}.", dir.join(kept).display()) };
+            Ok(format!("{name} has the library from {file} now.{kept}"))
+        })),
         _ => {
-            println!("Hakobune server {VERSION}\n\n  hakobune-server                          run the server (its settings are HAKOBUNE_... in the environment, see the README)\n  hakobune-server reset-password <name>    a link to choose a new password with\n  hakobune-server --version");
+            println!("Hakobune server {VERSION}\n\n  hakobune-server                          run the server (its settings are HAKOBUNE_... in the environment, see the README)\n  hakobune-server reset-password <name>    a link to choose a new password with\n  hakobune-server export <name> <file>     write this person's library to a file, as the desktop app's library.json\n  hakobune-server import <name> <file>     put a library.json, or one from Backups, in the place of theirs\n  hakobune-server --version");
             return i32::from(!matches!(args.first().map(String::as_str), Some("--help" | "-h" | "help")));
         }
     }
@@ -182,6 +213,13 @@ fn main() {
         eprintln!("The server can't use the data folder {}: {e}", dir.display());
         std::process::exit(1);
     }
+    let store = match Store::open(&dir) {
+        Ok(s) => Arc::new(s),
+        Err(e) => {
+            eprintln!("The server can't use its data in {}: {e}", dir.display());
+            std::process::exit(1);
+        }
+    };
     let server = match Server::http(&addr) {
         Ok(s) => Arc::new(s),
         Err(e) => {
@@ -189,7 +227,7 @@ fn main() {
             std::process::exit(1);
         }
     };
-    let hako = Arc::new(Hakobune { people: People::open(&dir), dir, url, oidc, passwords, apps: Default::default(), hosts, proxies, saving: Mutex::new(()), games: Arc::new(gamesdb::Progress::default()) });
+    let hako = Arc::new(Hakobune { people: People::new(&dir, Arc::clone(&store)), store, dir, url, oidc, passwords, apps: Default::default(), hosts, proxies, saving: Mutex::new(()), games: Arc::new(gamesdb::Progress::default()) });
     eprintln!("Hakobune server {VERSION} on http://{addr}, data in {}", hako.dir.display());
     match hako.people.none_yet() {
         Ok(true) => eprintln!("There are no accounts yet: open Hakobune in a browser and make the first one now. Whoever does becomes its admin."),
@@ -276,7 +314,7 @@ fn header<'a>(request: &'a Request, name: &'static str) -> Option<&'a str> {
 
 /// Only names the server was told about, IP addresses and localhost: a web page somewhere else that points a name of its
 /// own at this server's address (DNS rebinding) is turned away, so it can't read the library through your browser.
-fn host_allowed(hako: &Hakobune, host: Option<&str>) -> bool {
+fn host_allowed(known: &[String], host: Option<&str>) -> bool {
     let Some(host) = host else { return false };
     let host = host.trim().to_ascii_lowercase();
     let name = if let Some(rest) = host.strip_prefix('[') {
@@ -284,7 +322,7 @@ fn host_allowed(hako: &Hakobune, host: Option<&str>) -> bool {
     } else {
         host.rsplit_once(':').map_or(host.as_str(), |(n, port)| if port.chars().all(|c| c.is_ascii_digit()) { n } else { host.as_str() }).to_string()
     };
-    name == "localhost" || name.parse::<IpAddr>().is_ok() || hako.hosts.contains(&name)
+    name == "localhost" || name.parse::<IpAddr>().is_ok() || known.contains(&name)
 }
 
 fn body(request: &mut Request, max: u64) -> Result<Vec<u8>, Answer> {
@@ -336,7 +374,7 @@ fn decode(s: &str) -> String {
 }
 
 fn answer(hako: &Hakobune, request: &mut Request) -> Answer {
-    if !host_allowed(hako, header(request, "Host")) {
+    if !host_allowed(&hako.hosts, header(request, "Host")) {
         return Answer::text(421, "The server doesn't answer to this name. Add it to HAKOBUNE_HOSTS.");
     }
     let url = request.url().to_string();
@@ -376,7 +414,7 @@ fn answer(hako: &Hakobune, request: &mut Request) -> Answer {
     if let Err(e) = std::fs::create_dir_all(dir.join("covers").join("small")) {
         return Answer::text(500, format!("this account's folder can't be used: {e}"));
     }
-    library(hako, request, &method, &parts, &url, &dir, &login, None)
+    library(hako, request, &method, &parts, &url, (&dir, &login.person.id), &login, None)
 }
 
 /// Somebody else's library, at shared/<their id>/…: the library and its covers, nothing more. Looking is `GET`; everything
@@ -403,7 +441,7 @@ fn shared(hako: &Hakobune, request: &mut Request, method: &Method, owner: &str, 
             return Answer::text(500, format!("this account's folder can't be used: {e}"));
         }
     }
-    library(hako, request, method, parts, url, &dir, me, Some(owner))
+    library(hako, request, method, parts, url, (&dir, owner), me, Some(owner))
 }
 
 fn not_shared() -> Answer {
@@ -737,21 +775,22 @@ fn accounts(hako: &Hakobune, request: &mut Request, method: &Method, parts: &[&s
     })
 }
 
-/// A library and what it's looked up with. `dir` is the signed-in person's own folder, or that of `owner`, who shares it.
+/// A library and what it's looked up with. `dir` and `whose` are the signed-in person's own folder and id, or those of `owner`,
+/// who shares it.
 #[allow(clippy::too_many_arguments)]
-fn library(hako: &Hakobune, request: &mut Request, method: &Method, parts: &[&str], url: &str, dir: &Path, me: &Login, owner: Option<&str>) -> Answer {
+fn library(hako: &Hakobune, request: &mut Request, method: &Method, parts: &[&str], url: &str, (dir, whose): (&Path, &str), me: &Login, owner: Option<&str>) -> Answer {
     match (method, parts) {
-        (Method::Get, ["library"]) => match core::read_library(dir) {
+        (Method::Get, ["library"]) => match hako.store.library(whose, dir) {
             Ok(None) => Answer::none(),
-            Ok(Some(l)) => Answer::json(json!({ "text": l.text, "note": l.note, "seen": format!("{:016x}", l.seen) })),
+            Ok(Some(l)) => told(&l),
             Err(e) => Answer::text(500, e),
         },
-        (Method::Get, ["library", "seen"]) => match core::library_seen(dir) {
+        (Method::Get, ["library", "seen"]) => match hako.store.seen(whose, dir) {
             Ok(None) => Answer::none(),
             Ok(Some(seen)) => Answer::json(json!({ "seen": format!("{seen:016x}") })),
             Err(e) => Answer::text(500, e),
         },
-        (Method::Put, ["library"]) => save_library(hako, request, dir, me, owner),
+        (Method::Put, ["library"]) => save_library(hako, request, (dir, whose), me, owner),
         (Method::Get, ["covers"]) => Answer::json(json!(core::covers(dir))),
         (Method::Get, ["covers", "small"]) => Answer::json(json!(core::small_covers(dir))),
         (Method::Get, ["covers", "small", name]) => file(core::small_path(dir, name), name),
@@ -808,12 +847,12 @@ fn library(hako: &Hakobune, request: &mut Request, method: &Method, parts: &[&st
     }
 }
 
-/// Saves the library. The page sends the fingerprint of what it last read or wrote as X-Hakobune-Seen. When library.json
-/// changed since (another device, the desktop app on the same folder), nothing is saved: the answer is 409 with the
+/// Saves the library. The page sends the fingerprint of what it last read or wrote as X-Hakobune-Seen. When it
+/// changed since (another device), nothing is saved: the answer is 409 with the
 /// library as it is now, for the page to combine with its own and send again (X-Hakobune-Merge: 1 says it can; a page from
 /// before 0.2.0 gets a sentence to show). X-Hakobune-Keep: 1 keeps the version this save replaces in Backups, for when both
 /// sides had changed the same thing; the answer names it.
-fn save_library(hako: &Hakobune, request: &mut Request, dir: &Path, me: &Login, owner: Option<&str>) -> Answer {
+fn save_library(hako: &Hakobune, request: &mut Request, (dir, whose): (&Path, &str), me: &Login, owner: Option<&str>) -> Answer {
     let seen = header(request, "X-Hakobune-Seen").and_then(|s| u64::from_str_radix(s.trim(), 16).ok());
     let date = header(request, "X-Hakobune-Date").unwrap_or("").to_string();
     let merges = header(request, "X-Hakobune-Merge") == Some("1");
@@ -823,7 +862,7 @@ fn save_library(hako: &Hakobune, request: &mut Request, dir: &Path, me: &Login, 
         Err(a) => return a,
     };
     let text = match String::from_utf8(bytes) {
-        Ok(t) if serde_json::from_str::<serde_json::Value>(&t).is_ok_and(|v| v.is_object()) => t,
+        Ok(t) if store::is_library(&t) => t,
         _ => return Answer::text(400, "that isn't a library"),
     };
     let _one = hako.saving.lock().unwrap_or_else(|p| p.into_inner());
@@ -839,24 +878,17 @@ fn save_library(hako: &Hakobune, request: &mut Request, dir: &Path, me: &Login, 
             Err(no) => return refused(no),
         }
     }
-    match core::library_seen(dir) {
-        Ok(now) if now.is_none() || now == seen => {}
-        Ok(_) if !merges => return Answer::text(409, "The library was changed on another device since this page opened it. Reload the page, then make the change again."),
-        Ok(_) => {
-            return match core::read_library(dir) {
-                Ok(Some(l)) => Answer { status: 409, ..Answer::json(json!({ "text": l.text, "note": l.note, "seen": format!("{:016x}", l.seen) })) },
-                Ok(None) => Answer::text(500, "the library disappeared while it was being saved"),
-                Err(e) => Answer::text(500, e),
-            }
-        }
-        Err(e) => return Answer::text(500, e),
-    }
-    // not telling the core what was seen makes it keep the version it replaces
-    let seen = if keep { None } else { seen };
-    match core::write_library(dir, seen, &text, &date) {
-        Ok(s) => Answer::json(json!({ "other": s.other, "seen": format!("{:016x}", s.seen) })),
+    match hako.store.save(whose, dir, seen, &text, &date, keep) {
+        Ok(Saved::Done { seen, other }) => Answer::json(json!({ "other": other, "seen": format!("{seen:016x}") })),
+        Ok(Saved::Stale(l)) if merges => Answer { status: 409, ..told(&l) },
+        Ok(Saved::Stale(_)) => Answer::text(409, "The library was changed on another device since this page opened it. Reload the page, then make the change again."),
         Err(e) => Answer::text(500, e),
     }
+}
+
+/// A library as the page gets it.
+fn told(l: &core::Library) -> Answer {
+    Answer::json(json!({ "text": l.text, "note": l.note, "seen": format!("{:016x}", l.seen) }))
 }
 
 fn kind_of(name: &str) -> &'static str {
@@ -957,13 +989,9 @@ fn page(path: &str) -> Answer {
 mod tests {
     use super::*;
 
-    fn hako(hosts: &[&str]) -> Hakobune {
-        Hakobune { dir: PathBuf::new(), url: None, oidc: None, passwords: true, apps: Default::default(), proxies: vec![], people: People::open(Path::new("")), hosts: hosts.iter().map(|h| h.to_string()).collect(), saving: Mutex::new(()), games: Default::default() }
-    }
-
     #[test]
     fn only_known_names_are_answered() {
-        let h = hako(&["hakobune.example.com"]);
+        let h = ["hakobune.example.com".to_string()];
         for ok in ["192.168.1.10:8550", "127.0.0.1", "localhost:8550", "[::1]:8550", "hakobune.example.com", "HAKOBUNE.example.com:443"] {
             assert!(host_allowed(&h, Some(ok)), "{ok}");
         }

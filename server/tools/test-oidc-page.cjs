@@ -23,7 +23,7 @@ const until = async (pg, f, ms = 12000) => { for (const end = Date.now() + ms; ;
     // signed out while something is typed: the provider opens next to the page
     await a.evaluate(async () => { settings.close(); lib.games.push({ id: "a", title: "Ico", added: today() }); await persist(); const me = await Server.ask("account"); await fetch("api/v1/account/devices/" + me.browsers.find(x => x.here).id, { method: "DELETE", headers: { "X-Hakobune": "1" } }); lib.games[0].notes = "typed"; await persist(); });
     await a.waitForSelector("#sign[open] .sign-or .btn"); await a.click("#sign .sign-or .btn"); await until(a, () => !$("sign").open && !unsaved, 12000); await a.waitForTimeout(300);
-    ok("signed out while typing: what was typed is saved after coming back", JSON.parse(fs.readFileSync(path.join(data, "library.json"), "utf8")).games[0].notes === "typed" && a.context().pages().length === 1, a.context().pages().length);
+    ok("signed out while typing: what was typed is saved after coming back", JSON.parse(require("./library.cjs")(data)).games[0].notes === "typed" && a.context().pages().length === 1, a.context().pages().length);
 
     const link = await a.evaluate(async () => { const r = await Server.ask("people", { method: "POST", body: '{"name":"Mia"}' }); return Sign.url + "/#invite=" + r.code; });
     p.who = { sub: "2", preferred_username: "someone" }; const n = await open(390, 844); await n.goto(base); await n.waitForSelector("#sign[open] .sign-or .btn"); await shot(n, "o-signin-phone");

@@ -78,7 +78,7 @@ A shared library answers at `/api/v1/shared/<owner's id>/…`, with everything u
 | Request | Answer |
 |---|---|
 | `GET /api/v1/info` | `{"app":"Hakobune","version":"0.19.0","logins":true}`: its version; signed in also `data`, the folder of this library. |
-| `GET /api/v1/library` | `204` when there's no library yet, else `{"text":…,"note":…,"seen":…}`: `text` is library.json as text; `note` is empty, or says why an earlier version was opened (library.json was damaged); `seen` is the library's fingerprint. |
+| `GET /api/v1/library` | `204` when there's no library yet, else `{"text":…,"note":…,"seen":…}`: `text` is the library as JSON; `note` is empty, or says why an earlier version was opened (a `library.json` that was taken in was damaged); `seen` is the library's fingerprint. |
 | `PUT /api/v1/library` | Body: the library as JSON (an object, up to 64 MB). Headers: `X-Hakobune-Seen` (the `seen` you last got), `X-Hakobune-Date` (today, `YYYY-MM-DD`, for the daily backup), `X-Hakobune-Merge: 1` (you can combine, see below) and `X-Hakobune-Keep: 1` (keep the version this save replaces in Backups). Answer: `{"other":…,"seen":…}`; `other` is empty, or names the kept version. |
 | `GET /api/v1/library/seen` | `{"seen":…}`, or `204` when there's no library yet: a quick way to ask whether anything changed. |
 
@@ -87,7 +87,7 @@ the library as it is now, in the form `GET /api/v1/library` gives it, else a sen
 from the version both came from, and send the result with the new `seen`. Hakobune's rules are in `ui/merge.js`; send
 `X-Hakobune-Keep: 1` when your version replaces something the other side had changed too.
 
-The library's format is the desktop app's `library.json`: an object with `version` and one list per tab (`games`,
+The server keeps each title as it was sent, without the spaces between. The library's format is the desktop app's `library.json`: an object with `version` and one list per tab (`games`,
 `consoles`, `movies`, `music`, `books`, `comics`) plus `lists` (your collections).
 
 ## Covers

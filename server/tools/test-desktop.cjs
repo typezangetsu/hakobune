@@ -10,7 +10,7 @@ let failed = 0; const ok = (what, pass, seen) => { console.log(`${pass ? "ok  " 
 const sleep = ms => new Promise(r => setTimeout(r, ms)), read = f => JSON.parse(fs.readFileSync(f, "utf8")), started = new Set();
 const until = async (f, ms = 9000) => { const end = Date.now() + ms; for (;;) { let v; try { v = await f(); } catch (e) { v = false; } if (v || Date.now() > end) return v; await sleep(60); } };
 
-let server = null; const there = path.join(root, "server"), serverLib = () => read(path.join(there, "library.json"));
+let server = null; const there = path.join(root, "server"), library = require("./library.cjs"), serverLib = () => JSON.parse(library(there));
 async function up() { const s = server = spawn(bin, [], { env: { ...process.env, HAKOBUNE_DATA: there, HAKOBUNE_ADDR: `127.0.0.1:${port}` }, stdio: ["ignore", "ignore", "pipe"] }); started.add(s); await new Promise((res, rej) => { s.stderr.on("data", d => /on http/.test(d) && res()); s.on("exit", c => rej(new Error("the server exited " + c))); }); }
 const down = () => new Promise(r => { const s = server; server = null; if (!s) return r(); s.on("exit", r); s.kill("SIGKILL"); });
 
@@ -129,7 +129,7 @@ const titles = l => l.games.map(i => i.title).sort().join();
     ok("deleted elsewhere: the copy of its cover here goes too", titles(B.lib()) === "Ico,Rez" && await until(() => !B.cover(c3)));
 
     // the server's folder was lost: it gets everything again instead of emptying the computers
-    await down(); for (const f of fs.readdirSync(there)) if (f !== "accounts.json") fs.rmSync(path.join(there, f), { recursive: true }); await up(); s = await A.now();
+    await down(); for (const f of fs.readdirSync(there)) if (!/^(accounts\.json|hakobune\.db)$/.test(f)) fs.rmSync(path.join(there, f), { recursive: true }); { const db = new (require("node:sqlite").DatabaseSync)(path.join(there, "hakobune.db")); db.exec("DELETE FROM items; DELETE FROM parts; DELETE FROM libraries"); db.close(); } await up(); s = await A.now();
     ok("an emptied server is filled again", s[0] === "ok" && titles(serverLib()) === "Ico,Rez" && there_(c1) && titles(A.lib()) === "Ico,Rez", s);
     await B.now(); ok("the other computer loses nothing by it", titles(B.lib()) === "Ico,Rez", titles(B.lib()));
 
@@ -156,7 +156,7 @@ const titles = l => l.games.map(i => i.title).sort().join();
     await B.ev(() => Sync.disconnect()); await B.ev(async () => { lib.games = lib.games.slice(0, 1); lib.movies = []; await persist(); }); const kept = fs.readdirSync(path.join(there, "Backups")).length;
     s = await B.connect("mine"); ok("Use this computer's: the server's is replaced, and kept in its Backups", s[0] === "ok" && serverLib().games.length === 1 && serverLib().movies.length === 0 && fs.readdirSync(path.join(there, "Backups")).length > kept, [s, titles(serverLib())]);
     await A.now(); ok("the other computer follows", A.lib().games.length === 1, titles(A.lib()));
-    ok("Leo's library is untouched by all this", !fs.existsSync(path.join(there, "people")) || fs.readdirSync(path.join(there, "people")).every(d => !fs.existsSync(path.join(there, "people", d, "library.json"))));
+    ok("Leo's library is untouched by all this", library(there, "leo") === null);
     ok("no errors in the pages", errors.length === 0, errors);
     await A.close(); await B.close();
   } catch (e) { ok("the test ran to its end", false, String(e.stack || e)); }

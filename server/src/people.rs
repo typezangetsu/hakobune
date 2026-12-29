@@ -1,29 +1,28 @@
-//! Who may use this server: accounts, passwords, signed-in browsers, tokens and invites. Everything is in accounts.json
-//! in the data folder, readable by the server only. Passwords are kept as Argon2id; cookies, tokens and invites as SHA-256 of
-//! a random 256-bit secret, so nobody can sign in with what the file holds. It isn't part of backups or exports.
+//! Who may use this server: accounts, passwords, signed-in browsers, tokens and invites. Everything is in the database
+//! (store.rs), which only the server can read. Passwords are kept as Argon2id; cookies, tokens and invites as SHA-256 of
+//! a random 256-bit secret, so nobody can sign in with what the database holds. It isn't part of backups or exports.
 
+use crate::store::{self, Store};
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use ring::{digest, rand::{SecureRandom, SystemRandom}};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::{
     collections::HashMap,
     fs,
-    io::Write,
     path::{Path, PathBuf},
-    sync::{Mutex, MutexGuard, OnceLock},
+    sync::{Arc, Mutex, MutexGuard, OnceLock},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-const FILE: &str = "accounts.json";
 const DAY: u64 = 86_400;
 /// A browser that hasn't been here for this long signs in again.
 const SESSION: u64 = 30 * DAY;
 const INVITE: u64 = 7 * DAY;
 pub const SHORTEST: usize = 8;
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 pub struct Person {
     pub id: String,
     pub name: String,
@@ -45,21 +44,21 @@ impl Person {
     }
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Deserialize)]
 pub struct Session {
     pub id: String,
-    hash: String,
-    person: String,
+    pub hash: String,
+    pub person: String,
     pub agent: String,
     pub made: u64,
     pub seen: u64,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Deserialize)]
 pub struct Token {
     pub id: String,
-    hash: String,
-    person: String,
+    pub hash: String,
+    pub person: String,
     pub name: String,
     /// made by the desktop app's Connect, not by hand
     #[serde(default)]
@@ -68,19 +67,19 @@ pub struct Token {
     pub seen: u64,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
-struct Invite {
-    hash: String,
-    person: String,
-    until: u64,
+#[derive(Clone, PartialEq, Deserialize)]
+pub struct Invite {
+    pub hash: String,
+    pub person: String,
+    pub until: u64,
 }
 
 /// A library somebody else may open: whose, who may, and whether they may change it.
-#[derive(Clone, Serialize, Deserialize)]
-struct Share {
-    owner: String,
-    person: String,
-    edit: bool,
+#[derive(Clone, PartialEq, Deserialize)]
+pub struct Share {
+    pub owner: String,
+    pub person: String,
+    pub edit: bool,
 }
 
 /// One side of a share, as the other side sees it.
@@ -91,18 +90,18 @@ pub struct Shared {
     pub edit: bool,
 }
 
-#[derive(Clone, Default, Serialize, Deserialize)]
-struct Book {
-    version: u32,
-    people: Vec<Person>,
+/// All accounts. It's read from accounts.json once, where a server from before the database left one.
+#[derive(Clone, Default, PartialEq, Deserialize)]
+pub struct Book {
+    pub people: Vec<Person>,
     #[serde(default)]
-    sessions: Vec<Session>,
+    pub sessions: Vec<Session>,
     #[serde(default)]
-    tokens: Vec<Token>,
+    pub tokens: Vec<Token>,
     #[serde(default)]
-    invites: Vec<Invite>,
+    pub invites: Vec<Invite>,
     #[serde(default)]
-    shares: Vec<Share>,
+    pub shares: Vec<Share>,
 }
 
 /// What a request proved: whose it is, and by what.
@@ -123,18 +122,19 @@ pub enum No {
     Said(String),
     /// too many wrong passwords: seconds to wait
     Wait(u64),
-    /// accounts.json can't be read or written
+    /// the database can't be read or written
     Broken(String),
 }
 fn said<T>(s: &str) -> Result<T, No> {
     Err(No::Said(s.into()))
 }
 
-/// The accounts as last read, and the file's time and size then.
-type Held = (Book, Option<(SystemTime, u64)>);
+/// The accounts as last read, and the database's stamp then.
+type Held = (Book, Option<i64>);
 
 pub struct People {
     data: PathBuf,
+    store: Arc<Store>,
     book: Mutex<Held>,
     tries: Mutex<HashMap<String, (u32, Instant)>>,
     /// one password at a time: each takes 19 MB and a good part of a second on a small machine
@@ -252,65 +252,34 @@ impl Book {
 }
 
 impl People {
-    pub fn open(data: &Path) -> People {
-        People { data: data.into(), book: Default::default(), tries: Default::default(), hashing: Mutex::new(()) }
+    pub fn new(data: &Path, store: Arc<Store>) -> People {
+        People { data: data.into(), store, book: Default::default(), tries: Default::default(), hashing: Mutex::new(()) }
     }
 
-    fn stamp(&self) -> Option<(SystemTime, u64)> {
-        let m = fs::metadata(self.data.join(FILE)).ok()?;
-        Some((m.modified().ok()?, m.len()))
-    }
-
-    /// The accounts as they are now; read again when the file changed (hakobune-server reset-password on the server). A file that
-    /// is there but can't be read, or was there and is gone, is an error and never "no accounts yet": that would offer
-    /// the library to whoever comes first.
+    /// The accounts as they are now; read again when another program changed them (hakobune-server reset-password on the
+    /// server). A problem is an error and never "no accounts yet": that would offer the library to whoever comes first.
     fn book(&self) -> Result<MutexGuard<'_, Held>, No> {
         let mut held = hold(&self.book);
-        let stamp = self.stamp();
-        if stamp.is_none() || stamp != held.1 {
-            match fs::read(self.data.join(FILE)) {
-                Ok(b) => {
-                    let book: Book = serde_json::from_slice(&b).map_err(|e| No::Broken(format!("{FILE} is damaged: {e}")))?;
-                    if book.version != 1 {
-                        return Err(No::Broken(format!("{FILE} comes from a newer version")));
-                    }
-                    if book.people.is_empty() {
-                        return Err(No::Broken(format!("{FILE} holds no accounts")));
-                    }
-                    *held = (book, stamp);
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound && held.0.people.is_empty() => *held = Default::default(),
-                Err(e) => return Err(No::Broken(format!("{FILE}: {e}"))),
-            }
+        let stamp = Some(self.store.stamp().map_err(No::Broken)?);
+        if stamp != held.1 {
+            *held = (self.store.book().map_err(No::Broken)?, stamp);
         }
         Ok(held)
     }
 
-    /// Changes the accounts and writes them. The lock file keeps the server and `hakobune-server reset-password` apart.
+    /// Changes the accounts and writes them.
     fn change<T>(&self, f: impl FnOnce(&mut Book) -> Result<T, No>) -> Result<T, No> {
-        let broken = |e: std::io::Error| No::Broken(format!("{FILE} can't be saved: {e}"));
-        let lock = private(&self.data.join("accounts.lock")).map_err(broken)?;
-        lock.lock().map_err(broken)?;
-        let mut held = self.book()?;
-        let mut book = held.0.clone();
-        let out = f(&mut book)?;
-        book.version = 1;
-        book.tidy();
-        let tmp = self.data.join("accounts.json.tmp");
-        let _ = fs::remove_file(&tmp);
-        let mut file = private(&tmp).map_err(broken)?;
-        file.write_all(serde_json::to_string_pretty(&book).map_err(|e| No::Broken(e.to_string()))?.as_bytes()).and_then(|_| file.sync_all()).map_err(broken)?;
-        drop(file);
-        // `hakobune-server reset-password` run as root mustn't leave a file the server can't read
-        #[cfg(unix)]
-        if let Ok(m) = fs::metadata(&self.data) {
-            use std::os::unix::fs::{chown, MetadataExt};
-            for f in [&tmp, &self.data.join("accounts.lock")] {
-                let _ = chown(f, Some(m.uid()), Some(m.gid()));
-            }
-        }
-        fs::rename(&tmp, self.data.join(FILE)).map_err(broken)?;
-        *held = (book, self.stamp());
+        self.change_with(|b, _| f(b))
+    }
+    fn change_with<T>(&self, f: impl FnOnce(&mut Book, &store::Change) -> Result<T, No>) -> Result<T, No> {
+        let mut held = hold(&self.book);
+        let (out, book) = self.store.change(No::Broken, |b, tx| {
+            let out = f(b, tx)?;
+            b.tidy();
+            Ok(out)
+        })?;
+        // the stamp may be from before somebody else's change, which is in this book already: at worst it's read once more
+        held.0 = book;
         Ok(out)
     }
 
@@ -642,6 +611,11 @@ impl People {
         })
     }
 
+    /// The account with this name, for commands on the server itself.
+    pub fn named(&self, name: &str) -> Result<Person, No> {
+        self.book()?.0.people.iter().find(|p| same(&p.name, name)).cloned().ok_or_else(|| No::Said(format!("There's no account called {name}.")))
+    }
+
     pub fn invited(&self, code: &str) -> Result<Person, No> {
         self.book()?.0.invited(code)
     }
@@ -670,19 +644,27 @@ impl People {
         })
     }
 
-    /// The account goes; its library stays on the server, set aside as people/removed-<id>.
+    /// The account goes; its library stays on the server, set aside as people/removed-<id> with the titles in library.json.
     pub fn remove(&self, me: &str, person: &str) -> Result<(), No> {
         let (dir, aside) = (self.data.join("people").join(person), self.data.join("people").join(format!("removed-{person}")));
         let mut moved = false;
-        let done = self.change(|b| {
+        let file = dir.join("library.json");
+        let mut written = false;
+        let done = self.change_with(|b, tx| {
             if person == me {
                 return said("You can't remove your own account.");
             }
             if b.person_mut(person)?.first {
                 return said("The first account can't be removed: its library is the server's own data folder.");
             }
+            let no = |e: std::io::Error| No::Broken(format!("the library can't be set aside: {e}"));
+            if let Some(text) = store::take_out(tx, person).map_err(No::Broken)? {
+                fs::create_dir_all(&dir).map_err(no)?;
+                written = true;
+                fs::write(&file, text).map_err(no)?;
+            }
             if dir.exists() {
-                fs::rename(&dir, &aside).map_err(|e| No::Broken(format!("the library can't be set aside: {e}")))?;
+                fs::rename(&dir, &aside).map_err(no)?;
                 moved = true;
             }
             b.people.retain(|p| p.id != person);
@@ -696,14 +678,17 @@ impl People {
         if done.is_err() && moved {
             let _ = fs::rename(&aside, &dir);
         }
+        if done.is_err() && written {
+            let _ = fs::remove_file(&file);
+        }
         done
     }
 }
 
-/// A file only the server's own user may read.
-fn private(path: &Path) -> std::io::Result<fs::File> {
+/// A file only the server's own user may read, made when it isn't there yet.
+pub fn private(path: &Path) -> std::io::Result<fs::File> {
     let mut o = fs::OpenOptions::new();
-    o.create(true).truncate(true).write(true);
+    o.create(true).truncate(false).write(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
     o.open(path)
@@ -719,44 +704,72 @@ mod tests {
         d
     }
     const PW: &str = "correct horse";
+    fn open(d: &Path) -> People {
+        People::new(d, Arc::new(Store::open(d).unwrap()))
+    }
 
     #[test]
     fn the_first_account_is_the_admin_and_there_is_only_one_first() {
         let d = place("first");
-        let p = People::open(&d);
+        let p = open(&d);
         assert!(p.none_yet().unwrap());
         assert!(p.first("ann", "short", "").is_err() && p.first(" ", PW, "").is_err());
         let s = p.first(" Ann ", PW, "Firefox").unwrap();
         let l = p.login(Some(&s), None).unwrap().unwrap();
         assert!(l.person.admin && l.person.first && l.person.name == "Ann" && l.person.dir(&d) == d);
         assert!(p.first("bob", PW, "").is_err() && !p.none_yet().unwrap());
-        let file = fs::read_to_string(d.join(FILE)).unwrap();
-        assert!(!file.contains(PW) && !file.contains(&s) && file.contains("$argon2id$"));
+        let file = fs::read(d.join("hakobune.db")).unwrap();
+        let has = |t: &str| file.windows(t.len()).any(|w| w == t.as_bytes());
+        assert!(!has(PW) && !has(&s) && has("$argon2id$"));
         #[cfg(unix)]
-        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&fs::metadata(d.join(FILE)).unwrap().permissions()) & 0o777, 0o600);
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&fs::metadata(d.join("hakobune.db")).unwrap().permissions()) & 0o777, 0o600);
         // opened again it's the same
-        assert!(People::open(&d).login(Some(&s), None).unwrap().is_some());
-        fs::remove_dir_all(d).unwrap();
+        assert!(open(&d).login(Some(&s), None).unwrap().is_some());
+        let _ = fs::remove_dir_all(d); // Windows keeps an open database
     }
 
     #[test]
     fn a_damaged_or_missing_file_is_never_an_empty_one() {
         let d = place("damaged");
-        let p = People::open(&d);
-        p.first("ann", PW, "").unwrap();
-        fs::remove_file(d.join(FILE)).unwrap();
-        assert!(matches!(p.none_yet(), Err(No::Broken(_))) && p.first("eve", PW, "").is_err());
-        for bad in ["", "{", "{\"version\":1,\"people\":[]}", "{\"version\":9,\"people\":[]}"] {
-            fs::write(d.join(FILE), bad).unwrap();
-            assert!(matches!(People::open(&d).none_yet(), Err(No::Broken(_))), "{bad}");
+        open(&d).first("ann", PW, "").unwrap();
+        // the database is gone, the note says there were accounts
+        fs::remove_file(d.join("hakobune.db")).unwrap();
+        assert!(Store::open(&d).is_err() && Store::open(&d).is_err());
+        for bad in ["", "{", "{\"version\":1,\"people\":[]}", "{\"version\":9,\"people\":[]}", "{\"version\":1}"] {
+            fs::write(d.join("accounts.json"), bad).unwrap();
+            assert!(Store::open(&d).is_err(), "{bad}");
+            assert_eq!(fs::read_to_string(d.join("accounts.json")).unwrap(), bad);
         }
-        fs::remove_dir_all(d).unwrap();
+        let _ = fs::remove_dir_all(d); // Windows keeps an open database
+    }
+
+    #[test]
+    fn accounts_from_before_the_database_are_taken_in() {
+        let d = place("before");
+        let (hash, t) = (hashed(PW).unwrap(), now());
+        let old = serde_json::json!({ "version": 1, "people": [
+            { "id": "a", "name": "ann", "admin": true, "first": true, "password": hash, "made": 1 },
+            { "id": "b", "name": "bob", "admin": false, "oidc": ["https://auth.example", "7"], "made": 2 }],
+            "sessions": [{ "id": "s", "hash": sha("cookie"), "person": "a", "agent": "Firefox", "made": t, "seen": t }],
+            "tokens": [{ "id": "t", "hash": sha("token"), "person": "b", "name": "pc", "made": t, "seen": t }],
+            "shares": [{ "owner": "a", "person": "b", "edit": true }] });
+        fs::write(d.join("accounts.json"), old.to_string()).unwrap();
+        for _ in 0..2 {
+            let p = open(&d);
+            assert!(p.sign_in("ann", PW, "x", "").is_ok() && p.oidc(&("https://auth.example".into(), "7".into()), "", false, "").unwrap().is_some());
+            assert!(p.login(Some("cookie"), None).unwrap().unwrap().person.first && p.login(None, Some("token")).unwrap().unwrap().person.id == "b");
+            assert!(p.shared("a", "b").unwrap().unwrap().1);
+            // a server from before the database reads this as "from a newer version" and lets nobody in
+            let note: serde_json::Value = serde_json::from_slice(&fs::read(d.join("accounts.json")).unwrap()).unwrap();
+            assert!(note["version"] == 2 && !note.to_string().contains("argon2"));
+        }
+        let _ = fs::remove_dir_all(d); // Windows keeps an open database
     }
 
     #[test]
     fn wrong_passwords_wait_longer_and_names_are_not_told() {
         let d = place("wrong");
-        let p = People::open(&d);
+        let p = open(&d);
         p.first("ann", PW, "").unwrap();
         let wrong = p.sign_in("ann", "nope", "a", "").unwrap_err();
         assert_eq!(wrong, p.sign_in("nobody", "nope", "b", "").unwrap_err());
@@ -767,13 +780,13 @@ mod tests {
         assert!(matches!(p.sign_in("ann", PW, "a", ""), Err(No::Wait(_))));
         // from somewhere else the right password still works
         assert!(p.sign_in("ann", PW, "c", "").is_ok());
-        fs::remove_dir_all(d).unwrap();
+        let _ = fs::remove_dir_all(d); // Windows keeps an open database
     }
 
     #[test]
     fn an_invite_works_once_and_signs_the_rest_out() {
         let d = place("invite");
-        let p = People::open(&d);
+        let p = open(&d);
         let ann = p.first("ann", PW, "").unwrap();
         let (bob, code) = p.add("Bob", false).unwrap();
         assert!(p.add("bob", false).is_err() && p.sign_in("bob", "", "x", "").is_err());
@@ -788,13 +801,13 @@ mod tests {
         p.accept(&again, "third password", "").unwrap();
         assert!(p.login(Some(&s), None).unwrap().is_none() && p.login(None, Some(&t)).unwrap().is_none());
         assert!(p.login(Some(&ann), None).unwrap().is_some());
-        fs::remove_dir_all(d).unwrap();
+        let _ = fs::remove_dir_all(d); // Windows keeps an open database
     }
 
     #[test]
     fn a_new_password_signs_the_other_devices_out() {
         let d = place("new");
-        let p = People::open(&d);
+        let p = open(&d);
         let a = p.first("ann", PW, "").unwrap();
         let b = p.sign_in("ann", PW, "x", "").unwrap();
         let l = p.login(Some(&a), None).unwrap().unwrap();
@@ -803,38 +816,39 @@ mod tests {
         p.new_password(&l, PW, "a new password", "x").unwrap();
         let on = |c, t| p.login(c, t).unwrap().is_some();
         assert!(on(Some(a.as_str()), None) && !on(Some(b.as_str()), None) && on(None, Some(app.as_str())) && !on(None, Some(pc.as_str())));
-        fs::remove_dir_all(d).unwrap();
+        let _ = fs::remove_dir_all(d); // Windows keeps an open database
     }
 
     #[test]
     fn people_are_removed_but_their_library_stays() {
         let d = place("remove");
-        let p = People::open(&d);
+        let p = open(&d);
         let a = p.first("ann", PW, "").unwrap();
         let ann = p.login(Some(&a), None).unwrap().unwrap().person.id;
         let (bob, code) = p.add("bob", true).unwrap();
         assert!(p.set_admin(&ann, false).is_err(), "bob is an admin too, but can't sign in yet");
         let s = p.accept(&code, PW, "").unwrap();
-        let dir = d.join("people").join(&bob);
-        fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join("library.json"), "{}").unwrap();
+        let (dir, aside) = (d.join("people").join(&bob), d.join("people").join(format!("removed-{bob}")));
+        fs::create_dir_all(dir.join("covers")).unwrap();
+        p.store.replace(&bob, &dir, "{\"games\":[{\"id\":\"a\"}]}").unwrap();
         assert!(p.remove(&ann, &ann).is_err() && p.remove(&bob, &ann).is_err());
         p.set_admin(&bob, false).unwrap();
         assert!(p.set_admin(&ann, false).is_err());
-        // the accounts can't be saved: account and library both stay
-        fs::create_dir(d.join("accounts.json.tmp")).unwrap();
-        assert!(p.remove(&ann, &bob).is_err() && dir.join("library.json").exists() && p.login(Some(&s), None).unwrap().is_some());
-        fs::remove_dir(d.join("accounts.json.tmp")).unwrap();
+        // the library can't be set aside: account and library both stay
+        fs::create_dir_all(aside.join("covers")).unwrap();
+        assert!(p.remove(&ann, &bob).is_err() && dir.join("covers").exists() && !dir.join("library.json").exists());
+        assert!(p.login(Some(&s), None).unwrap().is_some() && p.store.library(&bob, &dir).unwrap().unwrap().text.contains("\"a\""));
+        fs::remove_dir_all(&aside).unwrap();
         p.remove(&ann, &bob).unwrap();
-        assert!(p.login(Some(&s), None).unwrap().is_none());
-        assert!(d.join("people").join(format!("removed-{bob}")).join("library.json").exists() && !dir.exists());
-        fs::remove_dir_all(d).unwrap();
+        assert!(p.login(Some(&s), None).unwrap().is_none() && p.store.library(&bob, &dir).unwrap().is_none() && !dir.exists());
+        assert_eq!(fs::read_to_string(aside.join("library.json")).unwrap(), "{\"games\":[{\"id\":\"a\"}]}");
+        let _ = fs::remove_dir_all(d); // Windows keeps an open database
     }
 
     #[test]
     fn a_library_is_shared_one_way_and_ends_with_the_account() {
         let d = place("share");
-        let p = People::open(&d);
+        let p = open(&d);
         let a = p.first("ann", PW, "").unwrap();
         let ann = p.login(Some(&a), None).unwrap().unwrap().person.id;
         let (bob, _) = p.add("bob", false).unwrap();
@@ -852,12 +866,12 @@ mod tests {
         p.share(&bob, "ann", true).unwrap();
         p.remove(&ann, &bob).unwrap();
         assert!(p.shares(&ann).unwrap() == (vec![], vec![]));
-        fs::remove_dir_all(d).unwrap();
+        let _ = fs::remove_dir_all(d); // Windows keeps an open database
     }
 
     #[test]
     fn a_login_at_the_provider_belongs_to_one_account() {
-        let p = People::open(&place("oidc"));
+        let p = open(&place("oidc"));
         let at = |s: &str| ("https://auth.example".to_string(), s.to_string());
         let who = |s: Option<String>| p.login(s.as_deref(), None).unwrap().unwrap().person;
         let ann = who(p.oidc(&at("1"), "ann", false, "").unwrap());
@@ -884,11 +898,11 @@ mod tests {
     #[test]
     fn a_reset_from_the_command_line_is_noticed() {
         let d = place("reset");
-        let server = People::open(&d);
+        let server = open(&d);
         server.first("ann", PW, "").unwrap();
-        let code = People::open(&d).invite_by_name("ANN").unwrap();
+        let code = open(&d).invite_by_name("ANN").unwrap();
         assert_eq!(server.invited(&code).unwrap().name, "ann");
-        assert!(People::open(&d).invite_by_name("eve").is_err());
-        fs::remove_dir_all(d).unwrap();
+        assert!(open(&d).invite_by_name("eve").is_err());
+        let _ = fs::remove_dir_all(d); // Windows keeps an open database
     }
 }

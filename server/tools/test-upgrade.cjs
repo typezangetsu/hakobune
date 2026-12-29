@@ -5,6 +5,7 @@ const bin = process.argv[2], was = path.join(__dirname, "hitsu-0.3.0"), data = f
 let failed = 0; const ok = (what, pass, seen) => { console.log(`${pass ? "ok  " : "FAIL"} ${what}${pass ? "" : " " + JSON.stringify(seen)}`); if (!pass) failed++; };
 const ask = async (method, p, { body, cookie, token, headers = {} } = {}) => { const r = await fetch(`http://127.0.0.1:${port}/api/v1/${p}`, { method, body: body && JSON.stringify(body), headers: { "X-Hakobune": "1", ...(cookie ? { Cookie: cookie } : {}), ...(token ? { Authorization: "Bearer " + token } : {}), ...headers } }), b = Buffer.from(await r.arrayBuffer()); return { status: r.status, bytes: b, text: b.toString(), cookie: (r.headers.get("set-cookie") || "").split(";")[0] }; };
 const titles = r => JSON.parse(JSON.parse(r.text).text).games.map(g => g.title).join();
+const library = require("./library.cjs");
 (async () => {
   fs.cpSync(was, data, { recursive: true }); const token = fs.readFileSync(path.join(was, "token.txt"), "utf8");
   const old = spawnSync(bin, [], { env: { ...process.env, HITSU_DATA: data, HITSU_OIDC_ISSUER: "https://a.example" }, timeout: 3000 });
@@ -20,6 +21,7 @@ const titles = r => JSON.parse(JSON.parse(r.text).text).games.map(g => g.title).
     ok("ann is still the admin", (await ask("GET", "people", ann)).status === 200 && (await ask("GET", "people", bob)).status === 403);
     ok("a token from before still works", token.startsWith("hitsu_") && titles(await ask("GET", "library", { token })) === "Ico");
     ok("a wrong password doesn't", (await ask("POST", "session", { body: { name: "ann", password: "bobs password" } })).status !== 204);
+    ok("accounts and libraries are in the database, the old library is in Backups", /"version":2/.test(fs.readFileSync(path.join(data, "accounts.json"), "utf8")) && !fs.existsSync(path.join(data, "library.json")) && fs.readdirSync(path.join(data, "Backups")).some(f => f.startsWith("library-before-database-")) && [null, "bob"].every(n => library(data, n)));
     const app = await ask("PUT", "library", { token, body: { version: 2, games: [] }, headers: { "X-Hakobune": "0", "X-Hitsu": "1" } });
     ok("an app from before is told to update, and changes nothing", app.status === 403 && /0\.19\.0 or newer/.test(app.text) && titles(await ask("GET", "library", ann)) === "Ico", app.text);
   } finally { clearTimeout(stop); server.removeAllListeners("exit"); server.kill(); fs.rmSync(data, { recursive: true, force: true }); }

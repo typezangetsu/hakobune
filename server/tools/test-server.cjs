@@ -10,6 +10,7 @@ const ok = (what, pass, seen) => { console.log(`${pass ? "ok  " : "FAIL"} ${what
 
 // waits for something in the page. Playwright's own waitForFunction needs eval, which the page's rules (CSP) forbid.
 const until = async (pg, f, ms = 12000) => { for (const end = Date.now() + ms; ;) { try { if (await pg.evaluate(f)) return; } catch (e) { if (!/navigation|destroyed|not defined/.test(String(e))) throw e; } if (Date.now() > end) throw new Error("waited in vain for " + f); await new Promise(r => setTimeout(r, 60)); } };
+const library = require("./library.cjs");
 (async () => {
   const server = spawn(bin, [], { env: { ...process.env, HAKOBUNE_DATA: data, HAKOBUNE_ADDR: `127.0.0.1:${port}` }, stdio: ["ignore", "ignore", "pipe"] });
   const stop = setTimeout(() => server.kill(), 120000);
@@ -63,7 +64,7 @@ const until = async (pg, f, ms = 12000) => { for (const end = Date.now() + ms; ;
       const bytes = new Uint8Array(await (await new Promise(r => c.toBlob(r, "image/png"))).arrayBuffer()); bytes.ext = "png";
       await setCover(item, bytes); ui.view = "grid"; render(); await persist();
     });
-    const disk = JSON.parse(fs.readFileSync(path.join(data, "library.json"), "utf8")), cover = disk.games[0]?.cover;
+    const disk = JSON.parse(library(data)), cover = disk.games[0]?.cover;
     ok("the library is saved in the server's data folder", disk.games.length === 1 && disk.games[0].title === "Ico", disk);
     ok("the cover is saved in the server's covers folder", !!cover && fs.existsSync(path.join(data, "covers", cover)), cover);
     await p.waitForTimeout(1500);
@@ -77,7 +78,7 @@ const until = async (pg, f, ms = 12000) => { for (const end = Date.now() + ms; ;
 
     // a second browser saves in between: both sets of changes stay, and there's nothing to keep in Backups
     const q = await open(), others = () => { try { return fs.readdirSync(path.join(data, "Backups")).filter(f => f.startsWith("library-other-")); } catch (e) { return []; } };
-    const onDisk = () => JSON.parse(fs.readFileSync(path.join(data, "library.json"), "utf8"));
+    const onDisk = () => JSON.parse(library(data));
     await q.evaluate(async () => { lib.games[0].notes = "from the second browser"; lib.games.push({ id: "b", title: "Rez", added: today() }); await persist(); });
     await ev(async () => { window.mine = lib.games[0]; lib.games[0].rating = 5; await persist(); });
     ok("only a server without a library shows the welcome page", welcomed.join() === "true,false", welcomed);
@@ -128,11 +129,11 @@ const until = async (pg, f, ms = 12000) => { for (const end = Date.now() + ms; ;
     ok("and goes out when the server is back", onDisk().games[0].region === "PAL" && await ev(() => !unsaved), onDisk().games[0]);
 
     // the API: a page from before 0.2.0 is told in a sentence, and nothing is lost
-    const jar = (await p.context().cookies()).map(c => `${c.name}=${c.value}`).join("; "), put = (headers, body) => fetch(url + "api/v1/library", { method: "PUT", body, headers: { "X-Hakobune": "1", Cookie: jar, ...headers } }), before = fs.readFileSync(path.join(data, "library.json"), "utf8");
+    const jar = (await p.context().cookies()).map(c => `${c.name}=${c.value}`).join("; "), put = (headers, body) => fetch(url + "api/v1/library", { method: "PUT", body, headers: { "X-Hakobune": "1", Cookie: jar, ...headers } }), before = library(data);
     const old = await put({ "X-Hakobune-Seen": "0000000000000001" }, '{"games":[]}'), none = await put({}, '{"games":[]}'), fresh = await put({ "X-Hakobune-Merge": "1" }, '{"games":[]}');
     ok("an outdated save is refused", old.status === 409 && none.status === 409 && /Reload the page/.test(await old.text()), [old.status, none.status]);
     ok("with the library as it is now, for a page that combines", fresh.status === 409 && (await fresh.json()).text === before);
-    ok("a refused save changes nothing", fs.readFileSync(path.join(data, "library.json"), "utf8") === before);
+    ok("a refused save changes nothing", library(data) === before);
 
     // signed out while something is being typed: it asks, keeps the change, and saves it afterwards
     await ev(async () => { const a = await Server.ask("account"); await fetch("api/v1/account/devices/" + a.browsers.find(x => x.here).id, { method: "DELETE", headers: { "X-Hakobune": "1" } }); lib.games[0].notes = "typed while signed out"; await persist(); });
@@ -160,7 +161,7 @@ const until = async (pg, f, ms = 12000) => { for (const end = Date.now() + ms; ;
     ok("a CSV export arrives as a download", got?.suggestedFilename() === "hakobune-test.csv", got?.suggestedFilename());
 
     // an update from a server without accounts: after making the first one the library is there, without the welcome page
-    server.kill(); await new Promise(r => server.once("exit", r)); fs.rmSync(path.join(data, "accounts.json"));
+    server.kill(); await new Promise(r => server.once("exit", r)); fs.writeFileSync(path.join(data, "library.json"), library(data)); for (const f of ["accounts.json", "hakobune.db"]) fs.rmSync(path.join(data, f));
     const later = spawn(bin, [], { env: { ...process.env, HAKOBUNE_DATA: data, HAKOBUNE_ADDR: `127.0.0.1:${port}` }, stdio: ["ignore", "ignore", "pipe"] }); await new Promise(r => later.stderr.once("data", r));
     const u = await (await b.newContext()).newPage(); await u.route(/^https:/, r => r.abort()); await u.goto(url); await u.waitForTimeout(500); await u.fill("[name=username]", "ann"); await u.fill("[name=password]", "anns password"); await u.fill("[name=again]", "anns password"); await u.keyboard.press("Enter"); await until(u, () => typeof lib !== "undefined" && lib.games.length > 0, 15000); await u.waitForTimeout(300);
     ok("a library from before accounts belongs to the first one", await u.evaluate(() => lib.games.length > 0 && !$("welcome").open && !$("sign").open && !$("main").inert)); later.kill(); await new Promise(r => later.once("exit", r));

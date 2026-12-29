@@ -262,6 +262,7 @@ dependencies = [
  "hakobune-core",
  "include_dir",
  "ring",
+ "rusqlite",
  "serde",
  "serde_json",
  "tiny_http",
