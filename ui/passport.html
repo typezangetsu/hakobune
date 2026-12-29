@@ -11,7 +11,7 @@
 <style>
   :root { --bg: #f6f6f7; --ink: #1c1c1e; --ink2: #62626a; --line: #dcdce0; --bad: #a12626; --ok: #1a7f37; font: 16px/1.5 system-ui, sans-serif; }
   @media (prefers-color-scheme: dark) { :root { --bg: #121214; --ink: #ececee; --ink2: #a2a2aa; --line: #2e2e33; --bad: #ff8d85; --ok: #5fd38a; } }
-  body { margin: 0; background: var(--bg); color: var(--ink); } main { max-width: 58rem; margin: 0 auto; padding: clamp(1rem, 5vw, 3rem); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 2rem 3rem; align-items: start; }
+  body { margin: 0; background: var(--bg); color: var(--ink); } .top .holo { min-height: 60vh; } main { max-width: 58rem; margin: 0 auto; padding: clamp(1rem, 5vw, 3rem); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 2rem 3rem; align-items: start; }
   .big { display: grid; place-items: center; } .big img { max-width: 100%; max-height: 70vh; border-radius: .25rem; } .small { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: 1rem; } .small button { width: 4rem; height: 4rem; padding: 0; border: 1px solid var(--line); border-radius: .25rem; overflow: hidden; background: none; cursor: pointer; } .small img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .kind, .from { margin: 0; font-size: .875rem; color: var(--ink2); } .from { margin-top: 2rem; } h1 { margin: .25rem 0 1.5rem; font-size: 1.875rem; line-height: 1.2; overflow-wrap: anywhere; } h2 { margin: 0 0 .5rem; font-size: 1rem; }
   ul { margin: 0 0 1.5rem; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; } li::before { margin-right: .375rem; } .there::before { content: "✓"; color: var(--ok); } .missing::before { content: "✕"; color: var(--bad); } .missing { color: var(--ink2); }
@@ -19,8 +19,11 @@
 </style>
 </head>
 <body>
+<div class="top"></div>
 <main><p class="none">Loading…</p></main>
 <script src="item.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="holo.js"></script>
 <script src="passport.js"></script>
 </body>
 </html>
