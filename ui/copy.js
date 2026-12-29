@@ -12,7 +12,7 @@ function partsEl(item, form) {
     });
     if (tab === "games" && (form || sealed)) { const b = h("button", { type: "button", className: "part-chip seal", dataset: { part: "sealed" }, textContent: "Sealed", onclick: () => change(() => Parts.seal(tab, item, !sealed), "sealed") }); b.setAttribute("aria-pressed", String(sealed)); chips.push(b); }
     const more = form ? h("input", { placeholder: "Add a part, such as a map", maxLength: 30, autocomplete: "off" }) : "";
-    if (more) { more.setAttribute("aria-label", "Add a part"); more.addEventListener("keydown", e => { if (e.isComposing || e.key !== "Enter") return; e.preventDefault(); const k = Parts.find(tab, item, more.value); if (k) change(() => Parts.set(tab, item, k, true)); }); more.addEventListener("change", () => { const k = Parts.find(tab, item, more.value); if (k) { more.value = ""; Parts.set(tab, item, k, true); delete item.example; if (lib[tab].includes(item)) { persist(); render(); } draw(); } }); }
+    if (more) { more.setAttribute("aria-label", "Add a part"); more.addEventListener("keydown", e => { if (e.isComposing || e.key !== "Enter") return; e.preventDefault(); const k = Parts.find(tab, item, more.value); more.value = ""; if (k) change(() => Parts.set(tab, item, k, true)); }); more.addEventListener("change", () => { const k = Parts.find(tab, item, more.value); if (k) { more.value = ""; Parts.set(tab, item, k, true); delete item.example; if (lib[tab].includes(item)) { persist(); render(); } draw(); } }); }
     box.replaceChildren(h("span", { className: "parts-t" }, "What's included", h("small", { textContent: item.completeness || "" })), h("div", { className: "part-chips", role: "group", ariaLabel: "What's included" }, ...chips), more);
   }
   draw(); return box;
@@ -72,4 +72,33 @@ const Past = (() => {
   }
   async function remove() { const was = at(), gone = [...new Set([...(was?.photos || []), ...fresh])]; if (was) { item.history = item.history.filter(e => e !== was); if (!item.history.length) delete item.history; } await done("Removed from the history", gone); }
   return { el, open };
+})();
+
+/* ---------- the passport: a card to print, and with a server a page of its own that a link and a QR code open ---------- */
+const PassportDlg = (() => {
+  let item = null, tab = "", card = null, turn = 0;
+  const P = id => $("passport-" + id), base = () => H ? location.origin + location.pathname.replace(/[^/]*$/, "") : Sync.on ? Sync.url + "/" : "", link = () => item.passport && base() ? `${base()}passport.html#${item.passport}` : "";
+  const picture = async () => { const buf = item.cover && await Store.getCover(item.cover).catch(() => null); if (!buf) return null; const u = URL.createObjectURL(new Blob([buf])), img = new Image(); try { img.src = u; await img.decode(); return img; } catch (e) { return null; } finally { setTimeout(() => URL.revokeObjectURL(u), 1000); } };
+  async function draw() {
+    const mine = ++turn, on = !!item.passport, l = link(), can = !!base(); P("on").hidden = !can; P("on").textContent = on ? "Turn the link off" : "Make a link"; P("link").hidden = P("copy").hidden = !l; P("link").value = l;
+    P("say").textContent = !can ? "Shows the pictures, details and what's included. Connected to a Hakobune server, it can also have a link and a QR code." : on ? `Anybody with this link or the QR code can see this title and its pictures, without signing in. Never the price, dates, people, notes or history. It opens for whoever can reach ${new URL(base()).host}.` : "A link and a QR code open a page with this title, its pictures, details and what's included, without signing in. Never the price, dates, people, notes or history.";
+    const img = await picture(); if (mine !== turn) return; card = Passport.card(tab, item, img, l); card.setAttribute("role", "img"); card.setAttribute("aria-label", `The passport of ${item.title}`); P("card").replaceChildren(card);
+  }
+  const bytes = async () => new Uint8Array(await (await new Promise(r => card.toBlob(r, "image/png"))).arrayBuffer());
+  async function flip() {
+    const i = item, b = P("on"); b.disabled = true;
+    try {
+      if (!i.passport && T) { const v = (await T.core.invoke("server", { what: "check", with: { url: Sync.url } })).version.split(".").map(Number); if (v[0] === 0 && v[1] < 22) { toast("The server needs Hakobune 0.22.0 or newer for this", true); return; } }
+      if (i.passport) delete i.passport; else i.passport = Passport.code(); delete i.example;
+      await persist(); if (unsaved && !T) return; if (T) { await Sync.now(); if (Sync.kind !== "ok") toast("Saved here. The server gets it when it can be reached again.", true); } render(); if (item === i) await draw();
+    } catch (e) { toast(String(e.message || e), true); } finally { b.disabled = false; }
+  }
+  function wire() {
+    if (wire.done) return; wire.done = true; P("on").addEventListener("click", flip);
+    P("copy").addEventListener("click", async () => { try { await navigator.clipboard.writeText(P("link").value); toast("Link copied"); } catch (e) { P("link").select(); toast("Press Ctrl+C to copy the link"); } });
+    P("save").addEventListener("click", async () => { if (card) try { toast(`Saved to ${await Store.exportBytes(`passport-${(item.title || "item").normalize("NFKD").replace(/[^\w]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).toLowerCase() || "item"}.png`, await bytes())}`); } catch (e) { toast("Couldn't save: " + (e.message || e), true); } });
+    P("print").addEventListener("click", async () => { if (!card) return; const img = new Image(); img.id = "print-card"; img.src = card.toDataURL("image/png"); await img.decode().catch(() => {}); document.body.append(img); document.documentElement.classList.add("printing"); const end = () => { document.documentElement.classList.remove("printing"); img.remove(); }; addEventListener("afterprint", end, { once: true }); print(); });
+    $("passport").addEventListener("close", () => { item = card = null; turn++; P("card").replaceChildren(); });
+  }
+  return { open(i) { wire(); flushEdit(); item = i; tab = ui.col; P("title").textContent = `Passport of ${i.title}`; $("passport").showModal(); draw(); } };
 })();

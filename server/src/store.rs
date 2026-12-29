@@ -28,7 +28,7 @@ use std::{
 
 const FILE: &str = "hakobune.db";
 const BEFORE: &str = "accounts.json";
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 /// How many saves back a device may be and still get only what changed since.
 const KEPT: i64 = 500;
 /// What accounts.json says once the accounts are in the database. Older servers refuse it as "from a newer version".
@@ -62,6 +62,22 @@ CREATE TABLE gone (
   person TEXT NOT NULL, part TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL,
   PRIMARY KEY (person, part, id));
 ";
+
+/// Since version 2: titles with a page of their own for anybody who has its code.
+const PASSPORTS: &str = "
+CREATE TABLE passports (code TEXT PRIMARY KEY, person TEXT NOT NULL, part TEXT NOT NULL, id TEXT NOT NULL);
+CREATE INDEX passports_of ON passports (person, part, id);
+";
+
+/// What a title holds for its owner alone: nobody who opens a shared library is sent it, or can change it.
+const PRIVATE: [&str; 2] = ["history", "passport"];
+
+/// Whom a library is read or saved for.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Reader {
+    Owner,
+    Guest,
+}
 
 /// A change that is under way.
 pub type Change<'a> = Transaction<'a>;
@@ -155,7 +171,11 @@ impl Store {
         let tx = begin(&mut db)?;
         match tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).map_err(sql)? {
             0 => {
-                tx.execute_batch(TABLES).map_err(sql)?;
+                tx.execute_batch(TABLES).and_then(|_| tx.execute_batch(PASSPORTS)).map_err(sql)?;
+                tx.pragma_update(None, "user_version", VERSION).map_err(sql)?;
+            }
+            1 => {
+                tx.execute_batch(PASSPORTS).map_err(sql)?;
                 tx.pragma_update(None, "user_version", VERSION).map_err(sql)?;
             }
             VERSION => {}
@@ -246,24 +266,31 @@ impl Store {
         seen(&db, person)
     }
 
-    pub fn library(&self, person: &str, dir: &Path) -> Result<Option<core::Library>, String> {
+    pub fn library(&self, person: &str, dir: &Path, who: Reader) -> Result<Option<core::Library>, String> {
         let mut db = hold(&self.db);
         take_in(&mut db, person, dir)?;
         let tx = db.transaction().map_err(sql)?;
-        read(&tx, person)
+        read(&tx, person, who)
+    }
+
+    /// The title that has this passport: the account it belongs to, the tab it is in, and the title.
+    pub fn passport(&self, code: &str) -> Result<Option<(String, String, String)>, String> {
+        let db = hold(&self.db);
+        let q = "SELECT i.person, i.part, i.data FROM passports p JOIN items i ON i.person = p.person AND i.part = p.part AND i.id = p.id WHERE p.code = ?1";
+        db.query_row(q, [code], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional().map_err(sql)
     }
 
     /// What changed since the version `was` stands for.
-    pub fn news(&self, person: &str, dir: &Path, was: Option<u64>) -> Result<Option<News>, String> {
+    pub fn news(&self, person: &str, dir: &Path, was: Option<u64>, who: Reader) -> Result<Option<News>, String> {
         let mut db = hold(&self.db);
         take_in(&mut db, person, dir)?;
         let tx = db.transaction().map_err(sql)?;
-        news(&tx, person, was)
+        news(&tx, person, was, who)
     }
 
     /// Saves a library when it's still the one `was` stands for (or there is none). Only what changed is written. The first
     /// save of a day keeps the version before in Backups; `keep` keeps it there in any case, and its name is returned.
-    pub fn save(&self, person: &str, dir: &Path, was: Option<u64>, new: New, date: &str, keep: bool) -> Result<Saved, String> {
+    pub fn save(&self, person: &str, dir: &Path, was: Option<u64>, new: New, date: &str, keep: bool, who: Reader) -> Result<Saved, String> {
         let whole = if let New::Whole(text) = new { Some(Parts::of(text)?) } else { None };
         let mut db = hold(&self.db);
         take_in(&mut db, person, dir)?;
@@ -271,7 +298,7 @@ impl Store {
         let now = seen(&tx, person)?;
         let mut other = String::new();
         if now.is_some() && now != was {
-            return news(&tx, person, was)?.map(Saved::Stale).ok_or_else(|| "the library disappeared while it was being saved".into());
+            return news(&tx, person, was, who)?.map(Saved::Stale).ok_or_else(|| "the library disappeared while it was being saved".into());
         }
         let new = match (whole, new) {
             (Some(p), _) => p,
@@ -281,6 +308,7 @@ impl Store {
             },
             _ => return Ok(Saved::Unfit),
         };
+        let new = if who == Reader::Guest { new.with_private(parts(&tx, person)?)? } else { new };
         if now.is_some() {
             let before = || parts(&tx, person).map(|p| p.text().into_bytes());
             if keep {
@@ -296,7 +324,7 @@ impl Store {
     /// Puts another library in the place of somebody's, for `hakobune-server import`. The one before is kept in Backups.
     pub fn replace(&self, person: &str, dir: &Path, text: &str) -> Result<String, String> {
         let now = self.seen(person, dir)?;
-        match self.save(person, dir, now, New::Whole(text), "", true)? {
+        match self.save(person, dir, now, New::Whole(text), "", true, Reader::Owner)? {
             Saved::Done { other, .. } => Ok(other),
             _ => Err("somebody saved this library at the same moment. Try again".into()),
         }
@@ -310,8 +338,8 @@ pub fn is_library(text: &str) -> bool {
 
 /// Takes somebody's library out of the database, as text, when their account goes.
 pub fn take_out(tx: &Transaction, person: &str) -> Result<Option<String>, String> {
-    let text = read(tx, person)?.map(|l| l.text);
-    for table in ["items", "parts", "libraries", "saves", "gone"] {
+    let text = read(tx, person, Reader::Owner)?.map(|l| l.text);
+    for table in ["items", "parts", "libraries", "saves", "gone", "passports"] {
         tx.execute(&format!("DELETE FROM {table} WHERE person = ?1"), [person]).map_err(sql)?;
     }
     Ok(text)
@@ -340,10 +368,12 @@ fn seen(db: &Connection, person: &str) -> Result<Option<u64>, String> {
     s.map(|s| u64::from_str_radix(&s, 16).map_err(|e| format!("{FILE}: {e}"))).transpose()
 }
 
-fn read(db: &Connection, person: &str) -> Result<Option<core::Library>, String> {
+fn read(db: &Connection, person: &str, who: Reader) -> Result<Option<core::Library>, String> {
     let note: Option<String> = db.query_row("SELECT note FROM libraries WHERE person = ?1", [person], |r| r.get(0)).optional().map_err(sql)?;
     let (Some(note), Some(seen)) = (note, seen(db, person)?) else { return Ok(None) };
-    Ok(Some(core::Library { text: parts(db, person)?.text(), note, seen }))
+    let all = parts(db, person)?;
+    let all = if who == Reader::Guest { all.without_private() } else { all };
+    Ok(Some(core::Library { text: all.text(), note, seen }))
 }
 
 /// A row of parts.
@@ -387,21 +417,24 @@ fn parts(db: &Connection, person: &str) -> Result<Parts, String> {
 }
 
 /// What changed since the save that left the library as `was`; everything, when that save isn't known here.
-fn news(db: &Connection, person: &str, was: Option<u64>) -> Result<Option<News>, String> {
+fn news(db: &Connection, person: &str, was: Option<u64>, who: Reader) -> Result<Option<News>, String> {
     let since: Option<i64> = match was {
         Some(w) => db.query_row("SELECT max(rev) FROM saves WHERE person = ?1 AND seen = ?2", params![person, format!("{w:016x}")], |r| r.get(0)).map_err(sql)?,
         None => None,
     };
-    let (Some(since), Some(seen)) = (since, seen(db, person)?) else { return Ok(read(db, person)?.map(News::All)) };
+    let (Some(since), Some(seen)) = (since, seen(db, person)?) else { return Ok(read(db, person, who)?.map(News::All)) };
     let run = |q: &str| -> rusqlite::Result<Vec<(String, String, String)>> { db.prepare_cached(q)?.query_map(params![person, since], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect() };
-    let new = run("SELECT part, id, data FROM items WHERE person = ?1 AND rev > ?2").map_err(sql)?;
+    let mut new = run("SELECT part, id, data FROM items WHERE person = ?1 AND rev > ?2").map_err(sql)?;
+    if who == Reader::Guest {
+        new.iter_mut().for_each(|n| n.2 = hide(&n.2));
+    }
     let gone = run("SELECT part, id, '' FROM gone WHERE person = ?1 AND rev > ?2").map_err(sql)?;
     let text = |s: &str| serde_json::Value::from(s).to_string();
     let (mut names, mut values, mut lists) = (Vec::new(), Vec::new(), Vec::new());
     for Head { name, listed, value, rev, born } in heads(db, person)? {
         if !listed {
             if rev > since {
-                values.push(format!("{}:{value}", text(&name)));
+                values.push(format!("{}:{}", text(&name), if who == Reader::Guest { hide_all(&value) } else { value }));
             }
         } else {
             let put: HashMap<&str, &str> = new.iter().filter(|n| n.0 == name).map(|n| (n.1.as_str(), n.2.as_str())).collect();
@@ -441,6 +474,7 @@ fn write(tx: &Transaction, person: &str, new: &Parts, note: &str) -> Result<u64,
     let rev_of = |name: &str, listed: bool, value: &str| was(name, listed).filter(|h| h.value == value).map_or(rev, |h| h.rev);
     let born_of = |name: &str, listed: bool| was(name, listed).map_or(rev, |h| h.born);
     let mut run = || -> rusqlite::Result<u64> {
+        let mut changed: Vec<(&str, &str, &str)> = Vec::new();
         let mut put = tx.prepare_cached("INSERT OR REPLACE INTO items (person, part, id, data, rev) VALUES (?1, ?2, ?3, ?4, ?5)")?;
         let mut back = tx.prepare_cached("DELETE FROM gone WHERE person = ?1 AND part = ?2 AND id = ?3")?;
         let mut part = tx.prepare_cached("INSERT INTO parts (person, name, place, listed, value, rev, born) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)")?;
@@ -453,6 +487,7 @@ fn write(tx: &Transaction, person: &str, new: &Parts, note: &str) -> Result<u64,
                         let was = old.remove(&(name.clone(), id.clone()));
                         if was.as_ref() != Some(data) {
                             put.execute(params![person, name, id, data, rev])?;
+                            changed.push((name, id, data));
                         }
                         if was.is_none() {
                             back.execute(params![person, name, id])?;
@@ -468,6 +503,17 @@ fn write(tx: &Transaction, person: &str, new: &Parts, note: &str) -> Result<u64,
         for (name, id) in old.keys() {
             gone.execute(params![person, name, id])?;
             note_gone.execute(params![person, name, id, rev])?;
+        }
+        // the codes last: a title that moved to another tab was just taken out of the one it was in
+        let mut end = tx.prepare_cached("DELETE FROM passports WHERE person = ?1 AND part = ?2 AND id = ?3")?;
+        for (name, id) in old.keys().map(|(n, i)| (n.as_str(), i.as_str())).chain(changed.iter().map(|c| (c.0, c.1))) {
+            end.execute(params![person, name, id])?;
+        }
+        let mut start = tx.prepare_cached("INSERT OR IGNORE INTO passports (code, person, part, id) VALUES (?1, ?2, ?3, ?4)")?;
+        for (name, id, data) in changed {
+            if let Some(code) = passport_in(data) {
+                start.execute(params![code, person, name, id])?;
+            }
         }
         let seen = core::fingerprint(new.text().as_bytes());
         let text = format!("{seen:016x}");
@@ -536,6 +582,36 @@ impl Parts {
         Ok((c.values.is_empty() && c.lists.is_empty()).then_some(Parts(all)))
     }
 
+    fn without_private(self) -> Parts {
+        Parts(self.0.into_iter().map(|(name, part)| (name, match part {
+            Part::Value(v) => Part::Value(hide_all(&v)),
+            Part::List(l) => Part::List(l.into_iter().map(|(id, data)| (id, hide(&data))).collect()),
+        })).collect())
+    }
+
+    /// What a guest saves, with what they weren't shown put back. A loan they ended is added to the history.
+    fn with_private(self, was: Parts) -> Result<Parts, String> {
+        let mut old: HashMap<String, String> = HashMap::new();
+        for (name, part) in was.0 {
+            match part {
+                Part::List(l) => old.extend(l),
+                Part::Value(v) if hide_all(&v) != v => return Err(format!("{name} can only be changed by the owner: it holds something that isn't shown to anybody else")),
+                Part::Value(_) => {}
+            }
+        }
+        Ok(Parts(self.0.into_iter().map(|(name, part)| (name, match part {
+            Part::List(l) => Part::List(l.into_iter().map(|(id, data)| {
+                let data = put_back(data, old.get(&id).map(String::as_str));
+                (id, data)
+            }).collect()),
+            Part::Value(v) => Part::Value(hide_all(&v)),
+        })).collect()))
+    }
+
+    fn take(&mut self, name: &str) -> Option<Part> {
+        self.0.iter().position(|(n, _)| n == name).map(|at| self.0.remove(at).1)
+    }
+
     fn text(&self) -> String {
         let mut out = String::from("{");
         for (n, (name, part)) in self.0.iter().enumerate() {
@@ -561,6 +637,56 @@ impl Parts {
         out.push('}');
         out
     }
+}
+
+/// A title without what only its owner sees. (A backslash: a name can be written with escapes.)
+fn hide(data: &str) -> String {
+    if !data.contains('\\') && !PRIVATE.iter().any(|k| data.contains(k)) {
+        return data.into();
+    }
+    let Ok(mut all) = Parts::of(data) else { return data.into() };
+    let had = PRIVATE.iter().filter(|k| all.take(k).is_some()).count();
+    if had == 0 { data.into() } else { all.text() }
+}
+
+/// The same for a list that is kept in one piece.
+fn hide_all(value: &str) -> String {
+    match serde_json::from_str::<Vec<&RawValue>>(value) {
+        Ok(l) if l.iter().any(|i| i.get().starts_with('{')) => format!("[{}]", l.iter().map(|i| hide(i.get())).collect::<Vec<_>>().join(",")),
+        _ => value.into(),
+    }
+}
+
+/// A title as a guest sends it, with its owner's part of it as it was.
+fn put_back(data: String, was: Option<&str>) -> String {
+    if was == Some(data.as_str()) {
+        return data;
+    }
+    let (Ok(mut new), Ok(mut old)) = (Parts::of(&data), Parts::of(was.unwrap_or("{}"))) else { return data };
+    let sent = new.take("history");
+    new.take("passport");
+    let history = match (old.take("history"), sent) {
+        (Some(Part::List(mut l)), Some(Part::List(more))) => {
+            let have: HashSet<String> = l.iter().map(|e| e.0.clone()).collect();
+            l.extend(more.into_iter().filter(|e| !have.contains(&e.0)));
+            Some(Part::List(l))
+        }
+        (Some(h), _) => Some(h),
+        (None, sent) => sent.filter(|s| matches!(s, Part::List(_))),
+    };
+    new.0.extend(history.map(|h| ("history".into(), h)));
+    new.0.extend(old.take("passport").map(|p| ("passport".into(), p)));
+    new.text()
+}
+
+/// The code of a title's passport, long enough that nobody guesses one.
+fn passport_in(data: &str) -> Option<String> {
+    if !data.contains("passport") {
+        return None;
+    }
+    let item: serde_json::Value = serde_json::from_str(data).ok()?;
+    let code = item["passport"].as_str()?;
+    ((22..=64).contains(&code.len()) && code.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')).then(|| code.into())
 }
 
 impl ListChanges<'_> {
@@ -735,16 +861,16 @@ mod tests {
         let want = "{\"version\":2,\"games\":[{\"id\":\"b\",\"title\":\"a \\\" b \\\\\",\"n\":1.50,\"z\":1,\"a\":2},{\"id\":\"a\",\"title\":\"箱  舟\\u0041\"},{\"title\":\"no id\"},{\"id\":\"a\"},{\"id\":7},{\"id\":\"#2\"}],\"movies\":[],\"odd\":[1,{\"x\":2}],\"lists\":[{\"id\":\"l\"}],\"ui\":{\"b\":[],\"a\":null}}";
         let d = place("same");
         let s = Store::open(&d).unwrap();
-        let seen = done(s.save("p", &d, None, New::Whole(text), "", false).unwrap());
-        let l = s.library("p", &d).unwrap().unwrap();
+        let seen = done(s.save("p", &d, None, New::Whole(text), "", false, Reader::Owner).unwrap());
+        let l = s.library("p", &d, Reader::Owner).unwrap().unwrap();
         assert_eq!(l.text, want);
         assert!(l.seen == seen && seen == core::fingerprint(want.as_bytes()) && s.seen("p", &d).unwrap() == Some(seen));
-        assert_eq!(done(s.save("p", &d, Some(seen), New::Whole(want), "", false).unwrap()), seen, "the same library has the same fingerprint");
+        assert_eq!(done(s.save("p", &d, Some(seen), New::Whole(want), "", false, Reader::Owner).unwrap()), seen, "the same library has the same fingerprint");
         for bad in ["", "[]", "{", "{} x", "\"a\"", "{\"a\":}", "null"] {
-            assert!(s.save("p", &d, Some(seen), New::Whole(bad), "", false).is_err(), "{bad}");
+            assert!(s.save("p", &d, Some(seen), New::Whole(bad), "", false, Reader::Owner).is_err(), "{bad}");
         }
-        assert_eq!(s.library("p", &d).unwrap().unwrap().text, want);
-        assert!(s.library("other", &d.join("other")).unwrap().is_none());
+        assert_eq!(s.library("p", &d, Reader::Owner).unwrap().unwrap().text, want);
+        assert!(s.library("other", &d.join("other"), Reader::Owner).unwrap().is_none());
         let _ = fs::remove_dir_all(d); // Windows keeps an open database
     }
 
@@ -753,19 +879,19 @@ mod tests {
         let d = place("save");
         let s = Store::open(&d).unwrap();
         let lib = |titles: &[(usize, &str)]| format!("{{\"games\":[{}]}}", titles.iter().map(|(i, t)| format!("{{\"id\":\"{i}\",\"title\":\"{t}\"}}")).collect::<Vec<_>>().join(","));
-        let one = done(s.save("p", &d, None, New::Whole(&lib(&[(1, "Ico"), (2, "Rez"), (3, "Okami")])), "2026-12-29", false).unwrap());
+        let one = done(s.save("p", &d, None, New::Whole(&lib(&[(1, "Ico"), (2, "Rez"), (3, "Okami")])), "2026-12-29", false, Reader::Owner).unwrap());
         assert!(backups(&d, "library-").is_empty(), "nothing was there before");
         let written = || hold(&s.db).total_changes();
         let before = written();
         // one changed, one gone, one new, another order: three items and what goes with them, whatever the size
-        let two = done(s.save("p", &d, Some(one), New::Whole(&lib(&[(4, "Journey"), (3, "Okami"), (1, "ICO")])), "2026-12-29", false).unwrap());
+        let two = done(s.save("p", &d, Some(one), New::Whole(&lib(&[(4, "Journey"), (3, "Okami"), (1, "ICO")])), "2026-12-29", false, Reader::Owner).unwrap());
         assert!(written() - before <= 14, "{}", written() - before);
-        assert_eq!(s.library("p", &d).unwrap().unwrap().text, lib(&[(4, "Journey"), (3, "Okami"), (1, "ICO")]));
+        assert_eq!(s.library("p", &d, Reader::Owner).unwrap().unwrap().text, lib(&[(4, "Journey"), (3, "Okami"), (1, "ICO")]));
         assert_eq!(fs::read_to_string(d.join("Backups/library-2026-12-29.json")).unwrap(), lib(&[(1, "Ico"), (2, "Rez"), (3, "Okami")]));
         for old in [Some(one), None] {
-            assert!(matches!(s.save("p", &d, old, New::Whole("{}"), "", false).unwrap(), Saved::Stale(n) if matches!(&n, News::Changes { seen, .. } | News::All(core::Library { seen, .. }) if *seen == two)));
+            assert!(matches!(s.save("p", &d, old, New::Whole("{}"), "", false, Reader::Owner).unwrap(), Saved::Stale(n) if matches!(&n, News::Changes { seen, .. } | News::All(core::Library { seen, .. }) if *seen == two)));
         }
-        let Saved::Done { other, .. } = s.save("p", &d, Some(two), New::Whole("{}"), "2026-12-29", true).unwrap() else { panic!() };
+        let Saved::Done { other, .. } = s.save("p", &d, Some(two), New::Whole("{}"), "2026-12-29", true, Reader::Owner).unwrap() else { panic!() };
         assert_eq!(fs::read_to_string(d.join(other)).unwrap(), lib(&[(4, "Journey"), (3, "Okami"), (1, "ICO")]));
         assert_eq!(hold(&s.db).query_row("SELECT count(*) FROM items", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
         let _ = fs::remove_dir_all(d); // Windows keeps an open database
@@ -776,9 +902,9 @@ mod tests {
         let d = place("changes");
         let s = Store::open(&d).unwrap();
         let start = "{\"version\":2,\"games\":[{\"id\":\"a\",\"t\":1},{\"id\":\"b\"},{\"id\":\"c\"}],\"odd\":[{\"x\":1}],\"lists\":[]}";
-        let one = done(s.save("p", &d, None, New::Whole(start), "", false).unwrap());
-        let text = || s.library("p", &d).unwrap().unwrap().text;
-        let change = |was, c: &str| s.save("p", &d, Some(was), New::Changes(c), "", false);
+        let one = done(s.save("p", &d, None, New::Whole(start), "", false, Reader::Owner).unwrap());
+        let text = || s.library("p", &d, Reader::Owner).unwrap().unwrap().text;
+        let change = |was, c: &str| s.save("p", &d, Some(was), New::Changes(c), "", false, Reader::Owner);
         // one changed, one gone, one new; a value; a part that is new and one that goes
         let two = done(change(one, "{\"names\":[\"version\",\"games\",\"odd\",\"goals\"],\"values\":{\"version\":3,\"goals\":[ {\"id\":\"g\"} ]},\"lists\":{\"games\":{\"put\":[{\"id\":\"d\"},{\"id\": \"a\",\"t\":2}],\"gone\":[\"b\"],\"count\":3}}}").unwrap());
         let now = "{\"version\":3,\"games\":[{\"id\":\"a\",\"t\":2},{\"id\":\"c\"},{\"id\":\"d\"}],\"odd\":[{\"x\":1}],\"goals\":[{\"id\":\"g\"}]}";
@@ -789,21 +915,61 @@ mod tests {
         assert_eq!(text(), last);
         // what a device that has an older version is told brings it to the same library
         for (was, before) in [(one, start), (two, now), (three, last.as_str())] {
-            let Some(News::Changes { text: c, seen }) = s.news("p", &d, Some(was)).unwrap() else { panic!() };
+            let Some(News::Changes { text: c, seen }) = s.news("p", &d, Some(was), Reader::Owner).unwrap() else { panic!() };
             assert!(seen == three && Parts::of(before).unwrap().with(&c).unwrap().unwrap().text() == last, "{c}");
             assert!(was != three || c == "{\"names\":[\"version\",\"games\",\"odd\",\"goals\"],\"values\":{},\"lists\":{}}", "{c}");
         }
-        assert!(matches!(s.news("p", &d, Some(7)).unwrap(), Some(News::All(_))) && matches!(s.news("p", &d, None).unwrap(), Some(News::All(_))));
+        assert!(matches!(s.news("p", &d, Some(7), Reader::Owner).unwrap(), Some(News::All(_))) && matches!(s.news("p", &d, None, Reader::Owner).unwrap(), Some(News::All(_))));
         assert!(matches!(change(one, "{\"names\":[]}").unwrap(), Saved::Stale(News::Changes { .. })));
         // changes for another library, and nonsense: nothing is written
         for unfit in ["{\"names\":[\"nope\"]}", "{\"names\":[],\"values\":{\"x\":1}}", "{\"names\":[\"games\"],\"lists\":{\"games\":{\"count\":4}}}", "{\"names\":[\"games\"],\"lists\":{\"games\":{\"order\":[\"a\",\"a\",\"c\"],\"count\":3}}}", "{\"names\":[\"version\"],\"lists\":{\"version\":{\"count\":0}}}", "{\"names\":[\"games\"],\"lists\":{\"games\":{\"put\":[{\"t\":1}],\"count\":3}}}", "{\"names\":[\"games\",\"games\"]}"] {
             assert_eq!(change(three, unfit).unwrap(), Saved::Unfit, "{unfit}");
         }
         assert!(change(three, "[]").is_err() && change(three, "").is_err() && text() == last);
-        assert_eq!(s.save("new", &d.join("new"), None, New::Changes("{\"names\":[]}"), "", false).unwrap(), Saved::Unfit);
+        assert_eq!(s.save("new", &d.join("new"), None, New::Changes("{\"names\":[]}"), "", false, Reader::Owner).unwrap(), Saved::Unfit);
         // a title that was deleted and comes back isn't told as deleted
         done(change(three, "{\"names\":[\"games\"],\"lists\":{\"games\":{\"put\":[{\"id\":\"b\"}],\"count\":4}}}").unwrap());
-        assert!(matches!(s.news("p", &d, Some(one)).unwrap(), Some(News::Changes { text, .. }) if text.contains("\"gone\":[]")));
+        assert!(matches!(s.news("p", &d, Some(one), Reader::Owner).unwrap(), Some(News::Changes { text, .. }) if text.contains("\"gone\":[]")));
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn what_is_private_stays_with_the_owner() {
+        let d = place("private");
+        let s = Store::open(&d).unwrap();
+        let code = "abcdefghijklmnopqrstuv";
+        let item = format!("{{\"id\":\"a\",\"history\":[{{\"id\":\"1\",\"note\":\"secret\"}}],\"t\":1,\"passport\":\"{code}\"}}");
+        let start = format!("{{\"games\":[{item},{{\"id\":\"b\"}}],\"books\":[]}}");
+        let one = done(s.save("p", &d, None, New::Whole(&start), "", false, Reader::Owner).unwrap());
+        let shown = |who| s.library("p", &d, who).unwrap().unwrap();
+        assert!(shown(Reader::Owner).text == start && shown(Reader::Guest).text == "{\"games\":[{\"id\":\"a\",\"t\":1},{\"id\":\"b\"}],\"books\":[]}" && shown(Reader::Guest).seen == one);
+        assert_eq!(s.passport(code).unwrap().unwrap(), ("p".to_string(), "games".to_string(), item.clone()));
+        // a guest saves everything they have, moves the title to another tab, and ends a loan
+        let two = done(s.save("p", &d, Some(one), New::Whole("{\"games\":[{\"id\":\"b\"}],\"books\":[{\"id\":\"a\",\"t\":2,\"passport\":\"another-one-somebody-made-up\",\"history\":[{\"id\":\"2\"},{\"id\":\"1\",\"note\":\"changed\"}]}]}"), "", false, Reader::Guest).unwrap());
+        let kept = format!("{{\"id\":\"a\",\"t\":2,\"history\":[{{\"id\":\"1\",\"note\":\"secret\"}},{{\"id\":\"2\"}}],\"passport\":\"{code}\"}}");
+        assert_eq!(shown(Reader::Owner).text, format!("{{\"games\":[{{\"id\":\"b\"}}],\"books\":[{kept}]}}"));
+        assert_eq!(s.passport(code).unwrap().unwrap(), ("p".to_string(), "books".to_string(), kept));
+        assert!(s.passport("another-one-somebody-made-up").unwrap().is_none());
+        // changes, both ways
+        let Some(News::Changes { text, .. }) = s.news("p", &d, Some(one), Reader::Guest).unwrap() else { panic!() };
+        assert!(text.contains("\"t\":2") && !text.contains("secret") && !text.contains(code), "{text}");
+        done(s.save("p", &d, Some(two), New::Changes("{\"names\":[\"games\",\"books\"],\"lists\":{\"games\":{\"put\":[{\"id\":\"b\",\"t\":1}],\"count\":1}}}"), "", false, Reader::Guest).unwrap());
+        assert!(shown(Reader::Owner).text.contains("secret") && !shown(Reader::Guest).text.contains("secret"));
+        assert_eq!(hide_all("[{\"\\u0068istory\":1,\"x\":2},{\"history\":2}]"), "[{\"x\":2},{}]");
+        // without its code, or its title, the page is gone
+        s.save("p", &d, Some(shown(Reader::Owner).seen), New::Whole("{\"games\":[]}"), "", false, Reader::Owner).unwrap();
+        assert!(s.passport(code).unwrap().is_none());
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn a_database_from_before_passports_opens() {
+        let d = place("before");
+        drop(Store::open(&d).unwrap());
+        let db = Connection::open(d.join(FILE)).unwrap();
+        db.execute_batch("DROP TABLE passports; PRAGMA user_version = 1").unwrap();
+        drop(db);
+        assert!(Store::open(&d).unwrap().passport("x").unwrap().is_none());
         let _ = fs::remove_dir_all(d);
     }
 
@@ -811,13 +977,13 @@ mod tests {
     fn only_the_latest_saves_are_remembered() {
         let d = place("many");
         let s = Store::open(&d).unwrap();
-        let first = done(s.save("p", &d, None, New::Whole("{\"n\":-1}"), "", false).unwrap());
+        let first = done(s.save("p", &d, None, New::Whole("{\"n\":-1}"), "", false, Reader::Owner).unwrap());
         let mut was = first;
         for n in 0..KEPT {
             let list = if n % 2 == 0 { "{\"id\":\"a\"}" } else { "" };
-            was = done(s.save("p", &d, Some(was), New::Whole(&format!("{{\"n\":{n},\"games\":[{list}]}}")), "", false).unwrap());
+            was = done(s.save("p", &d, Some(was), New::Whole(&format!("{{\"n\":{n},\"games\":[{list}]}}")), "", false, Reader::Owner).unwrap());
         }
-        assert!(matches!(s.news("p", &d, Some(first)).unwrap(), Some(News::All(_))));
+        assert!(matches!(s.news("p", &d, Some(first), Reader::Owner).unwrap(), Some(News::All(_))));
         let count = |t: &str| hold(&s.db).query_row(&format!("SELECT count(*) FROM {t}"), [], |r| r.get::<_, i64>(0)).unwrap();
         assert!(count("saves") == KEPT && count("gone") <= 1);
         let _ = fs::remove_dir_all(d);
@@ -840,15 +1006,15 @@ mod tests {
         fs::create_dir_all(&q).unwrap();
         fs::write(q.join("library.json"), "{\"games\":[").unwrap();
         fs::write(q.join("library.json.bak"), "{\"games\":[]}").unwrap();
-        let l = s.library("q", &q).unwrap().unwrap();
+        let l = s.library("q", &q, Reader::Owner).unwrap().unwrap();
         assert!(l.text == "{\"games\":[]}" && l.note.contains("damaged") && !backups(&q, "library-damaged-").is_empty());
-        s.save("q", &q, Some(l.seen), New::Whole("{}"), "", false).unwrap();
-        assert_eq!(s.library("q", &q).unwrap().unwrap().note, "");
+        s.save("q", &q, Some(l.seen), New::Whole("{}"), "", false, Reader::Owner).unwrap();
+        assert_eq!(s.library("q", &q, Reader::Owner).unwrap().unwrap().note, "");
         // one that can't be read at all stays where it is, and is never "no library yet"
         let r = d.join("people").join("r");
         fs::create_dir_all(&r).unwrap();
         fs::write(r.join("library.json"), "{").unwrap();
-        assert!(s.library("r", &r).is_err() && s.save("r", &r, None, New::Whole("{}"), "", false).is_err() && r.join("library.json").exists());
+        assert!(s.library("r", &r, Reader::Owner).is_err() && s.save("r", &r, None, New::Whole("{}"), "", false, Reader::Owner).is_err() && r.join("library.json").exists());
         let _ = fs::remove_dir_all(d); // Windows keeps an open database
     }
 
@@ -859,7 +1025,7 @@ mod tests {
         assert_eq!(s.replace("p", &d, "{\"games\":[]}").unwrap(), "");
         let kept = s.replace("p", &d, "{}").unwrap();
         assert!(fs::read_to_string(d.join(kept)).unwrap() == "{\"games\":[]}" && s.replace("p", &d, "no").is_err());
-        assert_eq!(s.library("p", &d).unwrap().unwrap().text, "{}");
+        assert_eq!(s.library("p", &d, Reader::Owner).unwrap().unwrap().text, "{}");
         let _ = fs::remove_dir_all(d); // Windows keeps an open database
     }
 

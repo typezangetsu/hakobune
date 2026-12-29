@@ -12,7 +12,7 @@ Design decisions: [DESIGN.md](DESIGN.md). Versions: `tools/version.py X.Y.Z` sta
 | `src-tauri/` | The desktop shell (Rust): window, where the data folder is, packaging |
 | `server/` | The server (Rust): `src/main.rs` the API and the page, `src/people.rs` accounts, `src/oidc.rs` signing in with a provider; `docs/api.md`, `Dockerfile`, `packaging/`, its tests in `tools/`. `vendor/tiny_http` has changes, each marked "Hakobune" |
 | `src-tauri/icons/` | App icons, drawn by `packaging/icon/make.html`, then `npx tauri icon` |
-| `tools/` | `version.py` sets the version; `test-ui.cjs` and `test-library.cjs` check the interface in headless Chromium, `test-merge.cjs` the rules for combining two copies of a library (`ui/merge.js`) |
+| `tools/` | `version.py` sets the version; `test-ui.cjs` and `test-library.cjs` check the interface in headless Chromium, `test-merge.cjs` the rules for combining two copies of a library (`ui/merge.js`), `test-item.cjs` those for what's included and the history (`ui/item.js`) |
 | `.github/workflows/build.yml` | Builds and tests the app and the server for all three systems on every push to `main`; `image.yml` publishes the Docker image with a release |
 
 ## Where the library is

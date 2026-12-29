@@ -67,6 +67,7 @@ jobs:
 
       # the rules for combining two copies of a library
       - run: node tools/test-merge.cjs
+      - run: node tools/test-item.cjs
         if: matrix.name == 'linux'
 
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0

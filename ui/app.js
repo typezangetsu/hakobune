@@ -1569,7 +1569,7 @@ function openPanel(id, isNew) {
 }
 function footButtons(item) {
   const on = (id, yes) => { $(id).hidden = ui.isNew || !yes; };
-  on("got-it", item.wish || item.borrowed); on("sell", isOwned(item)); on("unsell", item.sold); on("lend", isOwned(item) && !isLent(item)); on("returned", onLoan(item)); queueButton(item);
+  on("got-it", item.wish || item.borrowed); on("sell", isOwned(item)); on("unsell", item.sold); on("passport-btn", !item.wish && !item.borrowed && !Visit.id); on("lend", isOwned(item) && !isLent(item)); on("returned", onLoan(item)); queueButton(item);
   $("returned").textContent = item.borrowed ? "I gave it back" : "It's back"; $("returned").title = item.borrowed ? "Takes it out of Hakobune" : "";
 }
 function queueButton(item) {
@@ -3514,6 +3514,7 @@ const Loans = (() => {
   return { open, back, announce };
 })();
 $("lend").addEventListener("click", () => { const i = current(); if (i) Loans.open([i]); });
+$("passport-btn").addEventListener("click", () => { const i = current(); if (i) PassportDlg.open(i); });
 $("returned").addEventListener("click", () => { const i = current(); if (i) Loans.back([i]); });
 $("bulk-lend").addEventListener("click", () => Loans.open(pickedNow()));
 $("bulk-returned").addEventListener("click", () => Loans.back(pickedNow()));

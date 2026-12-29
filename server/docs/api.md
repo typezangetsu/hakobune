@@ -71,6 +71,19 @@ Only with the cookie. Everybody decides about their own library.
 | `DELETE /api/v1/account/shares/from/<id>` | Leaves their library. |
 
 A shared library answers at `/api/v1/shared/<owner's id>/…`, with everything under Library (except `info`) and Covers below.
+Titles come without `history` and `passport`, and pictures whose names start with `history-` aren't there. What is sent for a title
+keeps both as its owner has them; new entries in `history` are added.
+
+## Passports
+
+A title with a `passport` (22 to 64 letters, digits, `-` or `_`, at random) can be read by anybody who has that code, without signing in:
+
+| Request | Answer |
+|---|---|
+| `GET /api/v1/passport/<code>` | `{"tab":"games","item":{…},"pictures":["name"]}`: only what describes the title. No prices, people, dates, notes or history. `404` when no title has that code. |
+| `GET /api/v1/passport/<code>/<name>` | One of those pictures. |
+
+`passport.html#<code>` shows it.
 `403`: it may only be looked at, or a token was used. `410`: it isn't shared, or not any more.
 
 ## Library

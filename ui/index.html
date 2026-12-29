@@ -114,6 +114,7 @@
       <button type="button" class="btn small" id="queue" hidden></button>
       <button type="button" class="btn small" id="lend" hidden>Lend…</button>
       <button type="button" class="btn small" id="returned" hidden></button>
+      <button type="button" class="btn small" id="passport-btn" hidden title="A card and a page about this title, for other people">Passport…</button>
       <button type="button" class="btn small" id="unsell" hidden title="Not sold after all">Back in collection</button>
       <span class="saved" id="saved" aria-live="polite"></span>
       <button type="submit" class="btn primary" id="create">Add</button>
@@ -216,6 +217,15 @@
     <p class="hint warn" id="story-bad" role="alert"></p>
     <div class="row"><button type="button" class="btn small quiet danger" id="story-remove" hidden>Remove</button><span class="grow"></span><button type="button" class="btn small quiet" data-close>Cancel</button><button type="submit" class="btn small primary" id="story-save">Add</button></div>
   </form>
+</dialog>
+<dialog class="scan sale" id="passport" aria-labelledby="passport-title">
+  <div class="scan-card">
+    <h2 id="passport-title"></h2>
+    <div id="passport-card"></div>
+    <p class="hint" id="passport-say"></p>
+    <div class="row"><input id="passport-link" class="grow" readonly aria-label="Link to the passport" hidden><button type="button" class="btn small" id="passport-copy" hidden>Copy</button></div>
+    <div class="row"><button type="button" class="btn small" id="passport-on"></button><span class="grow"></span><button type="button" class="btn small" id="passport-save">Save as picture</button><button type="button" class="btn small" id="passport-print">Print…</button><button type="button" class="btn small quiet" data-close>Close</button></div>
+  </div>
 </dialog>
 <dialog class="scan shot" id="shot" aria-labelledby="shot-title">
   <div class="shot-card">
@@ -379,6 +389,8 @@
 <script src="item.js"></script>
 <script src="merge.js"></script>
 <script src="side.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="passport.js"></script>
 <script src="copy.js"></script>
 <script src="app.js"></script>
 

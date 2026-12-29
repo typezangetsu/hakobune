@@ -30,7 +30,7 @@ use include_dir::{include_dir, Dir};
 use oidc::{For, Oidc};
 use people::{By, Login, No, People};
 use serde_json::{json, Value};
-use store::{New, News, Saved, Store};
+use store::{New, News, Reader, Saved, Store};
 use std::{
     borrow::Cow,
     collections::HashMap,
@@ -162,7 +162,7 @@ fn command(dir: &Path, args: &[String]) -> i32 {
             format!("Open Hakobune in a browser with this at the end of its address, within 7 days:\n\n  /#invite={code}\n\nIt works once. {name} chooses a new password there and is signed out everywhere else.")
         })),
         ["export", name, file] => return said(whose(name).and_then(|(dir, id, store)| {
-            let Some(l) = store.library(&id, &dir).map_err(No::Broken)? else { return Err(No::Said(format!("{name} has no library yet."))) };
+            let Some(l) = store.library(&id, &dir, Reader::Owner).map_err(No::Broken)? else { return Err(No::Said(format!("{name} has no library yet."))) };
             std::fs::write(file, l.text).map_err(|e| No::Said(format!("{file}: {e}")))?;
             Ok(format!("Written to {file}. The pictures are in {}", dir.join("covers").display()))
         })),
@@ -391,6 +391,11 @@ fn answer(hako: &Hakobune, request: &mut Request) -> Answer {
     }
     let method = if method == Method::Head { Method::Get } else { method };
     let parts: Vec<&str> = api.split('/').collect();
+    match (&method, parts.as_slice()) {
+        (Method::Get, ["passport", code]) => return passport(hako, code, None),
+        (Method::Get, ["passport", code, name]) => return passport(hako, code, Some(name)),
+        _ => {}
+    }
     if let Some(a) = open_to_all(hako, request, &method, &parts) {
         return a;
     }
@@ -775,12 +780,54 @@ fn accounts(hako: &Hakobune, request: &mut Request, method: &Method, parts: &[&s
     })
 }
 
+/// How the names of the photos in a history start (ui/copy.js).
+const HISTORY: &str = "history-";
+/// What a passport tells about a title. Nothing else leaves the server without signing in: no prices, people, dates,
+/// notes, history or place.
+const TOLD: [&str; 32] = [
+    "title", "platform", "manufacturer", "model", "edition", "region", "condition", "completeness", "parts", "sleeve", "grade", "year", "developer", "publisher", "genre",
+    "author", "artist", "director", "studio", "series", "number", "season", "kind", "format", "size", "discs", "label", "catno", "country", "language", "storage", "modded",
+];
+
+/// A title's passport, for anybody who has its code: `passport/<code>`, and its pictures at `passport/<code>/<name>`.
+fn passport(hako: &Hakobune, code: &str, picture: Option<&str>) -> Answer {
+    let none = || Answer::text(404, "There's no passport here (any more).").with("Cache-Control", "no-store");
+    let (person, tab, data) = match hako.store.passport(code) {
+        Ok(Some(p)) => p,
+        Ok(None) => return none(),
+        Err(e) => return Answer::text(500, e),
+    };
+    let item: Value = serde_json::from_str(&data).unwrap_or(Value::Null);
+    let private = |n: &str| n.to_ascii_lowercase().starts_with(HISTORY) || item["photoKinds"][n] == "Serial number";
+    let photos = item["photos"].as_array().into_iter().flatten().filter_map(Value::as_str);
+    let pictures: Vec<&str> = item["cover"].as_str().into_iter().chain(photos).filter(|n| !private(n)).collect();
+    if let Some(name) = picture {
+        if !pictures.contains(&name) {
+            return none();
+        }
+        return match hako.people.by_id(&person) {
+            // not kept by the browser: when the passport is turned off, so are its pictures
+            Ok(Some(p)) => Answer { headers: Vec::new(), ..file(core::cover_path(&p.dir(&hako.dir), name), name) }.with("Cache-Control", "no-store").with("Content-Security-Policy", "default-src 'none'; sandbox"),
+            Ok(None) => none(),
+            Err(no) => refused(no),
+        };
+    }
+    let told: serde_json::Map<String, Value> = TOLD.iter().filter_map(|k| item.get(*k).map(|v| (k.to_string(), v.clone()))).collect();
+    Answer::json(json!({ "tab": tab, "item": told, "pictures": pictures })).with("Cache-Control", "no-store")
+}
+
 /// A library and what it's looked up with. `dir` and `whose` are the signed-in person's own folder and id, or those of `owner`,
 /// who shares it.
 #[allow(clippy::too_many_arguments)]
 fn library(hako: &Hakobune, request: &mut Request, method: &Method, parts: &[&str], url: &str, (dir, whose): (&Path, &str), me: &Login, owner: Option<&str>) -> Answer {
+    let who = if owner.is_some() { Reader::Guest } else { Reader::Owner };
+    // the photos in a history are its owner's alone, like the history
+    if owner.is_some() && matches!(parts, ["covers", name] | ["covers", "small", name] if name.to_ascii_lowercase().starts_with(HISTORY)) {
+        return Answer::text(404, "not found");
+    }
+    let seen_by = |names: Vec<String>| names.into_iter().filter(|n| owner.is_none() || !n.to_ascii_lowercase().starts_with(HISTORY)).collect::<Vec<_>>();
     match (method, parts) {
-        (Method::Get, ["library"]) => match hako.store.library(whose, dir) {
+        (Method::Get, ["library"]) => match hako.store.library(whose, dir, who) {
             Ok(None) => Answer::none(),
             Ok(Some(l)) => told(&l),
             Err(e) => Answer::text(500, e),
@@ -791,14 +838,14 @@ fn library(hako: &Hakobune, request: &mut Request, method: &Method, parts: &[&st
             Err(e) => Answer::text(500, e),
         },
         // what changed since the version the asker has, or everything when that one isn't known any more
-        (Method::Get, ["library", "changes"]) => match hako.store.news(whose, dir, query(url, "since").and_then(|s| u64::from_str_radix(&s, 16).ok())) {
+        (Method::Get, ["library", "changes"]) => match hako.store.news(whose, dir, query(url, "since").and_then(|s| u64::from_str_radix(&s, 16).ok()), who) {
             Ok(None) => Answer::none(),
             Ok(Some(n)) => new_to(&n),
             Err(e) => Answer::text(500, e),
         },
         (Method::Put | Method::Patch, ["library"]) => save_library(hako, request, (dir, whose), me, owner),
-        (Method::Get, ["covers"]) => Answer::json(json!(core::covers(dir))),
-        (Method::Get, ["covers", "small"]) => Answer::json(json!(core::small_covers(dir))),
+        (Method::Get, ["covers"]) => Answer::json(json!(seen_by(core::covers(dir)))),
+        (Method::Get, ["covers", "small"]) => Answer::json(json!(seen_by(core::small_covers(dir)))),
         (Method::Get, ["covers", "small", name]) => file(core::small_path(dir, name), name),
         (Method::Put, ["covers", "small", name]) => match body(request, MAX_FILE) {
             Ok(b) => core::put_small(dir, name, &b).map_or_else(failed, |_| Answer::none()),
@@ -860,6 +907,7 @@ fn library(hako: &Hakobune, request: &mut Request, method: &Method, parts: &[&st
 /// since; 422 asks for the whole library instead. X-Hakobune-Keep: 1 keeps the version this save replaces in Backups, for when both
 /// sides had changed the same thing; the answer names it.
 fn save_library(hako: &Hakobune, request: &mut Request, (dir, whose): (&Path, &str), me: &Login, owner: Option<&str>) -> Answer {
+    let who = if owner.is_some() { Reader::Guest } else { Reader::Owner };
     let seen = header(request, "X-Hakobune-Seen").and_then(|s| u64::from_str_radix(s.trim(), 16).ok());
     let date = header(request, "X-Hakobune-Date").unwrap_or("").to_string();
     let merges = header(request, "X-Hakobune-Merge") == Some("1");
@@ -886,11 +934,11 @@ fn save_library(hako: &Hakobune, request: &mut Request, (dir, whose): (&Path, &s
             Err(no) => return refused(no),
         }
     }
-    match hako.store.save(whose, dir, seen, if part { New::Changes(&text) } else { New::Whole(&text) }, &date, keep) {
+    match hako.store.save(whose, dir, seen, if part { New::Changes(&text) } else { New::Whole(&text) }, &date, keep, who) {
         Ok(Saved::Done { seen, other }) => Answer::json(json!({ "other": other, "seen": format!("{seen:016x}") })),
         Ok(Saved::Unfit) => Answer::text(422, "These changes are for another version of the library. Send the whole one."),
         Ok(Saved::Stale(n)) if part => Answer { status: 409, ..new_to(&n) },
-        Ok(Saved::Stale(_)) if merges => match hako.store.library(whose, dir) {
+        Ok(Saved::Stale(_)) if merges => match hako.store.library(whose, dir, who) {
             Ok(Some(l)) => Answer { status: 409, ..told(&l) },
             Ok(None) => Answer::text(500, "the library disappeared while it was being saved"),
             Err(e) => Answer::text(500, e),

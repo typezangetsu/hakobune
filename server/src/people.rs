@@ -616,6 +616,10 @@ impl People {
         self.book()?.0.people.iter().find(|p| same(&p.name, name)).cloned().ok_or_else(|| No::Said(format!("There's no account called {name}.")))
     }
 
+    pub fn by_id(&self, id: &str) -> Result<Option<Person>, No> {
+        Ok(self.book()?.0.people.iter().find(|p| p.id == id).cloned())
+    }
+
     pub fn invited(&self, code: &str) -> Result<Person, No> {
         self.book()?.0.invited(code)
     }
@@ -837,10 +841,10 @@ mod tests {
         // the library can't be set aside: account and library both stay
         fs::create_dir_all(aside.join("covers")).unwrap();
         assert!(p.remove(&ann, &bob).is_err() && dir.join("covers").exists() && !dir.join("library.json").exists());
-        assert!(p.login(Some(&s), None).unwrap().is_some() && p.store.library(&bob, &dir).unwrap().unwrap().text.contains("\"a\""));
+        assert!(p.login(Some(&s), None).unwrap().is_some() && p.store.library(&bob, &dir, crate::store::Reader::Owner).unwrap().unwrap().text.contains("\"a\""));
         fs::remove_dir_all(&aside).unwrap();
         p.remove(&ann, &bob).unwrap();
-        assert!(p.login(Some(&s), None).unwrap().is_none() && p.store.library(&bob, &dir).unwrap().is_none() && !dir.exists());
+        assert!(p.login(Some(&s), None).unwrap().is_none() && p.store.library(&bob, &dir, crate::store::Reader::Owner).unwrap().is_none() && !dir.exists());
         assert_eq!(fs::read_to_string(aside.join("library.json")).unwrap(), "{\"games\":[{\"id\":\"a\"}]}");
         let _ = fs::remove_dir_all(d); // Windows keeps an open database
     }

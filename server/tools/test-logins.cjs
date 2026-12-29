@@ -21,7 +21,9 @@ const library = require("./library.cjs");
   await new Promise((res, rej) => { server.stderr.on("data", d => { log += d; if (/on http/.test(log)) res(); }); server.on("exit", c => rej(new Error("the server exited " + c))); });
   try {
     const src = fs.readFileSync(path.join(__dirname, "../src/main.rs"), "utf8").split("#[cfg(test)]")[0];
-    const open = new Set(["GET info", "GET session", "POST session", "POST session/first", "POST session/invite", "POST session/app", "POST oidc/start", "GET oidc/callback"]);
+    // a passport is for whoever has its code (test-sharing.cjs has what it may show); with any other there is nothing
+    { const got = []; for (const p of ["passport/x.png", "passport/x.png/x.png", "passport/" + "a".repeat(24)]) got.push((await ask("GET", p)).status); ok("no passport without its code", got.every(s => s === 404), got); }
+    const open = new Set(["GET passport/x.png", "GET passport/x.png/x.png", "GET info", "GET session", "POST session", "POST session/first", "POST session/invite", "POST session/app", "POST oidc/start", "GET oidc/callback"]);
     const routes = [...src.matchAll(/\(Method::(\w+), \[([^\]]+)\]/g)].map(m => [m[1].toUpperCase(), m[2].split(",").map(s => s.trim()).map(s => s.startsWith('"') ? s.slice(1, -1) : "x.png").join("/")]);
     routes.push(["DELETE", "session"]);
     const closed = routes.filter(([m, p]) => !open.has(`${m} ${p}`));
