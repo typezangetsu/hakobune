@@ -1586,7 +1586,6 @@ let editTimer = 0, editNow = null;
 // typing is saved a moment after the last key; leaving the panel or the window saves it at once
 function flushEdit() { if (!editNow) return; clearTimeout(editTimer); const run = editNow; editNow = null; run(); }
 addEventListener("blur", flushEdit); addEventListener("pagehide", flushEdit);
-for (const on of ["blur", "focus"]) addEventListener(on, () => document.documentElement.classList.toggle("away", on === "blur"));      // the line under the tab rests
 $("form").addEventListener("input", e => {
   if (e.target.name === "in-list") {
     const item = current(); if (!item) return;
@@ -1804,7 +1803,7 @@ function applyTheme() {
   de.classList.toggle("fx-full", fx && ui.vhs.fx !== "light");
   for (const k of ["noise", "hs", "scan", "stamp"]) de.classList.toggle("fx-" + k, fx && !!ui.vhs[k]);
   $("static-btn").setAttribute("aria-pressed", String(!!ui.vhs.noise)); $("static-btn").title = ui.vhs.noise ? "Turn the static off" : "Turn the static on";
-  Themes.show(); $("vhs-opts").hidden = ui.theme !== "vhs";
+  Glide.set(); Themes.show(); $("vhs-opts").hidden = ui.theme !== "vhs";
   try { T?.window.getCurrentWindow().setTheme(t === "vhs" ? "light" : t); } catch (e) {}
   Footage.set(fx && !!ui.vhs.noise, fx && !!ui.vhs.hs, fx && !!ui.vhs.stamp); Wall.draw(); if (lib) bakeAhead(visible(), vhsLook());
 }
@@ -1929,6 +1928,13 @@ Rules: no @import, no image-set(), no backslash escapes, and url() only with a d
 })();
 /* VHS footage: grain is a small canvas of random greys, redrawn about 20 times a second and stretched over the window,
    so it reads soft like tape noise; the date stamp is a camcorder's, bottom left. Both stop when switched off. */
+/* The colours of the line under the open tab drift there and back in half a minute, a step a second: too small to see, as the two colours are close. It rests while another window is in use. */
+const Glide = (() => {
+  const still = matchMedia("(prefers-reduced-motion: reduce)"), tabs = document.querySelector(".tabs"); let timer = 0;
+  const step = () => { const t = performance.now() / 16000 % 2; tabs.style.setProperty("--glide", (-66.6667 * (t > 1 ? 2 - t : t)).toFixed(2) + "%"); };
+  const set = () => { const go = document.hasFocus() && !document.hidden && !still.matches && ui.theme !== "vhs"; if (go && !timer) timer = setInterval(step, 1000); else if (!go) { clearInterval(timer); timer = 0; } };
+  for (const on of ["blur", "focus"]) addEventListener(on, set); document.addEventListener("visibilitychange", set); still.addEventListener("change", set); return { set };
+})();
 const Footage = (() => {
   const c = $("ft-noise"), g = c.getContext("2d"), img = g.createImageData(c.width, c.height);
   const still = matchMedia("(prefers-reduced-motion: reduce)");

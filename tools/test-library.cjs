@@ -114,6 +114,11 @@ const LISTS = {
   await ev(() => { ui.group.games = "platform"; render(); }); await wait(60); same("groups count all their items", await ev(() => $("list-body").querySelector("tr.group span").textContent), "450"); await ev(() => { ui.group.games = ""; });
   await p.fill("#q", "Game 00"); await wait(80); same("a short result is drawn whole", [(await rows()).length, await ev(() => document.querySelectorAll(".list-size, .list-gap").length)], [10, 0]); await p.fill("#q", ""); await wait(60);
 
+  // the line under the tab moves once a second while the window is in use, and nothing runs when it isn't
+  const glide = () => ev(async () => { const at = () => document.querySelector(".tabs").style.getPropertyValue("--glide"), a = at(); await new Promise(r => setTimeout(r, 1300)); return at() !== a; });
+  await ev(() => { document.hasFocus = () => true; dispatchEvent(new Event("focus")); }); ok("the line under the tab moves", await glide()); await ev(() => { document.hasFocus = () => false; dispatchEvent(new Event("blur")); }); ok("and rests while another window is in use", !await glide());
+  ok("nothing else is animated while the app is left alone", await ev(() => document.getAnimations().filter(a => a.playState === "running").length === 0));
+
   // things that once went wrong
   await p.setViewportSize({ width: 1500, height: 900 }); await ev(() => { ui.side = true; ui.sort = {}; ui.dir = {}; });
   await set([game("a", "One", "NES"), game("b", "Two", "SNES")]); await ev(() => { ui.saved.games = []; filterNow().ticks.platform = ["NES", "SNES"]; render(); }); await p.click('#side .side-row.new:has-text("Save this filter")'); await p.fill("#side .side-name", "Nintendo"); await p.keyboard.press("Enter"); await ev(() => { filterNow().ticks.platform = ["SNES", "NES"]; render(); });

@@ -25,9 +25,9 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
   headers is refused, instead of filling the memory. Removing a person whose account can't be saved puts their library back.
 
 ### Changed
-- The app does nothing while it's left alone: the line under the open tab used to have the window drawn ten times a second.
-- List: with 1,500 titles, searching and sorting take about 20 ms instead of 300 to 500. Only the rows near the window are drawn.
-- Opening another tab in the Grid takes about half as long, and Stats, the filter menu and opening a title are quicker too.
+- The app rests while it's left alone: the line under the open tab used to have the window drawn ten times a second or more.
+- List: with 1,500 titles, searching and sorting take 10 to 20 ms instead of 130 to 500. Only the rows near the window are drawn.
+- Opening another tab in the Grid takes a third to half as long, and Stats, the filter menu and opening a title are quicker too.
 - Server: the interface is compressed once and not for every visit, so pages open sooner. An app connected to a server no longer
   goes through the whole library every half minute when nothing changed.
 
