@@ -1,6 +1,6 @@
 [package]
 name = "hakobune"
-version = "0.21.0"
+version = "0.22.0"
 description = "Hakobune: an ark for the things you own"
 edition = "2021"
 publish = false

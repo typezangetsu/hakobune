@@ -35,7 +35,7 @@ Free, for Windows, macOS and Linux, and as a [server](#server) for every browser
 - Wishlist, lending and borrowing with due dates, and Sold with profit
 - What's included with each game or console: box, manual, inserts, cables, and parts you name yourself
 - A history for every item: bought, finished, lent, repaired, sold, and your own memories. Only you can see it
-- A passport for an item: a card to print, and with a server a page that a link or QR code opens
+- A passport for an item: a trading card in the colour of its rarity, to save or print, and with a server a page that a link or QR code opens
 - Your own photos next to the cover: manual, poster, map, damage…
 - Import from CSV, PriceCharting and GAMEYE; export everything with covers
 - Themes: Hakobune, Washi (light), Sumi, Yoru, Tsubaki and Cyberpunk, or your own CSS theme

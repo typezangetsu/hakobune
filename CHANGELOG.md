@@ -5,15 +5,18 @@ Every change worth knowing, newest first. The app is in **pre-alpha**: anything 
 inside the app (features, views, layout); the last number for fixes and for changes outside the app (installers, texts,
 packaging). Every build handed out has its own version and the git tag `vX.Y.Z`. (Builds up to 0.4.0 were handed out under their dates, showed 0.1.0 inside, and were numbered afterwards.)
 
-## Unreleased (after 0.21.0)
+## Unreleased
+
+## 0.22.0 pre-alpha (2026-12-31)
 
 ### Added
 - What's included: box, manual and inserts for games, and cables and controller for consoles, each there, missing or not known. Other
   parts can be added by name. Completeness is worked out from them; what was set before is kept.
 - History: every item shows when it was bought, finished, lent and sold. Repairs, cleaning and memories can be added, with a date, a
   note, a cost and photos. A loan that ends stays in it. A cost here doesn't count towards what was paid.
-- Passport: a holographic trading card for one item, that turns over and catches the light as you move it, to save as a picture or print as a plain card. With a server it can have a link and a QR code that open a page for
-  anybody, with its pictures, details and what's included. It can be turned off again.
+- Passport: a holographic trading card for one item, that turns over and catches the light as you move it, to save as a picture or
+  print as a plain card. With a server it can have a link and a QR code that open a page for anybody, with its pictures, details and
+  what's included. It can be turned off again.
 - Rarity: a field to set by hand, from Common to Very rare. The passport takes its colour from the condition, what's included and the
   rarity: steel, emerald, sapphire, amethyst, gold, and all the colours for the finest. Never from the value.
 - CSV: columns for what's included and the history.
@@ -21,7 +24,8 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 ### Changed
 - Server: the history and its photos are never sent to people a library is shared with. The server has to be updated for this too.
 
-## 0.21.0 (unreleased)
+### Fixed
+- Panel: the cover no longer flickers when the status or the stars are changed.
 
 ## 0.21.0 pre-alpha (2026-12-30)
 
