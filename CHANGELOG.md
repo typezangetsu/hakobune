@@ -7,6 +7,8 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ## Unreleased
 
+## 0.21.0 pre-alpha (2026-12-30)
+
 ### Changed
 - Server: accounts and libraries are kept in a database (`hakobune.db`, SQLite, built in) instead of JSON files, and a save writes
   only the titles that changed. An update moves everything over by itself and keeps the old library in `Backups`. Going back to an
