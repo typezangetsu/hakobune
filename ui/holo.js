@@ -92,7 +92,7 @@ in vec2 p; out vec2 uv; void main() { uv = vec2(p.x, 1. - p.y); gl_Position = ve
     return x;
   }
   function drawn({ tab, item, img, link }, tint, mark, look = "dark", back = false) {
-    const paper = look === "paper", GROUND = paper ? "#fff" : "#0a0912", SOFT = paper ? "#4b4960" : "#b9b8d0", LABEL = paper ? "#6d6a86" : "#8583a3", TEXT = paper ? "#15131f" : "#eceafa";
+    const paper = look === "paper", GROUND = paper ? "#fff" : "#0a0912", LABEL = paper ? "#6d6a86" : "#8583a3", TEXT = paper ? "#15131f" : "#eceafa";
     const [art, a] = sheet(), [foil, f] = sheet(), both = run => { run(a); run(f); }, L = 48, R = W - 48;
     const fit = (g, t, w) => { if (g.measureText(t).width <= w) return t; while (t && g.measureText(t + "…").width > w) t = t.slice(0, -1); return t.trimEnd() + "…"; }, space = (g, v) => { if ("letterSpacing" in g) g.letterSpacing = v; };
     // where no shader lights it, the colours of the mark run across it
@@ -105,8 +105,9 @@ in vec2 p; out vec2 uv; void main() { uv = vec2(p.x, 1. - p.y); gl_Position = ve
       // the other side: the mark in the eye of a swirl
       f.fillStyle = "#ff0"; f.save(); outline(f, RIM); f.clip(); f.fillRect(0, 0, W, LOW); f.restore(); if (look !== "dark") swirl(a, run, paper ? .55 : .6);
       stamp(W / 2 - 232, EYE - 232, 464); frame();
-      shine(g => { g.textAlign = "center"; g.font = `400 70px ${HEAD}`; g.fillText("HAKOBUNE", W / 2, 1168); g.textAlign = "left"; });
-      a.textAlign = "center"; a.fillStyle = SOFT; a.font = `400 29px ${CAPS}`; space(a, "2px"); a.fillText("An ark for the things you own", W / 2 + 1, 1214); space(a, "0px"); a.textAlign = "left"; return [art, foil];
+      // the name fills the space below the swirl, from edge to edge
+      a.font = `400 100px ${HEAD}`; const big = Math.floor(100 * (W - 2 * L) / a.measureText("HAKOBUNE").width);
+      shine(g => { g.textAlign = "center"; g.font = `400 ${big}px ${HEAD}`; const m = g.measureText("HAKOBUNE"); g.fillText("HAKOBUNE", W / 2, (LOW + H - RIM) / 2 - 14 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); g.textAlign = "left"; }); return [art, foil];
     }
     frame(); const hole = (x, y, w, h, r) => { a.fillStyle = GROUND; f.fillStyle = "#000"; both(g => { round(g, x, y, w, h, r); g.fill(); }); };
     // the title on top: one line, or two small ones when it is very long
