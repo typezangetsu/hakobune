@@ -1,5 +1,5 @@
 /* What's included with a copy, and its history (ui/item.js): node tools/test-item.cjs */
-const { Parts, Story } = require("../ui/item.js"), Merge = require("../ui/merge.js"), assert = require("assert"), eq = assert.deepStrictEqual;
+const { Parts, Rank, Story } = require("../ui/item.js"), Merge = require("../ui/merge.js"), assert = require("assert"), eq = assert.deepStrictEqual;
 let bad = 0, n = 0; const test = (name, f) => { n++; try { f(); console.log("ok  ", name); } catch (e) { bad++; console.log("FAIL", name, e.message.slice(0, 600)); } };
 const g = (completeness, parts) => ({ id: "a", title: "Ico", ...(completeness ? { completeness } : {}), ...(parts ? { parts } : {}) });
 const L = i => ({ version: 2, lists: [], games: i ? [i] : [], consoles: [], movies: [], music: [], books: [], comics: [] });
@@ -28,6 +28,12 @@ test("two devices, two parts: both count", () => { const b = g("Complete in box"
 test("two devices, the same part: mine, and it's told", () => { const b = g("Game and case"), [i, lost] = both(b, with_(b, ["manual", true]), with_(b, ["manual", false])); eq([i.parts.manual, i.completeness, lost], [true, "Complete in box", ["completeness"]]); });
 test("one device doesn't know parts", () => { const b = with_(g("Complete in box"), ["Map", true]), [i] = both(b, with_(b, ["manual", false]), { ...b, completeness: "Game only" }); eq([i.parts, i.completeness], [{ box: false, manual: false, inserts: false, Map: true }, "Game only"]); });
 
+test("the rank of a copy", () => {
+  const r = (condition, completeness, rarity, tab = "games") => Rank.name(tab, { condition, completeness, rarity });
+  eq([r("Fair", "Game only"), r("Good", "Complete in box"), r("Like new", "Complete in box"), r("Good", "Complete in box", "Rare"), r("Like new", "Complete in box", "Rare"), r("Sealed", "Sealed", "Rare")], Rank.NAMES);
+  eq([r(), r("Good", "Sealed"), r("Sealed", "Sealed", "Very rare"), r("Good", "Complete in box", "Common"), r("Good", undefined, "", "books"), r("Near mint (NM)", undefined, undefined, "music"), r("?", "?", "?")], ["Steel", "Amethyst", "Prism", "Emerald", "Emerald", "Sapphire", "Steel"]);
+  eq(Rank.of("games", { condition: "Good", value: 5000, price: 5000 }), Rank.of("games", { condition: "Good" }));
+});
 test("two devices add to one history", () => { const e = id => ({ id, what: "Repaired", on: "2024" }), b = { ...g(), history: [e("1")] }; eq(both(b, { ...b, history: [e("1"), e("2")] }, { ...b, history: [e("3")] })[0].history.map(x => x.id), ["3", "2"]); eq("history" in both(b, g(), b)[0], false); });
 test("two devices change one entry", () => { const e = { id: "1", what: "Repaired", cost: 5, costCur: "EUR" }, b = { ...g(), history: [e] }, [i, lost] = both(b, { ...b, history: [{ ...e, note: "battery" }] }, { ...b, history: [{ ...e, cost: 900, costCur: "JPY" }] }); eq([i.history, lost], [[{ ...e, note: "battery", cost: 900, costCur: "JPY" }], []]); });
 test("the lines of a history", () => {

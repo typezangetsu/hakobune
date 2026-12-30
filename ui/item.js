@@ -51,6 +51,20 @@ const Parts = (() => {
   return { has, of, set, seal, sealed, list, find, say, take, combine };
 })();
 
+/* How special a copy is, for the colours of its passport: from its condition, what's included and how rare its owner says it
+   is. Never from what it's worth: a passport doesn't tell that, by its colour either. */
+const Rank = (() => {
+  const NAMES = ["Steel", "Emerald", "Sapphire", "Amethyst", "Gold", "Prism"], RARITY = ["", "Common", "Uncommon", "Rare", "Very rare"];
+  const FINE = ["Sealed", "New", "Like new", "Mint (M)", "Near mint (NM)"], FAIR = ["Good", "Very good plus (VG+)", "Very good (VG)"];
+  // 0 to 5, an index into NAMES
+  function of(tab, i) {
+    const sealed = i.condition === "Sealed" || i.completeness === "Sealed", state = sealed || FINE.includes(i.condition) ? 2 : FAIR.includes(i.condition) ? 1 : 0;
+    const whole = sealed ? 3 : !Parts.has(tab) ? state : i.completeness === "Complete in box" ? 2 : ["Game and case", "Boxed, missing parts"].includes(i.completeness) ? 1 : 0;
+    const points = state + whole + Math.max(0, RARITY.indexOf(i.rarity || "") - 1); return points < 2 ? 0 : Math.min(5, points - 2 || 1);
+  }
+  return { NAMES, RARITY, of, name: (tab, i) => NAMES[of(tab, i)] };
+})();
+
 /* The history of one copy: item.history holds what was added by hand and loans that ended, [{ id, on, what, who, until, cost,
    costCur, photos, note }]. When it was bought, finished, lent or sold comes from the item's own fields, so each of those
    has one place. on is a day, a month (2024-05) or only a year. It's personal: a server never gives it to anybody but the owner. */
@@ -96,4 +110,4 @@ const Story = (() => {
   }
   return { KINDS, entries, files, lines, ended, date, write, read };
 })();
-if (typeof module === "object") module.exports = { Parts, Story };
+if (typeof module === "object") module.exports = { Parts, Rank, Story };

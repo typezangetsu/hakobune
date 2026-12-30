@@ -3,7 +3,7 @@
    from the server, and by the pass itself (holo.js). The server decides what leaves it (TOLD in server/src/main.rs). */
 const Passport = (() => {
   const ROWS = [["platform", "Platform"], ["manufacturer", "Maker"], ["model", "Model number"], ["author", "Author"], ["artist", "Artist"], ["director", "Director"], ["series", "Series"], ["number", "Number"], ["season", "Season"], ["kind", "Kind"], ["format", "Format"], ["size", "Size"], ["discs", "Discs"], ["edition", "Edition"], ["region", "Region"],
-    ["condition", "Condition"], ["sleeve", "Sleeve condition"], ["grade", "Grade"], ["completeness", "Completeness"], ["storage", "Storage"], ["modded", "Modded"], ["year", "Year"], ["developer", "Developer"], ["studio", "Studio"], ["publisher", "Publisher"], ["label", "Label"], ["catno", "Catalogue number"], ["country", "Country"], ["language", "Language"], ["genre", "Genre"]];
+    ["condition", "Condition"], ["sleeve", "Sleeve condition"], ["grade", "Grade"], ["completeness", "Completeness"], ["rarity", "Rarity"], ["storage", "Storage"], ["modded", "Modded"], ["year", "Year"], ["developer", "Developer"], ["studio", "Studio"], ["publisher", "Publisher"], ["label", "Label"], ["catno", "Catalogue number"], ["country", "Country"], ["language", "Language"], ["genre", "Genre"]];
   const code = () => { const b = crypto.getRandomValues(new Uint8Array(18)); return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_"); };
   const rows = i => ROWS.filter(([k]) => ["string", "number"].includes(typeof i[k]) && i[k] !== "").map(([k, l]) => [l, String(i[k])]);
   const included = (tab, i) => Parts.has(tab) ? Parts.list(tab, i).filter(p => p.state !== undefined) : [];

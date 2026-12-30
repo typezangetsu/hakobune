@@ -784,8 +784,8 @@ fn accounts(hako: &Hakobune, request: &mut Request, method: &Method, parts: &[&s
 const HISTORY: &str = "history-";
 /// What a passport tells about a title. Nothing else leaves the server without signing in: no prices, people, dates,
 /// notes, history or place.
-const TOLD: [&str; 32] = [
-    "title", "platform", "manufacturer", "model", "edition", "region", "condition", "completeness", "parts", "sleeve", "grade", "year", "developer", "publisher", "genre",
+const TOLD: [&str; 33] = [
+    "title", "platform", "manufacturer", "model", "edition", "region", "condition", "completeness", "rarity", "parts", "sleeve", "grade", "year", "developer", "publisher", "genre",
     "author", "artist", "director", "studio", "series", "number", "season", "kind", "format", "size", "discs", "label", "catno", "country", "language", "storage", "modded",
 ];
 

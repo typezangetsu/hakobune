@@ -35,6 +35,7 @@ const COLLECTIONS = {
       { k: "hours", label: "Hours played", type: "number", owned: true },
       { k: "region", label: "Region", options: ["", "PAL", "NTSC-U", "NTSC-J", "Region free"] },
       { k: "condition", label: "Condition", options: CONDITION },
+      { k: "rarity", label: "Rarity", options: Rank.RARITY },
       { k: "completeness", label: "Completeness", options: ["", "Complete in box", "Game and case", "Game only", "Sealed"] },
       { k: "year", label: "Year", type: "number" },
       { k: "developer", label: "Developer" },
@@ -61,6 +62,7 @@ const COLLECTIONS = {
       { k: "region", label: "Region", options: ["", "PAL", "NTSC-U", "NTSC-J", "Region free"] },
       { k: "serial", label: "Serial number" },
       { k: "condition", label: "Condition", options: CONDITION },
+      { k: "rarity", label: "Rarity", options: Rank.RARITY },
       { k: "completeness", label: "Completeness", options: ["", "Complete in box", "Boxed, missing parts", "Console and cables", "Console only"] },
       { k: "modded", label: "Modified", options: ["", "No", "Yes"] },
       { k: "storage", label: "Storage" },
@@ -98,6 +100,7 @@ const COLLECTIONS = {
       { k: "director", label: "Director / creator" },
       { k: "genre", label: "Genre" },
       { k: "condition", label: "Condition", options: CONDITION },
+      { k: "rarity", label: "Rarity", options: Rank.RARITY },
       { k: "barcode", label: "Barcode (UPC / EAN)" },
       { k: "imdbId", label: "IMDb number" },
       { k: "boughtFrom", label: "Bought from", owned: true },
@@ -126,6 +129,7 @@ const COLLECTIONS = {
       { k: "discs", label: "Discs", type: "number" },
       { k: "genre", label: "Genre" },
       { k: "condition", label: "Condition", options: GRADES },
+      { k: "rarity", label: "Rarity", options: Rank.RARITY },
       { k: "sleeve", label: "Sleeve condition", options: GRADES },
       { k: "barcode", label: "Barcode (UPC / EAN)", wide: true },
       { k: "boughtFrom", label: "Bought from", owned: true },
@@ -155,6 +159,7 @@ const COLLECTIONS = {
       { k: "year", label: "Year", type: "number" },
       { k: "isbn", label: "ISBN" },
       { k: "condition", label: "Condition", options: CONDITION },
+      { k: "rarity", label: "Rarity", options: Rank.RARITY },
       { k: "boughtFrom", label: "Bought from", owned: true },
       { k: "boughtOn", label: "Bought on", type: "date", owned: true },
       { k: "price", label: "Price", type: "number", owned: true },
@@ -183,6 +188,7 @@ const COLLECTIONS = {
       { k: "year", label: "Year", type: "number" },
       { k: "pages", label: "Pages", type: "number" },
       { k: "condition", label: "Condition", options: CONDITION },
+      { k: "rarity", label: "Rarity", options: Rank.RARITY },
       { k: "grade", label: "Grade (CGC, CBCS)" },
       { k: "isbn", label: "ISBN" },
       { k: "barcode", label: "Barcode (UPC / EAN)" },
@@ -820,7 +826,7 @@ const statusField = colKey => COLLECTIONS[colKey].fields.find(f => f.k === "stat
 /* Filters: per tab, what's ticked for each field, the lowest rating and the years. Ticks in one field widen it (PS2 or PS3),
    fields narrow each other (and Backlog). Kept until the app closes. */
 const hasRating = colKey => COLLECTIONS[colKey].fields.some(f => f.k === "rating");
-const FACETS = ["status", "platform", "manufacturer", "kind", "format", "size", "genre", "tags", "artist", "label", "series", "publisher", "language", "country", "region", "condition", "sleeve", "completeness", "edition", "modded"];
+const FACETS = ["status", "platform", "manufacturer", "kind", "format", "size", "genre", "tags", "artist", "label", "series", "publisher", "language", "country", "region", "condition", "sleeve", "completeness", "rarity", "edition", "modded"];
 const facetsOf = colKey => COLLECTIONS[colKey].fields.filter(f => FACETS.includes(f.k) && (ui.shelf === "owned" || !f.owned)).sort((a, b) => FACETS.indexOf(a.k) - FACETS.indexOf(b.k)).concat(lib[colKey].some(i => i.photoKinds) ? [{ k: "photoKinds", label: "Photos of" }] : []);
 const filterNow = () => ui.show[ui.col] ||= { ticks: {}, rating: 0, from: "", to: "" };
 const facetValues = (i, k) => { const v = k === "genre" ? String(i.genre || "").split(/\s*[,;/|]\s*/).filter(Boolean) : k === "tags" ? tagsOf(i) : k === "photoKinds" ? [...new Set(Object.values(i.photoKinds || {}))] : i[k] ? [String(i[k])] : []; return v.length ? v : [""]; };   // "": not set
@@ -855,7 +861,7 @@ function withMarks(cover, i, colKey) {           // the same cover element moves
   if (stars || prog || scores.length) cover.append(h("span", { className: "marks" }, h("span", { className: "marks-t" }, stars, prog), scores.length > 0 && h("span", { className: "marks-b" }, ...scores)));
   return cover;
 }
-const GROUPS = ["platform", "manufacturer", "format", "author", "artist", "status", "region", "condition", "completeness", "edition", "genre"], groupsOf = () => COLLECTIONS[ui.col].fields.filter(f => GROUPS.includes(f.k) && (ui.shelf === "owned" || !f.owned)), groupNow = () => groupsOf().find(f => f.k === ui.group[ui.col])?.k || "";
+const GROUPS = ["platform", "manufacturer", "format", "author", "artist", "status", "region", "condition", "completeness", "rarity", "edition", "genre"], groupsOf = () => COLLECTIONS[ui.col].fields.filter(f => GROUPS.includes(f.k) && (ui.shelf === "owned" || !f.owned)), groupNow = () => groupsOf().find(f => f.k === ui.group[ui.col])?.k || "";
 const groupOf = (i, k) => facetValues(i, k)[0];
 const starsText = n => known(n) ? `★ ${n}` : "";
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true }), byName = (a, b) => collator.compare(a, b);      // one for all: localeCompare sets itself up again on every call

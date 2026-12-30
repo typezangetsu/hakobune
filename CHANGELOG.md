@@ -14,6 +14,8 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
   note, a cost and photos. A loan that ends stays in it. A cost here doesn't count towards what was paid.
 - Passport: a holographic trading card for one item, that turns over and catches the light as you move it, to save as a picture or print as a plain card. With a server it can have a link and a QR code that open a page for
   anybody, with its pictures, details and what's included. It can be turned off again.
+- Rarity: a field to set by hand, from Common to Very rare. The passport takes its colour from the condition, what's included and the
+  rarity: steel, emerald, sapphire, amethyst, gold, and all the colours for the finest. Never from the value.
 - CSV: columns for what's included and the history.
 
 ### Changed
