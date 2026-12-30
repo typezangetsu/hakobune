@@ -99,6 +99,12 @@ in vec2 p; out vec2 uv; void main() { uv = vec2(p.x, 1. - p.y); gl_Position = ve
     const run = a.createLinearGradient(0, 0, W, H * .55); ring((paper ? PRINT : INKS)[Rank.of(tab, item)]).forEach((c, k) => run.addColorStop(k / 5, c));
     const shine = run2 => { a.fillStyle = a.strokeStyle = run; f.fillStyle = f.strokeStyle = "#f0f"; both(run2); }, stamp = (x, y, side) => { if (!mark) return; for (const [g, c] of [[a, run], [f, "#f0f"]]) { const [t, k] = [Object.assign(document.createElement("canvas"), { width: side, height: side })].map(c => [c, c.getContext("2d")])[0]; k.imageSmoothingQuality = "high"; k.drawImage(mark, 0, 0, side, side); k.globalCompositeOperation = "source-in"; k.fillStyle = c; k.translate(-x, -y); k.fillRect(x, y, side, side); g.drawImage(t, x, y); } };
     f.fillStyle = "#000"; f.fillRect(0, 0, W, H); a.fillStyle = GROUND; outline(a); a.fill();
+    // the ground isn't empty: fine engraved lines, like currents, in the colour of the rank. They catch some of the light
+    const fine = (paper ? PRINT : INKS)[Rank.of(tab, item)][1]; for (const [g, c, o] of [[a, fine, paper ? .3 : .24], [f, "#f00", .3]]) {
+      g.save(); outline(g, RIM); g.clip(); g.strokeStyle = c; g.globalAlpha = o; g.lineWidth = 1.7; g.beginPath();
+      for (let y = -156; y < H + 160; y += 13) for (let x = 0; x <= W; x += 5) g[x ? "lineTo" : "moveTo"](x, y + 46 * Math.sin(x * .0062 + y * .0052) + 20 * Math.sin(x * .0135 - y * .0085 + 1) + 7 * Math.sin(x * .03 + y * .02));
+      g.stroke(); g.restore();
+    }
     // the frame. Where no shader lights it, its small bars are drawn
     const frame = () => { shine(g => { g.beginPath(); g.roundRect(0, 0, W, H, EDGE); g.roundRect(RIM, RIM, W - 2 * RIM, H - 2 * RIM, EDGE - RIM); g.fill("evenodd"); }); if (look === "dark") return; a.save(); a.beginPath(); a.roundRect(0, 0, W, H, EDGE); a.roundRect(RIM, RIM, W - 2 * RIM, H - 2 * RIM, EDGE - RIM); a.clip("evenodd"); a.fillStyle = paper ? "rgba(255,255,255,.6)" : "rgba(8,7,15,.45)"; for (let y = 8; y < H; y += 9) { a.fillRect(0, y, W, 2); for (let x = (y * 37) % 40; x < W; x += 28 + (y * 13 + x) % 20) a.fillRect(x, y - 7, 2.5, 7); } a.restore(); };
     if (back) {
@@ -129,11 +135,12 @@ in vec2 p; out vec2 uv; void main() { uv = vec2(p.x, 1. - p.y); gl_Position = ve
     // what it is, in a bar over the lower edge of the window
     const what = [item.platform || item.manufacturer || item.author || item.artist || item.director || item.format, item.year].filter(Boolean).join("  ·  ");
     if (what) { a.font = `400 27px ${MONO}`; const w = Math.min(W - 160, Math.max(420, width(what) + 90)), x = (W - w) / 2; hole(x, ay + ah - 28, w, 56, 28); shine(g => { g.lineWidth = 4; round(g, x, ay + ah - 28, w, 56, 28); g.stroke(); }); a.textAlign = "center"; a.fillStyle = TEXT; a.fillText(fit(a, what, w - 60), W / 2, ay + ah + 9); a.textAlign = "left"; }
-    // what a buyer or an insurer asks, and the code
+    // what a buyer or an insurer asks, and the code. The lines behind stop short of these small words
+    const words = (t, x, y) => { f.font = a.font; f.textAlign = a.textAlign; f.strokeStyle = "#000"; a.strokeStyle = GROUND; both(g => { g.lineWidth = 12; g.lineJoin = "round"; g.strokeText(t, x, y); }); f.textAlign = "left"; a.fillText(t, x, y); };
     const middle = 994; let edge = R; if (link) { edge = code(a, link, R + 2, middle, paper) - 24; f.fillStyle = "#000"; f.fillRect(edge, middle - 160, R + 10 - edge, 320); }
     const parts = Passport.included(tab, item), rows = [...parts.length ? [["Included", parts.filter(p => p.state).map(p => p.name).join(", ") || "Nothing"], ["Missing", parts.filter(p => !p.state).map(p => p.name).join(", ")]] : [["Complete", item.completeness]], ["Condition", item.condition], ["Rarity", item.rarity], ["Region", item.region], ["Edition", item.edition], ["Format", item.format === what.split("  ·  ")[0] ? "" : item.format]].filter(r => r[1]).slice(0, 5), gap = Math.min(66, 250 / rows.length), room = edge - L - 154; let at = middle + 9 - (rows.length - 1) * gap / 2;
-    for (const [l, t] of rows) { a.font = `400 25px ${CAPS}`; a.fillStyle = LABEL; a.fillText(l.toUpperCase(), L, at); a.fillStyle = TEXT; let px = 28; do a.font = `400 ${px}px ${MONO}`; while (width(String(t)) > room && px-- > 21); a.fillText(fit(a, String(t), room), L + 154, at); at += gap; }
-    shine(g => { g.font = `400 34px ${HEAD}`; g.fillText("HAKOBUNE", L, H - 50); }); a.fillStyle = LABEL; a.font = `400 24px ${CAPS}`; a.textAlign = "right"; a.fillText("ITEM PASSPORT", R, H - 52); a.textAlign = "left";
+    for (const [l, t] of rows) { a.font = `400 25px ${CAPS}`; a.fillStyle = LABEL; words(l.toUpperCase(), L, at); a.fillStyle = TEXT; let px = 28; do a.font = `400 ${px}px ${MONO}`; while (width(String(t)) > room && px-- > 21); words(fit(a, String(t), room), L + 154, at); at += gap; }
+    shine(g => { g.font = `400 34px ${HEAD}`; g.fillText("HAKOBUNE", L, H - 50); }); a.fillStyle = LABEL; a.font = `400 24px ${CAPS}`; a.textAlign = "right"; words("ITEM PASSPORT", R, H - 52); a.textAlign = "left";
     return [art, foil];
   }
   function light(canvas, sides, tint, inks) {
