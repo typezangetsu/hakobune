@@ -82,7 +82,7 @@ const PassportDlg = (() => {
   async function draw() {
     const mine = ++turn, on = !!item.passport, l = link(), can = !!base(); P("on").hidden = !can; P("on").textContent = on ? "Turn the link off" : "Make a link"; P("link").hidden = P("copy").hidden = !l; P("link").value = l;
     P("say").textContent = !can ? "Shows the pictures, details and what's included. Connected to a Hakobune server, it can also have a link and a QR code." : on ? `Anybody with this link or the QR code can see this title and its pictures, without signing in. Never the price, dates, people, notes or history. It opens for whoever can reach ${new URL(base()).host}.` : "A link and a QR code open a page with this title, its pictures, details and what's included, without signing in. Never the price, dates, people, notes or history.";
-    P("rank").textContent = `${Rank.name(tab, item)}. The colour goes by condition, what's included and rarity.`; const img = await picture(); if (mine !== turn) return; const next = await Holo.badge(P("card"), { tab, item, img, link: l }); if (mine !== turn) return next.stop(); holo?.stop(); holo = next;
+    const img = await picture(); if (mine !== turn) return; const next = await Holo.badge(P("card"), { tab, item, img, link: l }); if (mine !== turn) return next.stop(); holo?.stop(); holo = next;
   }
   const bytes = async () => new Uint8Array(await (await new Promise(r => holo.still().toBlob(r, "image/png"))).arrayBuffer());
   async function flip() {
