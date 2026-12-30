@@ -722,8 +722,8 @@ function keep(kind, item, sig, make) {
   const el = make(had?.el); kept[kind].set(item.id, { el, sig }); return el;
 }
 // the picture moves along into the new element while it's still the same one
-function coverAgain(item, old) {
-  const was = old?.querySelector(".cover"); if (!was || !item.cover || was.name !== item.cover || !was.querySelector("img")) return coverEl(item);
+function coverAgain(item, old, now) {
+  const was = old?.querySelector(".cover"); if (!was || !item.cover || was.name !== item.cover || !was.querySelector("img")) return coverEl(item, now);
   if (item.shape) was.style.setProperty("--shape", item.shape); return was;
 }
 function dropKept() {                            // items that are gone give their elements back
