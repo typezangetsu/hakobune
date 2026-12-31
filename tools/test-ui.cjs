@@ -136,9 +136,9 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
     ui.keys = { omdb: "k", tmdb: "k" }; ask = async u => /omdbapi/.test(u) ? { imdbRating: "8.1", Ratings: [{ Source: "Rotten Tomatoes", Value: "91%" }], imdbID: "tt0000002" } : { movie_results: [{ vote_average: 7.84, vote_count: 9 }] };
     const box = $("form").elements.imdbId; box.value = "tt0000002"; box.dispatchEvent(new Event("input", { bubbles: true })); box.dispatchEvent(new Event("change", { bubbles: true })); await new Promise(r => setTimeout(r, 100)); out.push([film.imdb, film.rt, film.tmdb].join());
     closePanel(); ui.view = "board"; render(); out.push(document.querySelector(".line .line-s")?.textContent);
-    ui.view = "grid"; render(); const press = k => document.querySelector(`[data-mark="${k}"]`).click(); press("imdb"); press("prog"); out.push(card("fct").querySelector(".marks").textContent); press("imdb"); press("prog"); out.push(document.querySelectorAll('[data-mark][aria-pressed="true"]').length); [lib.movies, ui.keys, ask] = keep; ui.col = "games"; ui.view = "list"; render(); return out;
+    ui.view = "grid"; render(); const press = k => document.querySelector(`[data-mark="${k}"]`).click(); press("imdb"); press("prog"); out.push(card("fct").querySelector(".marks").textContent); press("imdb"); press("prog"); out.push(document.querySelectorAll('[data-mark][aria-pressed="true"]').length, !document.querySelector(".cover .marks"), getComputedStyle(document.querySelector(".tabs button"), "::before").content); [lib.movies, ui.keys, ask] = keep; ui.col = "games"; ui.view = "list"; render(); return out;
   });
-  ok("scores are facts, on posters and in Backlog", JSON.stringify(facts) === '["★ 4.5✓IMDb6.873%TMDB66%",true,1,"★ 3✓",0,"IMDb6.873%TMDB66%","8.1,91,78","IMDb7.0","★ 4.591%TMDB78%",5]', facts);
+  ok("scores are facts, on posters and in Backlog", JSON.stringify(facts) === '["★ 4.5✓IMDb6.873%TMDB66%",true,1,"★ 3✓",0,"IMDb6.873%TMDB66%","8.1,91,78","IMDb7.0","★ 4.591%TMDB78%",5,true,"none"]', facts);
 
   // an edit swaps its own card and leaves every other one where it was; a new order still moves them
   const swap = await ev(() => {

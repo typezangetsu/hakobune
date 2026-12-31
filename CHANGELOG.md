@@ -7,6 +7,10 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ## Unreleased
 
+### Changed
+- Grid: your rating, the status and the scores stand on a line under the title, so the whole cover shows.
+- The collection tabs have no numbers in front of their names.
+
 ## 0.22.1 pre-alpha (2026-12-31)
 
 ### Fixed
