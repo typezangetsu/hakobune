@@ -1,7 +1,6 @@
 /* The themes that come with Hakobune, in the same CSS format as themes of your own (see theme.js): each could be written, or
    copied and changed, in New theme. The first is the one a new install starts with. Hakobune and Cyberpunk take the colours of
-   hollow.men; Sumi, Yoru and Tsubaki started from Meridian, Nightwalker and Midnight Magenta, free themes of qui
-   (github.com/autobrr/qui, by autobrr). */
+   hollow.men. */
 const BUILT_THEMES = [
   { id: "hakobune", css: `/* @name: Hakobune */
 :root {

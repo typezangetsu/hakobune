@@ -1,6 +1,6 @@
 /* Runs before the page is drawn, so the chosen look never flashes another one first. app.js uses it too.
    A theme is one from themes.js, one of your own, or vhs, which is hidden (five taps on the mark in Settings, About). All but
-   vhs share one layout. A theme is a CSS text in the format qui and shadcn/ui themes use: a name in the first comment, a
+   vhs share one layout. A theme is a CSS text in the format shadcn/ui themes use: a name in the first comment, a
    :root block, if you like a .dark block that takes over while the system is dark, then any rules. Themes made for those paste in as they are; their tokens are turned into this app's own here. */
 const Look = (() => {
   const BUILT = typeof BUILT_THEMES !== "undefined" ? BUILT_THEMES : [];      // themes.js: the ones that come with the app
@@ -71,7 +71,7 @@ const Look = (() => {
     const old = ["system", "light", "dark"].includes(p.theme);
     // until 0.15.0 there was a mode beside the theme, and other themes
     const mode = old ? p.theme : p.mode, light = mode === "light" || (mode !== "dark" && !night.matches);
-    const theme = old || p.theme === "standard" ? (light ? "washi" : "sumi") : { crystal: "hakobune", "qui-nightwalker": "yoru", "qui-wave": "washi", "qui-kyle": "tsubaki", "qui-meridian": "sumi", "qui-napster": "hakobune" }[p.theme] || p.theme || BUILT[0].id;
+    const theme = old || p.theme === "standard" ? (light ? "washi" : "sumi") : { crystal: "hakobune", nightwalker: "yoru", wave: "washi", kyle: "tsubaki", meridian: "sumi", napster: "hakobune" }[String(p.theme || "").replace(/^\w{3}-/, "")] || p.theme || BUILT[0].id;
     return { theme, themes: (Array.isArray(p.themes) ? p.themes : []).map(upgrade).filter(valid) };
   }
   let set = [];
