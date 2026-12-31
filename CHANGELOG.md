@@ -7,6 +7,9 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ## Unreleased
 
+### Fixed
+- Passport: on a phone the card was cut off on the right. It now fits the window it's in.
+
 ## 0.22.0 pre-alpha (2026-12-31)
 
 ### Added
