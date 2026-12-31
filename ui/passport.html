@@ -15,12 +15,14 @@
   .big { display: grid; place-items: center; } .big img { max-width: 100%; max-height: 70vh; border-radius: .25rem; } .small { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: 1rem; } .small button { width: 4rem; height: 4rem; padding: 0; border: 1px solid var(--line); border-radius: .25rem; overflow: hidden; background: none; cursor: pointer; } .small img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .kind, .from { margin: 0; font-size: .875rem; color: var(--ink2); } .from { margin-top: 2rem; } h1 { margin: .25rem 0 1.5rem; font-size: 1.875rem; line-height: 1.2; overflow-wrap: anywhere; } h2 { margin: 0 0 .5rem; font-size: 1rem; }
   ul { margin: 0 0 1.5rem; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; } li::before { margin-right: .375rem; } .there::before { content: "✓"; color: var(--ok); } .missing::before { content: "✕"; color: var(--bad); } .missing { color: var(--ink2); }
+  footer { padding: 0 1rem 2rem; text-align: center; font-size: .8125rem; color: var(--ink2); } footer a { color: inherit; text-underline-offset: 2px; }
   dl { margin: 0; } dl > div { display: flex; justify-content: space-between; gap: 1.5rem; padding: .5rem 0; border-top: 1px solid var(--line); } dt { color: var(--ink2); } dd { margin: 0; text-align: right; overflow-wrap: anywhere; } .none { grid-column: 1 / -1; text-align: center; color: var(--ink2); padding: 20vh 0; }
 </style>
 </head>
 <body>
 <div class="top"></div>
 <main><p class="none">Loading…</p></main>
+<footer>Hakobune is free software under the GNU AGPL. <a id="source" href="https://github.com/typezangetsu/hakobune" target="_blank" rel="noopener">Source code</a>, <a href="licenses.txt" target="_blank" rel="noopener">licenses</a></footer>
 <script src="item.js"></script>
 <script src="vendor/qrcode.js"></script>
 <script src="holo.js"></script>

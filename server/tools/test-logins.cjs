@@ -40,6 +40,7 @@ const library = require("./library.cjs");
     ok("the first account has the library that was there", (await ask("GET", "library", { cookie: ann })).text.includes("Ico"));
     for (const [what, how] of [["without a login", {}], ["with a made-up cookie", { cookie: "hakobune=abc" }], ["with a made-up token", { token: "hakobune_abc" }], ["with a made-up token next to a real cookie", { token: "hakobune_abc", cookie: ann }]]) { const bad = await all(how, 401); ok(`every route is closed ${what}`, !bad.length, bad); }
     const i = await ask("GET", "info"); ok("a stranger learns that this is the server, not where its data is", i.json.app === "Hakobune" && !("data" in i.json), i.json);
+    ok("and where its source code is, on every page", /^https:/.test(i.json.source) && (await Promise.all(["/", "/passport.html"].map(async u => (await (await fetch(`http://127.0.0.1:${port}${u}`)).text()).includes(`<meta name="hakobune-source" content="${i.json.source}">`)))).every(Boolean) && (await fetch(`http://127.0.0.1:${port}/licenses.txt`)).ok);
 
     const https = await ask("POST", "session", { body: { name, password: "a long password" }, headers: { "X-Forwarded-Proto": "https" } });
     ok("over https the cookie is for https and this name only", /^__Host-hakobune=/.test(https.set) && /; Secure/.test(https.set) && /Path=\//.test(https.set) && !/Domain/.test(https.set), https.set);

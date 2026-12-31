@@ -9,6 +9,7 @@ const Passport = (() => {
   const included = (tab, i) => Parts.has(tab) ? Parts.list(tab, i).filter(p => p.state !== undefined) : [];
   // the page itself
   async function page() {
+    const source = document.querySelector('meta[name="hakobune-source"]')?.content; if (source) document.getElementById("source").href = source;
     const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }, main = document.querySelector("main"), id = location.hash.slice(1), say = t => main.replaceChildren(el("p", { className: "none", textContent: t }));
     if (!/^[\w-]{22,64}$/.test(id)) return say("This link isn't complete.");
     let r; try { r = await fetch("api/v1/passport/" + id); } catch (e) { return say("The server can't be reached. Try again later."); }

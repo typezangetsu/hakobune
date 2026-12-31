@@ -7,7 +7,15 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ## Unreleased
 
+### Added
+- Settings, About: the license, a link to the source code, and the licenses of the libraries and fonts Hakobune is made with.
+- Server: the sign-in page and the pages of passports link to the source code. `HAKOBUNE_SOURCE` sets another address, for a
+  server that runs a changed version.
+
 ### Changed
+- Licensed under AGPL-3.0-or-later, with an exception for app stores. Versions up to 0.22.1 stay available under GPL-3.0.
+- Every download carries its license and the notices of the libraries in it.
+- The mark next to Rotten Tomatoes scores is a ticket.
 - Grid: your rating, the status and the scores stand on a line under the title, so the whole cover shows.
 - The collection tabs have no numbers in front of their names.
 
@@ -216,7 +224,7 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 ## 0.15.0 pre-alpha (2026-12-21)
 
 ### Added
-- Six more themes: Cyberpunk, and Nightwalker, Kanagawa Wave, Midnight Magenta, Meridian and Napster from qui.
+- Six more themes: Cyberpunk, and Nightwalker, Kanagawa Wave, Midnight Magenta, Meridian and Napster.
 - A theme of your own can set light and dark in one block: `:root, .dark { … }`.
 
 ### Changed
@@ -311,7 +319,7 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 ### Added
 - A theme button in the toolbar: System, Light or Dark, and under it the themes, with a picture of each.
 - Themes of your own are now written as CSS in a sheet at the side, with the whole app wearing the theme as you type. It's
-  the format qui and shadcn/ui use, so themes made for those can be pasted in. "Copy AI prompt" copies instructions an AI
+  the format shadcn/ui uses, so themes made for it can be pasted in. "Copy AI prompt" copies instructions an AI
   chat can write one from. A theme can hold a light and a dark side, fonts, corners and chart colours. Themes made in 0.8.0
   are carried over.
 

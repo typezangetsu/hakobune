@@ -48,6 +48,9 @@ use tiny_http::{Header, Method, Request, Response, Server};
 static ICON: &[u8] = include_bytes!("../../src-tauri/icons/128x128.png");
 static UI: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../ui");
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Where the source code of this very server is (AGPL, section 13): its pages link there. Whoever runs a changed version sets
+/// HAKOBUNE_SOURCE to their own.
+static SOURCE: LazyLock<String> = LazyLock::new(|| source(std::env::var("HAKOBUNE_SOURCE").ok()));
 const WORKERS: usize = 8;
 const MAX_LIBRARY: u64 = 64_000_000;
 const MAX_FILE: u64 = 40_000_000;
@@ -127,6 +130,18 @@ fn refused(no: No) -> Answer {
             Answer::text(500, "The server can't read or save its accounts. Its log says why.")
         }
     }
+}
+
+/// A web address, or ours.
+fn source(set: Option<String>) -> String {
+    let set = set.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    if let Some(s) = &set {
+        if !(s.starts_with("https://") || s.starts_with("http://")) || s.contains(|c: char| c.is_whitespace() || "\"'<>".contains(c)) {
+            eprintln!("HAKOBUNE_SOURCE: {s} isn't a web address, so the pages link to Hakobune's own source code");
+            return source(None);
+        }
+    }
+    set.unwrap_or_else(|| "https://github.com/typezangetsu/hakobune".into())
 }
 
 fn list(name: &str) -> Vec<String> {
@@ -228,6 +243,7 @@ fn main() {
         }
     };
     let hako = Arc::new(Hakobune { people: People::new(&dir, Arc::clone(&store)), store, dir, url, oidc, passwords, apps: Default::default(), hosts, proxies, saving: Mutex::new(()), games: Arc::new(gamesdb::Progress::default()) });
+    LazyLock::force(&SOURCE);
     eprintln!("Hakobune server {VERSION} on http://{addr}, data in {}", hako.dir.display());
     match hako.people.none_yet() {
         Ok(true) => eprintln!("There are no accounts yet: open Hakobune in a browser and make the first one now. Whoever does becomes its admin."),
@@ -632,7 +648,7 @@ fn open_to_all(hako: &Hakobune, request: &mut Request, method: &Method, parts: &
         (Method::Post, ["oidc", "start"]) => oidc_start(hako, request, &ask),
         (Method::Get, ["oidc", "callback"]) => oidc_back(hako, request),
         (Method::Get, ["info"]) => {
-            let mut v = json!({ "app": "Hakobune", "version": VERSION, "logins": true });
+            let mut v = json!({ "app": "Hakobune", "version": VERSION, "logins": true, "source": *SOURCE });
             if let Ok(Some(l)) = login(hako, request) {
                 v["data"] = json!(l.person.dir(&hako.dir).display().to_string());
             }
@@ -1006,10 +1022,13 @@ struct Page {
 }
 
 impl Page {
-    /// index.html is told it runs on a server, and which version it is.
+    /// index.html is told it runs on a server, and which version it is; both pages where the source code is.
     fn made(name: &str, bytes: &'static [u8]) -> Page {
-        let body = if name == "index.html" {
-            let html = String::from_utf8_lossy(bytes).replacen("<head>", &format!("<head>\n<meta name=\"hakobune-server\" content=\"{VERSION}\">\n<link rel=\"icon\" type=\"image/png\" href=\"icon.png\">\n<link rel=\"apple-touch-icon\" href=\"icon.png\">"), 1);
+        let source = format!("<head>\n<meta name=\"hakobune-source\" content=\"{}\">", SOURCE.replace('&', "&amp;"));
+        let body = if name == "passport.html" {
+            Cow::Owned(String::from_utf8_lossy(bytes).replacen("<head>", &source, 1).into_bytes())
+        } else if name == "index.html" {
+            let html = String::from_utf8_lossy(bytes).replacen("<head>", &format!("{source}\n<meta name=\"hakobune-server\" content=\"{VERSION}\">\n<link rel=\"icon\" type=\"image/png\" href=\"icon.png\">\n<link rel=\"apple-touch-icon\" href=\"icon.png\">"), 1);
             Cow::Owned(html.into_bytes())
         } else {
             Cow::Borrowed(bytes)
@@ -1059,6 +1078,15 @@ fn page(path: &str) -> Answer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_source_code_is_a_web_address() {
+        let ours = source(None);
+        assert_eq!(source(Some(" https://example.com/mine ".into())), "https://example.com/mine");
+        for bad in ["", "javascript:alert(1)", "https://example.com/\"><script>", "example.com"] {
+            assert_eq!(source(Some(bad.into())), ours, "{bad}");
+        }
+    }
 
     #[test]
     fn only_known_names_are_answered() {

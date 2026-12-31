@@ -108,6 +108,7 @@ sends both. Or copy its `library.json` and `covers/` into the data folder of an 
 | `HAKOBUNE_URL` | empty | Its address as people type it, such as `https://hakobune.example.com`. Used in invite links and for OIDC. |
 | `HAKOBUNE_PROXIES` | empty | IP addresses of the reverse proxies in front of it, comma-separated. Only from these it believes `X-Forwarded-For`, so that wrong passwords are counted per visitor and not for everyone together. |
 | `HAKOBUNE_HOSTS` | empty | Names it may be reached by besides IP addresses and `localhost`, comma-separated, such as `hakobune.example.com`. |
+| `HAKOBUNE_SOURCE` | `https://github.com/typezangetsu/hakobune` | Where "Source code" on its pages leads. If you run a changed version, put the address of your own source code here: the AGPL asks you to offer it to everybody who uses the server. |
 
 The server answers only to IP addresses, `localhost` and the names in `HAKOBUNE_HOSTS`. That stops another website from
 pointing a name of its own at your server and reading the library through your browser. If you reach it by name (a

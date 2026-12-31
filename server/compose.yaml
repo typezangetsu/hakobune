@@ -14,6 +14,8 @@ services:
       # behind a reverse proxy: the address people type, and the proxy's IP address
       # HAKOBUNE_URL: https://hakobune.example.com
       # HAKOBUNE_PROXIES: 172.18.0.1
+      # if you run a changed version: where its source code is
+      # HAKOBUNE_SOURCE: https://example.com/my-hakobune
       # signing in with an OIDC provider, see server/README.md (needs HAKOBUNE_URL)
       # HAKOBUNE_OIDC_ISSUER: https://auth.example.com/application/o/hakobune/
       # HAKOBUNE_OIDC_CLIENT_ID: ""

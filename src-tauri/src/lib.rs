@@ -197,6 +197,12 @@ fn open_search(site: String, query: String) -> Result<(), String> {
     open_page(&core::search_url(&site, &query)?)
 }
 
+/// Settings, About: the source code. A changed version that is handed out puts its own address here and in ui/app.js.
+#[tauri::command]
+fn open_source() -> Result<(), String> {
+    open_page("https://github.com/typezangetsu/hakobune")
+}
+
 /// In the default browser. Only addresses made in the core, never one the page chose.
 fn open_page(url: &str) -> Result<(), String> {
     if cfg!(windows) {
@@ -288,7 +294,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             info, covers_dir, load, save, put_cover, get_cover, del_cover, put_small, small_covers, export_file, show_exports, fetch_image,
-            open_import, fetch_text, open_search, export_bytes, games_status, games_fetch,
+            open_import, fetch_text, open_search,
+            open_source, export_bytes, games_status, games_fetch,
             games_platform, server
         ])
         .run(tauri::generate_context!())

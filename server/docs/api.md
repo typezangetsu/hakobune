@@ -90,7 +90,7 @@ A title with a `passport` (22 to 64 letters, digits, `-` or `_`, at random) can 
 
 | Request | Answer |
 |---|---|
-| `GET /api/v1/info` | `{"app":"Hakobune","version":"0.19.0","logins":true}`: its version; signed in also `data`, the folder of this library. |
+| `GET /api/v1/info` | `{"app":"Hakobune","version":"0.23.0","logins":true,"source":"https://…"}`: its version and where its source code is; signed in also `data`, the folder of this library. |
 | `GET /api/v1/library` | `204` when there's no library yet, else `{"text":…,"note":…,"seen":…}`: `text` is the library as JSON; `note` is empty, or says why an earlier version was opened (a `library.json` that was taken in was damaged); `seen` is the library's fingerprint. |
 | `PUT /api/v1/library` | Body: the library as JSON (an object, up to 64 MB). Headers: `X-Hakobune-Seen` (the `seen` you last got), `X-Hakobune-Date` (today, `YYYY-MM-DD`, for the daily backup), `X-Hakobune-Merge: 1` (you can combine, see below) and `X-Hakobune-Keep: 1` (keep the version this save replaces in Backups). Answer: `{"other":…,"seen":…}`; `other` is empty, or names the kept version. |
 | `GET /api/v1/library/seen` | `{"seen":…}`, or `204` when there's no library yet: a quick way to ask whether anything changed. |

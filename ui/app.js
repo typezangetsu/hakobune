@@ -848,7 +848,7 @@ const scoreText = (k, v) => k === "imdb" ? Number(v).toFixed(1) : `${v}%`;
 const marksOn = () => Object.keys(ui.marks).filter(k => ui.marks[k]);
 const scoreEls = (i, ks = SCORES) => ks.filter(k => known(i[k])).map(k => {
   const name = { imdb: "IMDb", rt: "Rotten Tomatoes", tmdb: "TMDB" }[k], e = h("span", { className: "score", title: `${name}: ${scoreText(k, i[k])}` }), mark = h("b", { className: `mk mk-${k}` + (k === "rt" && i.rt < 60 ? " low" : "") });
-  if (k === "rt") { mark.append(icon("tomato")); mark.role = "img"; mark.ariaLabel = name; } else mark.textContent = name;
+  if (k === "rt") { mark.append(icon("ticket")); mark.role = "img"; mark.ariaLabel = name; } else mark.textContent = name;
   e.append(mark, scoreText(k, i[k])); return e;
 });
 function progressEl(i, colKey) {                 // done, under way, stopped or still to do; nothing without a status
@@ -2058,6 +2058,19 @@ const Updates = (() => {
   $("version-new").addEventListener("click", () => openSettings("about"));
   return { check, start(v) { have = /^\d+\.\d+\.\d+$/.test(v) ? v : ""; draw(); setTimeout(check, 4000); setInterval(check, 36e5); } };
 })();
+/* The source code of what is running here. On a server it's the address its owner set (HAKOBUNE_SOURCE). */
+const SOURCE = document.querySelector('meta[name="hakobune-source"]')?.content || "https://github.com/typezangetsu/hakobune";
+// for the pages of a server that open without an account
+const sourceLine = () => h("p", { className: "sign-foot" }, "Hakobune is free software under the GNU AGPL. ", h("a", { href: SOURCE, target: "_blank", rel: "noopener", textContent: "Source code" }), ", ", h("a", { href: "licenses.txt", target: "_blank", rel: "noopener", textContent: "licenses" }));
+$("source-code").addEventListener("click", async () => {
+  if (!T) { window.open(SOURCE, "_blank", "noopener"); return; }
+  try { await T.core.invoke("open_source"); } catch (e) { toast("Couldn't open the browser: " + e, true); }
+});
+$("licenses-btn").addEventListener("click", async () => {
+  const box = $("licenses"), show = box.hidden;
+  if (show && !box.textContent) { try { const r = await fetch("licenses.txt"); if (!r.ok) throw new Error(r.status); box.textContent = await r.text(); } catch (e) { toast("Couldn't open the licenses: " + (e.message || e), true); return; } }
+  box.hidden = !show; $("licenses-btn").setAttribute("aria-expanded", show);
+});
 for (const b of document.querySelectorAll("dialog [data-close]")) b.addEventListener("click", () => b.closest("dialog").close());
 settings.addEventListener("click", e => { if (e.target === settings) settings.close(); });   // click outside the card
 $("settings-btn").addEventListener("keydown", e => e.stopPropagation());
@@ -2237,7 +2250,7 @@ const Sign = (() => {
   // one page: a title, a line, the fields, a button. run gets the values and signs in. more goes below the button.
   function show(title, words, fields, button, run, after, more) {
     const note = h("p", { className: "sign-note", role: "alert" }), b = h("button", { className: "btn primary", textContent: button });
-    form.replaceChildren(h("img", { src: "mark.png", alt: "", width: 64, height: 64 }), h("h2", { id: "sign-title", textContent: title }), ...(words ? [h("p", { textContent: words })] : []), ...fields, note, b, ...(more ? [more] : []));
+    form.replaceChildren(h("img", { src: "mark.png", alt: "", width: 64, height: 64 }), h("h2", { id: "sign-title", textContent: title }), ...(words ? [h("p", { textContent: words })] : []), ...fields, note, b, ...(more ? [more] : []), sourceLine());
     form.onsubmit = async e => {
       e.preventDefault(); if (b.disabled) return; const v = values(form, note); if (!v) return;
       b.disabled = true;
@@ -2392,7 +2405,7 @@ const Welcome = (() => {
     const form = Sign.passwords ? h("form", { className: "sign-fields", noValidate: true }, Sign.user(name ? { value: name, readOnly: true } : {}), ...Sign.fresh(), note, go, other && Sign.or("Continue with " + by, other)) : h("form", { className: "sign-fields" }, note, go);
     form.addEventListener("submit", e => { e.preventDefault(); make(); }); setTimeout(() => [...form.elements].find(x => x.matches("input") && !x.readOnly)?.focus(), 0);
     return [name ? `Welcome, ${name}` : "Welcome to Hakobune", p("An ark for the things you own. Games, consoles, films, music, books and graphic novels in one library that stays yours."),
-      h("h3", { textContent: !name ? "Make the first account" : Sign.passwords ? "Choose your password" : `Sign in with ${by}` }), !name && p("It becomes the admin, who can add other people later. A library that is on this server already goes to this account."), name && !Sign.passwords && p(`Your ${by} login opens this account from then on.`), form];
+      h("h3", { textContent: !name ? "Make the first account" : Sign.passwords ? "Choose your password" : `Sign in with ${by}` }), !name && p("It becomes the admin, who can add other people later. A library that is on this server already goes to this account."), name && !Sign.passwords && p(`Your ${by} login opens this account from then on.`), form, sourceLine()];
   };
   async function make() {
     const form = body.querySelector("form"), note = form.querySelector(".sign-note"), next = form.querySelector(".sign-go"); if (next.disabled) return; const v = Sign.passwords ? Sign.values(form, note) : {}; if (!v) return;
