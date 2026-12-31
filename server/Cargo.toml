@@ -4,7 +4,7 @@ version = "0.22.1"
 description = "Hakobune's server: one library for every browser and Hakobune app"
 edition = "2021"
 publish = false
-license = "GPL-3.0-only"
+license = "AGPL-3.0-or-later"
 
 [dependencies]
 # the shared core, the same code the desktop app runs

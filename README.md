@@ -97,5 +97,13 @@ also TMDB, TheTVDB, OMDb and PriceCharting.
 
 ## License
 
-Hakobune is free software under the [GNU General Public License v3.0](LICENSE): you may use, study, change and share it,
-and anything you build from it and hand out must stay under the same license. The fonts in `ui/fonts` keep their own licenses.
+Copyright (C) 2026 zangetsu. Hakobune is free software under the [GNU Affero General Public License](LICENSE), version 3 or any
+later version (`AGPL-3.0-or-later`): you may use, study, change and share it. What you build from it and hand out, or let others
+use over a network, must stay under the same license, with its source code available to them.
+
+[An exception](LICENSE-EXCEPTION.md) allows distributing it through app stores, whose terms would otherwise be in the way.
+
+Versions up to 0.22.1 were released under the GNU General Public License v3.0 and stay available under it.
+
+The libraries and fonts in it keep their own licenses, listed in [ui/licenses.txt](ui/licenses.txt). Covers, logos and names of
+games, films, music, books and services, such as those in the screenshots, belong to their owners and aren't under this license.
