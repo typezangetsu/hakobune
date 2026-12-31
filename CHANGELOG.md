@@ -7,6 +7,8 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ## Unreleased
 
+## 0.22.1 pre-alpha (2026-12-31)
+
 ### Fixed
 - Passport: on a phone the card was cut off on the right. It now fits the window it's in.
 - Globe: a cover can be clicked while the globe still turns slowly after a spin. Before, a click did nothing for up to a second and a half.
