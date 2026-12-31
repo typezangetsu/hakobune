@@ -148,6 +148,14 @@ const LISTS = {
 
   // every look and width
   await set([game("a", "Saga", "PlayStation 2", { value: 20, valueCur: "EUR" }), game("b", "Saga III: Gold Edition", "PlayStation 4")]); await ev(() => { lib.goals = [{ id: "x", name: "Every Saga with a name that is rather long", words: "Saga", platform: "", region: "" }]; render(); }); await wait(300);
+  // drawn again while a name is being typed, as after a change from another device
+  await p.setViewportSize({ width: 1500, height: 900 }); await ev(() => { ui.side = true; closePanel(); render(); [...document.querySelectorAll("#side .side-row.new")].find(b => b.textContent === "New collection").click(); }); await wait(60); await p.keyboard.type("Half a na"); await ev(() => render()); await wait(60); await p.keyboard.type("me");
+  same("a name typed in the sidebar stays when the sidebar is drawn again", await ev(() => [...document.querySelectorAll("#side .side-name")].map(i => i.value)), ["Half a name"]); await p.keyboard.press("Escape"); await wait(40); ok("and Escape leaves it", await ev(() => !document.querySelector("#side .side-name")));
+  // an export with covers and back: photos of the title and photos of its history
+  same("a title comes back from an export with its photos and those of its history", await ev(async () => {
+    const pic = await new Promise(r => Object.assign(document.createElement("canvas"), { width: 4, height: 4 }).toBlob(async b => r(new Uint8Array(await b.arrayBuffer())), "image/png")), was = lib.games, i = { id: "x", title: "Photographed", platform: "PC", cover: "x.png", photos: ["x-p1.png"], history: [{ id: "h", what: "Repaired", on: "2025", photos: ["history-1.png"] }] };
+    lib.games = []; await importCSV(toCSV(["games"], [{ colKey: "games", item: i }], true), new Map(["covers/x.png", "photos/x-p1.png", "photos/history-1.png"].map(n => [n, async () => new Uint8Array(pic)]))); const g = lib.games[0]; lib.games = was; render(); return [!!g.cover, g.photos?.length, g.history?.[0].photos?.length];
+  }), [true, 1, 1]);
   const wide = [];
   for (const theme of ["hakobune", "washi", "sumi", "yoru", "tsubaki", "cyberpunk"]) for (const width of [360, 402, 640, 840, 1100, 1600, 2150]) {
     await p.setViewportSize({ width, height: 800 });

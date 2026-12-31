@@ -6,7 +6,7 @@
    two disagree the text was changed by something that doesn't know parts (an import, an older version), and the text wins. */
 const Parts = (() => {
   const OWN = { games: { box: "Box", manual: "Manual", inserts: "Inserts" }, consoles: { box: "Box", manual: "Manual", cables: "Cables", controller: "Controller" } }, SEALED = "Sealed";
-  const has = tab => Object.prototype.hasOwnProperty.call(OWN, tab), own = tab => Object.keys(OWN[tab]), name = (tab, k) => OWN[tab]?.[k] || k;
+  const has = tab => Object.prototype.hasOwnProperty.call(OWN, tab), own = tab => Object.keys(OWN[tab]), usual = (tab, k) => own(tab).includes(k), name = (tab, k) => usual(tab, k) ? OWN[tab][k] : k;
   const every = (tab, v) => Object.fromEntries(own(tab).map(k => [k, v]));
   const plain = p => p && typeof p === "object" && !Array.isArray(p) ? Object.fromEntries(Object.entries(p).filter(([k, v]) => k !== "__proto__" && typeof v === "boolean")) : {};
   function text(tab, p) {
@@ -22,7 +22,7 @@ const Parts = (() => {
   function of(tab, i) {
     const p = plain(i.parts), t = i.completeness || "";
     if (!sealed(tab, i) && text(tab, p) === t) return p;
-    return { ...read(tab, t), ...Object.fromEntries(Object.entries(p).filter(([k]) => !OWN[tab][k])) };      // the parts somebody named themselves aren't in that text
+    return { ...read(tab, t), ...Object.fromEntries(Object.entries(p).filter(([k]) => !usual(tab, k))) };      // the parts somebody named themselves aren't in that text
   }
   function keep(tab, i, p, seal) {
     if (Object.keys(p).length) i.parts = p; else delete i.parts;
@@ -35,7 +35,7 @@ const Parts = (() => {
   function set(tab, i, k, state) { const p = of(tab, i); if (state === undefined) delete p[k]; else p[k] = state; keep(tab, i, p); }
   const seal = (tab, i, on) => keep(tab, i, of(tab, i), on);
   // → [{ k, name, state }], the usual ones first
-  const list = (tab, i) => { const p = of(tab, i); return [...own(tab), ...Object.keys(p).filter(k => !OWN[tab][k])].map(k => ({ k, name: name(tab, k), state: p[k] })); };
+  const list = (tab, i) => { const p = of(tab, i); return [...own(tab), ...Object.keys(p).filter(k => !usual(tab, k))].map(k => ({ k, name: name(tab, k), state: p[k] })); };
   // for a CSV and for reading: "Box, Manual, no Inserts"
   const say = (tab, i) => has(tab) ? list(tab, i).filter(x => x.state !== undefined).map(x => x.state ? x.name : `no ${x.name}`).join(", ") : "";
   function take(tab, i, t) {

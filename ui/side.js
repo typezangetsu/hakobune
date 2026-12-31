@@ -131,15 +131,16 @@ const Goals = (() => {
 
 /* ---------- the sidebar ---------- */
 const Side = (() => {
-  const MAIN = ["platform", "manufacturer", "format"], mainFacet = () => facetsOf(ui.col).find(f => MAIN.includes(f.k)); let naming = "", more = false;
+  const MAIN = ["platform", "manufacturer", "format"], mainFacet = () => facetsOf(ui.col).find(f => MAIN.includes(f.k)); let naming = "", more = false, drawing = false;
   const isOpen = () => ui.side ?? innerWidth > 1150;
   const row = (text, n, on, run, props = {}) => h("button", { type: "button", className: "side-row", ariaCurrent: String(!!on), onclick: run, ...props }, h("span", { className: "side-t", textContent: text }), h("span", { className: "n", textContent: n ?? "" }));
   const head = (t, add, tip) => h("div", { className: "side-head" }, h("span", { textContent: t }), add ? h("button", { type: "button", className: "side-add", title: tip, ariaLabel: tip, onclick: add }, icon("plus")) : "");
   const flat = f => JSON.stringify([Object.entries(f.ticks).map(([k, v]) => [k, [...v].sort()]).sort(), f.rating, f.from, f.to, f.q, f.sort, f.dir]), same = (a, b) => flat(a) === flat(b);      // in whichever order it was ticked
   function name(kind, ph, done, bad) {           // a name typed in place; bad: why it can't be that one
     if (naming !== kind) return "";
-    const i = h("input", { className: "side-name", placeholder: ph, maxLength: 40, ariaLabel: ph, autocomplete: "off", spellcheck: false }), end = () => { naming = ""; draw(); };
-    i.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); end(); } if (e.key === "Enter" && i.value.trim()) { e.preventDefault(); const t = i.value.trim().replace(/\s+/g, " "), no = bad?.(t); if (no) { toast(no, true); return; } naming = ""; done(t); } }); i.addEventListener("blur", () => { if (naming === kind) end(); }); setTimeout(() => i.focus(), 0); return i;
+    const i = h("input", { className: "side-name", placeholder: ph, maxLength: 40, ariaLabel: ph, autocomplete: "off", spellcheck: false }), end = () => { naming = ""; draw(); }, was = $("side").querySelector(".side-name");
+    if (was?.placeholder === ph) i.value = was.value;      // drawn again while somebody types, such as after a change from another device
+    i.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); end(); } if (e.key === "Enter" && i.value.trim()) { e.preventDefault(); const t = i.value.trim().replace(/\s+/g, " "), no = bad?.(t); if (no) { toast(no, true); return; } naming = ""; done(t); } }); i.addEventListener("blur", () => { if (naming === kind && !drawing) end(); }); setTimeout(() => i.focus(), 0); return i;
   }
   const go = (shelf, list = "all") => { ui.goal = null; showShelf(shelf, list); };
   const filterState = () => { const f = filterNow(); return { ticks: Object.fromEntries(Object.entries(f.ticks).filter(x => x[1].length)), rating: f.rating, from: f.from, to: f.to, q: ui.q.trim(), sort: sortKey(), dir: dirOf(sortKey()) }; };
@@ -172,7 +173,7 @@ const Side = (() => {
       for (const [v, k] of more ? list : list.slice(0, 14)) { const on = !ui.goal && t[f.k]?.includes(v), r = row(v || "Not set", k, on, e => { ui.goal = null; const now = t[f.k] || []; t[f.k] = e.ctrlKey || e.metaKey ? on ? now.filter(x => x !== v) : [...now, v] : on && now.length === 1 ? [] : [v]; Wall.reset(); $("main").scrollTop = 0; render(); }, { className: "side-row part-row", title: "Ctrl-click to choose several" }); r.style.setProperty("--part", k / most); kids.push(r); }
       if (list.length > 14) kids.push(h("button", { type: "button", className: "side-row new", textContent: more ? "Show fewer" : `Show all ${list.length}`, onclick: () => { more = !more; draw(); } }));
     }
-    box.replaceChildren(...kids.filter(Boolean)); [...box.querySelectorAll(".side-row")].forEach((r, k) => { r.dataset.key = (r.textContent || "").replace(/[\d ]+(\/\d+)?$/, "") + (r.className); }); box.scrollTop = top;
+    drawing = true; box.replaceChildren(...kids.filter(Boolean)); drawing = false; [...box.querySelectorAll(".side-row")].forEach((r, k) => { r.dataset.key = (r.textContent || "").replace(/[\d ]+(\/\d+)?$/, "") + (r.className); }); box.scrollTop = top;
     if (at) [...box.querySelectorAll(".side-row")].find(r => r.dataset.key === at)?.focus({ preventScroll: true });
   }
   return { draw, isOpen, toggle() { ui.side = !isOpen(); keepUi(); draw(); } };

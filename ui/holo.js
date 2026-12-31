@@ -175,7 +175,7 @@ in vec2 p; out vec2 uv; void main() { uv = vec2(p.x, 1. - p.y); gl_Position = ve
     function tick(now) {
       frame = 0; if (stopped || !stage.isConnected && now - start > 1000) return end(); const t = (now - start) / 1000, dt = Math.min(.12, (now - last) / 1000 || .016), steps = Math.ceil(dt / .012); last = now;
       if (!grab) { const idle = calm.matches ? 0 : 1, turning = Math.abs(X.at - base) > .8; X.to = base + (over ? over[0] : idle * (.2 * Math.sin(t * .66) + .07 * Math.sin(t * 1.07))); Y.to = over ? over[1] : idle * (.09 * Math.sin(t * .47 + 1) + .03); for (const s of [X, Y]) for (let k = 0; k < steps; k++) step(s, dt / steps, over && !turning || calm.matches ? 1 : .82, calm.matches ? .3 : over && !turning ? .45 : .9); }
-      if (!calm.matches || grab || Math.abs(X.v) + Math.abs(Y.v) + Math.abs(X.to - X.at) + Math.abs(Y.to - Y.at) > .002) ask(); else { X.at = X.to; Y.at = Y.to; X.v = Y.v = 0; } pose(t);
+      if (!calm.matches && document.hasFocus() || grab || over || Math.abs(X.v) + Math.abs(Y.v) + Math.abs(X.to - X.at) + Math.abs(Y.to - Y.at) > .002) ask(); else { X.at = X.to; Y.at = Y.to; X.v = Y.v = 0; } pose(t);
     }
     const ask = () => { if (!frame && !stopped && !document.hidden) frame = requestAnimationFrame(tick); }, wake = () => { last = performance.now(); ask(); };
     const turn = way => { base += way * HALF; hint.style.opacity = 0; if (calm.matches) { X.at = base; X.v = 0; } wake(); };
@@ -188,8 +188,8 @@ in vec2 p; out vec2 uv; void main() { uv = vec2(p.x, 1. - p.y); gl_Position = ve
     // let go: it lands on the side its swing carries it to. A tap turns it over
     const drop = e => { if (!grab) return; const g = grab, held = e.timeStamp - g.t > 90; grab = null; stage.style.cursor = "grab"; X.v = held ? 0 : Math.max(-16, Math.min(16, X.v)); Y.v = held ? 0 : Math.max(-6, Math.min(6, Y.v)); if (e.type === "pointerup" && g.far < 6 && e.timeStamp - g.since < 400) return turn(e.clientX < stage.getBoundingClientRect().left + stage.clientWidth / 2 ? -1 : 1); const was = base; base = Math.round((X.at + X.v * .16) / HALF) * HALF; if (base !== was) hint.style.opacity = 0; if (calm.matches) X.v = Y.v = 0; wake(); };
     stage.addEventListener("pointerup", drop); stage.addEventListener("pointercancel", drop); stage.addEventListener("pointerleave", () => { over = null; wake(); });
-    document.addEventListener("visibilitychange", wake); wake();
-    function end() { if (stopped) return; stopped = true; cancelAnimationFrame(frame); document.removeEventListener("visibilitychange", wake); gl?.end(); gl = null; }
+    document.addEventListener("visibilitychange", wake); addEventListener("focus", wake); wake();
+    function end() { if (stopped) return; stopped = true; cancelAnimationFrame(frame); document.removeEventListener("visibilitychange", wake); removeEventListener("focus", wake); gl?.end(); gl = null; }
     return { gl: !!gl, still() { if (!gl) return framed(drawn(what, tint, mark, "flat")[0], tint); gl.draw(.16, .07, 0, false); return framed(face, tint); }, paper() { const c = Object.assign(document.createElement("canvas"), { width: 2 * W, height: H }), g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 2 * W, H); [false, true].forEach((b, k) => g.drawImage(drawn(what, tint, mark, "paper", b)[0], k * W, 0)); return c; }, stop: end };
   }
   return { badge };

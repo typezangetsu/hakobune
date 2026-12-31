@@ -1,6 +1,6 @@
 /* The server with clients that don't play by the rules: node server/tools/test-connections.cjs <server program>
    None of these is signed in. The server keeps running and keeps answering everybody else. */
-const { spawn } = require("child_process"), fs = require("fs"), net = require("net"), os = require("os"), path = require("path");
+const { spawn } = require("child_process"), fs = require("fs"), http = require("http"), net = require("net"), os = require("os"), path = require("path");
 const bin = process.argv[2], data = fs.mkdtempSync(path.join(os.tmpdir(), "hako-test-")), port = 19000 + Math.floor(Math.random() * 900);
 let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ? "ok  " : "FAIL", name, yes ? "" : JSON.stringify(got)); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -22,6 +22,10 @@ const answers = async () => { const s = hears(await open()), t = Date.now(); s.w
     await wait(300); ok("24 that never send what they announced keep nobody waiting", await answers()); slow.forEach(s => s.destroy());
     const deaf = []; for (let n = 0; n < 12; n++) { const s = await open(); s.pause(); s.write(head("GET", "/app.js").repeat(60)); deaf.push(s); }
     await wait(800); ok("12 that ask for much and take none of it keep nobody waiting", await answers()); deaf.forEach(s => s.destroy());
+    // on one connection, as a proxy keeps it: an answer in two pieces mustn't wait for the first to be confirmed (40 ms each)
+    const agent = new http.Agent({ keepAlive: true, maxSockets: 1 }), file = () => new Promise((yes, no) => http.get({ port, host: "127.0.0.1", path: "/themes.js", agent }, r => { let n = 0; r.on("data", d => n += d.length); r.on("end", () => yes(n)); }).on("error", no));
+    await file(); const t0 = Date.now(); let least = 1e9; for (let n = 0; n < 20; n++) least = Math.min(least, await file()); const took = Date.now() - t0; agent.destroy();
+    ok("20 files on one connection come without waiting", least > 1500 && took < 500, [least, took]);
     const s = hears(await open()), body = "x".repeat(300000);
     s.write(head("PUT", "/api/v1/library", `Content-Length: ${body.length}\r\n`) + body + head("GET", "/api/v1/info"));
     ok("after a refused upload the same connection goes on with the next request", await until(() => /401[^]*"app":"Hakobune"/.test(s.got)), s.got.slice(-200)); s.destroy();

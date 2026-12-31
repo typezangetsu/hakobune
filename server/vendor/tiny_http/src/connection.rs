@@ -114,6 +114,8 @@ impl Connection {
 }
 impl From<TcpStream> for Connection {
     fn from(s: TcpStream) -> Self {
+        // Hakobune: an answer goes out in two writes, and without this the second waited 40 ms for the first to be confirmed
+        let _ = s.set_nodelay(true);
         Self::Tcp(s)
     }
 }

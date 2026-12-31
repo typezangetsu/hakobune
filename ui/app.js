@@ -1051,6 +1051,7 @@ const Wall = (() => {
   const K = .34;                 // how fast covers shrink with distance (in covers from the middle)
   const DECEL = .998;            // scroll-view deceleration per ms, used to project a flick
   const RESPONSE = 640;          // spring response (ms), critically damped: no overshoot; slow enough to glide into place
+  const CATCH = 1;               // px per ms on the screen: a press on anything faster only stops it, slower it's a click on that cover
   const ZMIN = .16;              // zoomed all the way out: the Wall curves into a globe
   let list = [], ratio = .75, TW = 300, th = 400, px = 340, py = 440, C = 1, R = 1, vw = 0, vh = 0;
   let z = 1, zt = 1, ZMAX = 1.7; // zoom (1 = the normal Wall); all the way in, one cover fills the view
@@ -1139,15 +1140,16 @@ const Wall = (() => {
       if (noteShape(item, want, img)) kick();
     });
   }
-  // CSS 4x4 matrices, column-major as matrix3d() takes them
-  const M = {
-    mul(a, b) { const r = new Array(16); for (let c = 0; c < 4; c++) for (let w = 0; w < 4; w++) { let v = 0; for (let k = 0; k < 4; k++) v += a[k * 4 + w] * b[c * 4 + k]; r[c * 4 + w] = v; } return r; },
-    t: (x, y, zz) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, zz, 1],
-    s: k => [k, 0, 0, 0, 0, k, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
-    rx: a => { const c = Math.cos(a), n = Math.sin(a); return [1, 0, 0, 0, 0, c, n, 0, 0, -n, c, 0, 0, 0, 0, 1]; },
-    ry: a => { const c = Math.cos(a), n = Math.sin(a); return [c, 0, -n, 0, 0, 1, 0, 0, n, 0, c, 0, 0, 0, 0, 1]; },
-    p: d => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -1 / d, 0, 0, 0, 1],
-  };
+  /* A cover w × h, k times its size, on a ball of radius R seen from P away with its middle at (cx, cy). It's the product of
+     translate(cx, cy) perspective(P) translateZ(-R) rotateY(lon) rotateX(-lat) translateZ(R) scale(k) translate(-w/2, -h/2), worked out
+     by hand: this runs for every cover on every frame. */
+  function onBall(lat, lon, R, P, cx, cy, k, w, h) {
+    const c = Math.cos(lat), n = -Math.sin(lat), C = Math.cos(lon), S = Math.sin(lon);
+    const col = (x, y, zz, one) => { const q = one - zz / P; return [x + cx * q, y + cy * q, zz, q]; }, short = (v, to) => Math.round(v * to) / to;      // long numbers take the browser longer to read
+    const a = col(C * k, 0, -S * k, 0), b = col(S * n * k, c * k, C * n * k, 0), d = col(S * c * k, -n * k, C * c * k, 0), t = col(R * S * c, -R * n, R * C * c - R, 1);
+    const at = v => t[v] - a[v] * w / 2 - b[v] * h / 2, out = v => `${short(v[0], 1e5)},${short(v[1], 1e5)},${short(v[2], 1e5)},${short(v[3], 1e9)}`;
+    return `matrix3d(${out(a)},${out(b)},${out(d)},${out([at(0), at(1), at(2), at(3)])})`;
+  }
 
   function draw() {
     unphoto();
@@ -1190,7 +1192,7 @@ const Wall = (() => {
         zi = Math.round(1000 * facing);
         // the camera's perspective is part of each cover's own matrix, not a property on the Wall that changes every
         // frame: the covers keep their layers while the globe forms, zooms and spins
-        tf = [M.t(cx, cy, 0), M.p(P), M.t(0, 0, -Rg), M.ry(lon), M.rx(-lat), M.t(0, 0, Rg)].reduce(M.mul);
+        tf = [lat, lon];
         sbase = sb;
       } else {
         sx = cx + dx * pack; sy = cy + dy * pack; s = s1 * z;
@@ -1211,11 +1213,11 @@ const Wall = (() => {
       const w = wave ? waveAt(c.sx, c.sy) : 1, press = (t === pressEl ? .95 : 1) * (wave ? .7 + .3 * w + .22 * Math.sin(Math.PI * w) : 1);                            // pressed: shrinks the moment it's touched
       if (t.style.display) t.style.display = "";
       const a = c.item.cover && c.item.shape || ratio, tw = a > ratio ? TW : Math.round(th * a), hh = a > ratio ? Math.round(TW / a) : th;
-      t.style.width = tw + "px"; t.style.height = hh + "px"; t.h = hh;
+      if (t.w !== tw || t.h !== hh) { t.style.width = tw + "px"; t.style.height = hh + "px"; t.w = tw; t.h = hh; }
       t.style.transform = c.tf
-        ? `matrix3d(${M.mul(c.tf, M.mul(M.s(c.sbase * press), M.t(-tw / 2, -hh / 2, 0))).join(",")})`
+        ? onBall(c.tf[0], c.tf[1], Rg, P, cx, cy, c.sbase * press, tw, hh)
         : `translate3d(${c.sx - tw * c.s * press / 2}px, ${c.sy - hh * c.s * press / 2}px, 0) scale(${c.s * press})`;
-      t.style.opacity = c.o * w; t.style.zIndex = c.zi;
+      const o = Math.round(c.o * w * 100) / 100; if (t.o !== o) t.style.opacity = t.o = o; if (t.zi !== c.zi) t.style.zIndex = t.zi = c.zi;
       t.sx = c.sx; t.sy = c.sy; t.sc = c.s; t.ci = c.i; t.cj = c.j;
       if (c.d < bestD) { bestD = c.d; best = t; }
     }
@@ -1252,7 +1254,7 @@ const Wall = (() => {
         const h2 = Math.min(8, left);
         for (const a of ["x", "y"]) { vel[a] += (-w * w * (cam[a] - target[a]) - 2 * w * vel[a]) * h2; cam[a] += vel[a] * h2; }
       }
-      if (Math.hypot(cam.x - target.x, cam.y - target.y) < .3 && Math.hypot(vel.x, vel.y) < .01) { cam = target; target = null; vel = { x: 0, y: 0 }; }
+      if (Math.hypot(cam.x - target.x, cam.y - target.y) * z < .3 && Math.hypot(vel.x, vel.y) * z < .01) { cam = target; target = null; vel = { x: 0, y: 0 }; }
     }
     if (z !== zt) { z += (zt - z) * (1 - Math.exp(-dt / 90)); if (Math.abs(zt - z) < .001) z = zt; }
     draw();
@@ -1318,7 +1320,7 @@ const Wall = (() => {
         zt = z; pinch = { ...spread(), z }; draw(); return;
       }
     }
-    const wasMoving = moving(), to = target && target === aim?.to ? aim : null;
+    const wasMoving = moving() && Math.hypot(vel.x, vel.y) * z > CATCH, to = target && target === aim?.to ? aim : null;
     target = null; vel = { x: 0, y: 0 }; clearTimeout(wheelT);
     try { root.setPointerCapture(e.pointerId); } catch (_) {}
     root.focus({ preventScroll: true }); root.classList.remove("kbd");
@@ -1333,15 +1335,15 @@ const Wall = (() => {
     if (pinch) {
       if (!fingers.has(e.pointerId)) return;
       const s = spread(), was = z; z = zt = Math.max(ZMIN, Math.min(ZMAX, pinch.z * s.d / pinch.d));
-      cam.x -= (s.x - pinch.x) / was; cam.y -= (s.y - pinch.y) / was; pinch.x = s.x; pinch.y = s.y; Footage.hold(); draw(); return;
+      cam.x -= (s.x - pinch.x) / was; cam.y -= (s.y - pinch.y) / was; pinch.x = s.x; pinch.y = s.y; kick(); return;
     }
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < (drag.touch ? 10 : 6)) return;   // hysteresis before it counts as a drag
     if (!drag.moved) { drag.moved = true; root.classList.add("dragging"); label.hidden = true; pressEl = null; }
-    cam.x = drag.cam.x - dx / z; cam.y = drag.cam.y - dy / z; Footage.hold();
+    cam.x = drag.cam.x - dx / z; cam.y = drag.cam.y - dy / z;
     drag.hist.push({ x: e.clientX, y: e.clientY, t: e.timeStamp }); if (drag.hist.length > 6) drag.hist.shift();
-    draw();
+    kick();                                                       // a mouse can report many times in one frame
   });
   const end = e => {
     const mine = fingers.delete(e.pointerId);
@@ -1384,7 +1386,7 @@ const Wall = (() => {
     const k = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? vh : 1;
     if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
       target = null; vel = { x: 0, y: 0 };
-      cam.x += (e.deltaX || e.deltaY) * k / z; draw();
+      cam.x += (e.deltaX || e.deltaY) * k / z; kick();
       clearTimeout(wheelT); wheelT = setTimeout(() => moveTo(snapTarget(cam)), 140);
       return;
     }
@@ -1569,7 +1571,7 @@ function openPanel(id, isNew) {
   openPanel.last = isNew ? null : id;
   const p = $("panel"); p.inert = false; p.classList.add("open");
   render();
-  if (isNew) setTimeout(() => $("fields").contains(document.activeElement) || $("form").elements.title.focus(), 60);      // not away from a field somebody is typing in already
+  if (isNew) setTimeout(() => $("fields").contains(document.activeElement) || $("form").elements.title?.focus(), 60);      // not away from a field somebody is typing in already
   else if (viewNow() === "wall") Wall.focus(id);
   else { Rows.near(id); document.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
 }
@@ -2931,7 +2933,7 @@ async function importCSV(text, zip) {          // zip: the files of an export wi
       if (own.length) e.photos = own; else delete e.photos; }
   };
   const bringPhotos = async (item, r) => {         // the same for its photos
-    if (!zip || photosAt < 0 || picturesOf(item).length > (item.cover ? 1 : 0)) return;
+    if (!zip || photosAt < 0 || item.photos?.length) return;
     for (const [name, kind] of String(r[photosAt] || "").split(/\s*;\s*/).filter(Boolean).map(t => t.split(/:\s+/)).map(t => [t.pop(), t[0]])) { const get = zip.get("photos/" + name); if (!get) continue;
       try { const bytes = await get(); (await createImageBitmap(new Blob([bytes]))).close(); const own = `${item.id}-p${uid()}.${/\.(webp|png)$/i.exec(name)?.[1].toLowerCase() || "jpg"}`; await Store.putCover(own, bytes); item.photos = [...(item.photos || []), own]; if (kind) setKind(item, own, kind); photos++; } catch (e) { /* not a picture */ } }
   };
@@ -4641,7 +4643,8 @@ async function lookupItem(item, colKey, auto) {
 }
 $("lookup-btn").addEventListener("click", () => {
   const item = current();
-  if (!(item?.title || "").trim()) { $("lookup-note").textContent = "Type a title first, then look it up."; $("form").elements.title.focus(); return; }
+  if (!item) return;                                              // the panel is just closing
+  if (!(item.title || "").trim()) { $("lookup-note").textContent = "Type a title first, then look it up."; $("form").elements.title.focus(); return; }
   lookupItem(item, ui.col, false);
 });
 // another platform or region has another box: a cover that a lookup brought follows

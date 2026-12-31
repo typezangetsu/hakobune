@@ -9,6 +9,14 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ### Fixed
 - Passport: on a phone the card was cut off on the right. It now fits the window it's in.
+- Globe: a cover can be clicked while the globe still turns slowly after a spin. Before, a click did nothing for up to a second and a half.
+- Import: a title whose history has photos gets its other photos back from an export with covers too.
+- Sidebar: the name of a new collection or filter is no longer lost when something changes on another device while it's typed.
+
+### Changed
+- Wall and globe: drawn once a frame, however often the mouse reports, and each cover takes less work.
+- Passport: the card holds still while another window is in use.
+- Server: covers and other files go out without a wait of 40 ms each.
 
 ## 0.22.0 pre-alpha (2026-12-31)
 
