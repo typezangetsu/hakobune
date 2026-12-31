@@ -7,7 +7,7 @@ pkgver=0.22.0
 pkgrel=1
 pkgdesc="Catalogue for games, consoles, films, music, books and graphic novels"
 arch=(x86_64)
-license=(GPL-3.0-only)
+license=(AGPL-3.0-or-later)
 depends=(webkit2gtk-4.1 gtk3)
 replaces=(hako memory-archive)
 conflicts=(hako memory-archive)
@@ -19,5 +19,6 @@ sha256sums=('0b72971c4bdf6a9d5b1d5a95c25d2ae487d4a3defcbc78c4e09274558924fcd5')
 
 package() {
   bsdtar -xOf hakobune-linux.deb 'data.tar*' | bsdtar -xf - -C "$pkgdir"
+  install -Dm644 "$pkgdir/usr/share/doc/hakobune/copyright" "$pkgdir/usr/share/licenses/hakobune/licenses.txt"
   ln -s hakobune "$pkgdir/usr/bin/hako"   # the short name still starts it
 }

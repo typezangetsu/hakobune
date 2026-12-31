@@ -5,7 +5,7 @@ pkgrel=1
 pkgdesc="Self-hosted server of Hakobune, the catalogue for games, consoles, films, music and books"
 url="https://github.com/typezangetsu/hakobune"
 arch=(x86_64)
-license=(GPL-3.0-only)
+license=(AGPL-3.0-or-later)
 depends=(glibc gcc-libs)
 backup=(etc/hakobune-server.conf)
 install=hakobune-server.install
@@ -13,12 +13,13 @@ install=hakobune-server.install
 replaces=(hitsu)
 conflicts=(hitsu)
 options=(!strip !debug)
-source=(hakobune-server hakobune-server.service sysusers.conf hakobune-server.conf)
-sha256sums=(SKIP SKIP SKIP SKIP)
+source=(hakobune-server hakobune-server.service sysusers.conf hakobune-server.conf licenses.txt)
+sha256sums=(SKIP SKIP SKIP SKIP SKIP)
 
 package() {
   install -Dm755 hakobune-server "$pkgdir/usr/bin/hakobune-server"
   install -Dm644 hakobune-server.service "$pkgdir/usr/lib/systemd/system/hakobune-server.service"
   install -Dm644 sysusers.conf "$pkgdir/usr/lib/sysusers.d/hakobune-server.conf"
   install -Dm600 hakobune-server.conf "$pkgdir/etc/hakobune-server.conf"
+  install -Dm644 licenses.txt "$pkgdir/usr/share/licenses/hakobune-server/licenses.txt"
 }

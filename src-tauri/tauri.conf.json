@@ -36,6 +36,7 @@
       "deb",
       "rpm"
     ],
+    "copyright": "Copyright (C) 2026 zangetsu",
     "category": "Utility",
     "shortDescription": "An ark for the things you own: games, consoles, films, music, books and graphic novels",
     "icon": [
@@ -47,6 +48,23 @@
     ],
     "windows": {
       "nsis": { "installerHooks": "hooks.nsh" }
+    },
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/share/doc/hakobune/copyright": "../ui/licenses.txt"
+        }
+      },
+      "rpm": {
+        "files": {
+          "/usr/share/doc/hakobune/copyright": "../ui/licenses.txt"
+        }
+      },
+      "appimage": {
+        "files": {
+          "/usr/share/doc/hakobune/copyright": "../ui/licenses.txt"
+        }
+      }
     },
     "macOS": {
       "signingIdentity": "-",

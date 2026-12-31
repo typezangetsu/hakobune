@@ -8,6 +8,7 @@ install -Dm755 "$bin" "$t/deb/usr/bin/hakobune-server"
 install -Dm644 hakobune-server.service "$t/deb/usr/lib/systemd/system/hakobune-server.service"
 install -Dm644 sysusers.conf "$t/deb/usr/lib/sysusers.d/hakobune-server.conf"
 install -Dm600 hakobune-server.conf "$t/deb/etc/hakobune-server.conf"
+install -Dm644 ../../../ui/licenses.txt "$t/deb/usr/share/doc/hakobune-server/copyright"
 mkdir "$t/deb/DEBIAN"; echo /etc/hakobune-server.conf > "$t/deb/DEBIAN/conffiles"
 cat > "$t/deb/DEBIAN/control" <<X
 Package: hakobune-server
@@ -44,7 +45,7 @@ if [ "$1" = remove ] && [ -d /run/systemd/system ]; then systemctl disable --now
 X
 chmod 755 "$t/deb/DEBIAN/postinst" "$t/deb/DEBIAN/prerm"
 dpkg-deb --root-owner-group --build "$t/deb" "$out/hakobune-server-$v-linux.deb" >/dev/null
-mkdir "$t/arch"; cp hakobune-server.service sysusers.conf hakobune-server.conf hakobune-server.install "$t/arch/"; cp "$bin" "$t/arch/hakobune-server"
+mkdir "$t/arch"; cp hakobune-server.service sysusers.conf hakobune-server.conf hakobune-server.install ../../../ui/licenses.txt "$t/arch/"; cp "$bin" "$t/arch/hakobune-server"
 sed "s/^pkgver=.*/pkgver=$v/" PKGBUILD > "$t/arch/PKGBUILD"
 run() { if [ -n "${DOCKER_ON:-}" ]; then ssh "$DOCKER_ON" "$(printf '%q ' docker run --rm -i "$@")"; else docker run --rm -i "$@"; fi; }
 tar -C "$t/arch" -c . | run archlinux:latest sh -ec 'exec 3>&1 >&2; pacman -Sy --noconfirm --needed fakeroot binutils >/dev/null 2>&1; useradd -m b; mkdir /b; bsdtar xf - -C /b; chown -R b /b
