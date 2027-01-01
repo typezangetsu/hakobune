@@ -7,6 +7,8 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 
 ## Unreleased
 
+## 0.23.0 pre-alpha (2027-01-01)
+
 ### Added
 - Settings, About: the license, a link to the source code, and the licenses of the libraries and fonts Hakobune is made with.
 - Server: the sign-in page and the pages of passports link to the source code. `HAKOBUNE_SOURCE` sets another address, for a

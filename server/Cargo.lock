@@ -241,7 +241,7 @@ dependencies = [
 
 [[package]]
 name = "hakobune-core"
-version = "0.22.1"
+version = "0.23.0"
 dependencies = [
  "base64",
  "quick-xml",
@@ -254,7 +254,7 @@ dependencies = [
 
 [[package]]
 name = "hakobune-server"
-version = "0.22.1"
+version = "0.23.0"
 dependencies = [
  "argon2",
  "base64",
