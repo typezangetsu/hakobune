@@ -846,24 +846,25 @@ const dirOf = k => ui.dir[sortId()] || (["added", "soldOn", "soldFor", "made", "
 const SCORES = ["imdb", "rt", "tmdb"];
 const scoreText = (k, v) => k === "imdb" ? Number(v).toFixed(1) : `${v}%`;
 const marksOn = () => Object.keys(ui.marks).filter(k => ui.marks[k]);
+// drawn, so the letters sit in the middle in every browser: as plain text each one rounds their height its own way
+const markEl = (k, name) => { const b = h("span", {}); b.innerHTML = `<svg class="mk mk-${k}" viewBox="0 0 28 15" role="img" aria-label="${name}">${k === "mine" ? '<path d="M14 .3l2.2 4.9 5.3.6-4 3.6 1.1 5.3L14 12l-4.6 2.7 1.1-5.3-4-3.6 5.3-.6z"/>' : `<text x="14" y="11" text-anchor="middle">${k === "rt" ? "RT" : name}</text>`}</svg>`; return b.firstChild; };
 const scoreEls = (i, ks = SCORES) => ks.filter(k => known(i[k])).map(k => {
-  const name = { imdb: "IMDb", rt: "Rotten Tomatoes", tmdb: "TMDB" }[k], e = h("span", { className: "score", title: `${name}: ${scoreText(k, i[k])}` }), mark = h("b", { className: `mk mk-${k}` + (k === "rt" && i.rt < 60 ? " low" : "") });
-  if (k === "rt") { mark.append(icon("ticket")); mark.role = "img"; mark.ariaLabel = name; } else mark.textContent = name;
-  e.append(mark, scoreText(k, i[k])); return e;
+  const name = { imdb: "IMDb", rt: "Rotten Tomatoes", tmdb: "TMDB" }[k], e = h("span", { className: "score", title: `${name}: ${scoreText(k, i[k])}` });
+  e.append(markEl(k, name), scoreText(k, i[k])); return e;
 });
 function progressEl(i, colKey) {                 // done, under way, stopped or still to do; nothing without a status
   const F = FLOW[colKey]; if (!F || !i.status || !isOwned(i)) return null;
   const full = i.status === "Completed 100%", k = full || i.status === F.done ? "done" : i.status === F.now ? "now" : i.status === F.paused ? "paused" : i.status === F.wait ? "todo" : "dropped";
-  // in words: a play symbol looks like a button that starts something
-  return h("span", { className: `prog ${k}`, title: i.status, textContent: k === "done" ? (full ? "✓ 100%" : "✓") : i.status, ...(k === "done" && { role: "img", ariaLabel: i.status }) });
+  // done is a tick at the top, the rest a dot in its own colour at the bottom: a play symbol looks like a button that starts something
+  return h("span", { className: `prog ${k}`, title: i.status, role: "img", ariaLabel: i.status, textContent: k === "done" ? (full ? "✓ 100%" : "✓") : "" });
 }
-function withStatus(cover, i, colKey) {          // in the cover's corner; the same cover element moves along between redraws, so it's renewed
+function withStatus(cover, i, colKey) {          // in a corner of the cover; the same cover element moves along between redraws, so it's renewed
   cover.querySelector(".prog")?.remove(); const prog = ui.marks.prog && !i.sold && progressEl(i, colKey); if (prog) cover.append(prog); return cover;
 }
 function marksEl(i) {                            // under a card's title: scores of others and your rating, in one box with a cell for each; your rating alone needs no box
   const mine = ui.marks.mine && known(i.rating) && !i.sold, scores = scoreEls(i, SCORES.filter(k => ui.marks[k])), title = `My rating: ${i.rating} of 5`; if (!mine && !scores.length) return null;
   if (!scores.length) return h("span", { className: "marks" }, h("span", { className: "mine", title, textContent: starsText(i.rating) }));
-  return h("span", { className: "marks box" }, mine && h("span", { className: "score mine", title }, h("b", { className: "mk", textContent: "★" }), String(i.rating)), ...scores);
+  return h("span", { className: "marks box" }, mine && h("span", { className: "score mine", title }, markEl("mine", "My rating"), String(i.rating)), ...scores);
 }
 const GROUPS = ["platform", "manufacturer", "format", "author", "artist", "status", "region", "condition", "completeness", "rarity", "edition", "genre"], groupsOf = () => COLLECTIONS[ui.col].fields.filter(f => GROUPS.includes(f.k) && (ui.shelf === "owned" || !f.owned)), groupNow = () => groupsOf().find(f => f.k === ui.group[ui.col])?.k || "";
 const groupOf = (i, k) => facetValues(i, k)[0];

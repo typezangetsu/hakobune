@@ -131,14 +131,14 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   const facts = await ev(async () => {
     const keep = [lib.movies, ui.keys, ask], out = [], film = { id: "fct", title: "Fact", kind: "Movie", status: "Watched", rating: 4.5, imdb: 6.8, rt: 73, tmdb: 66, imdbId: "tt0000001" };
     lib.movies = [film, { id: "fc2", title: "Later", status: "To watch", imdb: 7 }, { id: "fc3", title: "Plain", status: "Watched", rating: 3 }]; Object.assign(ui, { col: "movies", view: "grid", shelf: "owned", list: "all" }); render();
-    const card = id => document.querySelector(`.card[data-id="${id}"]`); out.push(card("fct").querySelector(".marks").textContent, card("fc2").querySelector(".cover > .prog").textContent, card("fct").querySelectorAll(".marks").length, card("fc3").querySelector(".marks").textContent);
+    const card = id => document.querySelector(`.card[data-id="${id}"]`); out.push(card("fct").querySelector(".marks").textContent, card("fc2").querySelector(".cover > .prog.todo").title, card("fct").querySelectorAll(".marks").length, card("fc3").querySelector(".marks").textContent);
     openPanel("fct"); out.push(document.querySelectorAll('#fields :is([name="imdb"], [name="rt"], [name="tmdb"])').length, $("panel-scores").textContent);
     ui.keys = { omdb: "k", tmdb: "k" }; ask = async u => /omdbapi/.test(u) ? { imdbRating: "8.1", Ratings: [{ Source: "Rotten Tomatoes", Value: "91%" }], imdbID: "tt0000002" } : { movie_results: [{ vote_average: 7.84, vote_count: 9 }] };
     const box = $("form").elements.imdbId; box.value = "tt0000002"; box.dispatchEvent(new Event("input", { bubbles: true })); box.dispatchEvent(new Event("change", { bubbles: true })); await new Promise(r => setTimeout(r, 100)); out.push([film.imdb, film.rt, film.tmdb].join());
     closePanel(); ui.view = "board"; render(); out.push(document.querySelector(".line .line-s")?.textContent);
     ui.view = "grid"; render(); const press = k => document.querySelector(`[data-mark="${k}"]`).click(); press("imdb"); press("prog"); out.push(card("fct").querySelector(".marks").textContent); press("imdb"); press("prog"); out.push(document.querySelectorAll('[data-mark][aria-pressed="true"]').length, !document.querySelector(".cover .marks"), getComputedStyle(document.querySelector(".tabs button"), "::before").content); [lib.movies, ui.keys, ask] = keep; ui.col = "games"; ui.view = "list"; render(); return out;
   });
-  ok("scores are facts, on posters and in Backlog", JSON.stringify(facts) === '["★4.5IMDb6.873%TMDB66%","To watch",1,"★ 3",0,"IMDb6.873%TMDB66%","8.1,91,78","IMDb7.0","★4.591%TMDB78%",5,true,"none"]', facts);
+  ok("scores are facts, on posters and in Backlog", JSON.stringify(facts) === '["4.5IMDb6.8RT73%TMDB66%","To watch",1,"★ 3",0,"IMDb6.8RT73%TMDB66%","8.1,91,78","IMDb7.0","4.5RT91%TMDB78%",5,true,"none"]', facts);
 
   // an edit swaps its own card and leaves every other one where it was; a new order still moves them
   const swap = await ev(() => {

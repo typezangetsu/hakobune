@@ -1002,14 +1002,16 @@ body.view-wall.panel-open main { padding-right: 0; }
 
 /* ---- scores of others, your rating and how far you got: on posters, in Backlog and in the panel ---- */
 .score { display: inline-flex; align-items: center; gap: .25rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.mk { font: 700 .5625rem/1 var(--font); letter-spacing: 0; padding: .125rem .1875rem; border-radius: 2px; } .mk-imdb { background: #f5c518; color: #000; } .mk-tmdb { background: linear-gradient(90deg, #90cea1, #01b4e4); color: #0d253f; }
-.mk-rt { padding: 0; } .mk .i { display: block; width: .875rem; height: .875rem; stroke: none; fill: var(--ink2); } .cut { fill: none; stroke: var(--bg); stroke-width: 1.2; stroke-dasharray: 1.4 1.2; } .mk-rt.low { opacity: .6; }
+.mk { flex: none; width: 1.75rem; height: .9375rem; border-radius: 2px; fill: currentColor; } .mk text { font: 700 9.6px var(--font); letter-spacing: 0; } .mk-imdb { background: #f5c518; color: #000; } .mk-tmdb { background: linear-gradient(90deg, #90cea1, #01b4e4); color: #0d253f; }
+.mk-rt { background: #d42a0a; color: #fff; }
 .marks { display: block; margin-top: -.1875rem; color: var(--ink2); font: 500 .6875rem/1.2 var(--font); letter-spacing: 0; text-transform: none; } .marks .mine { color: var(--gold, #b07810); font-weight: 600; }
 .marks.box { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-top: .125rem; border: 1px solid var(--line); border-radius: var(--small, 3px); }   /* a cell for each, all as wide */
-.box > .score { flex-direction: column; justify-content: center; gap: .1875rem; padding: .3125rem 0; } .box > .score + .score { border-left: 1px solid var(--line); } .box .mk { display: grid; place-items: center; height: .875rem; box-sizing: border-box; } .box .mine .mk { padding: 0; font-size: .875rem; }
-.cover > .prog { position: absolute; right: .3125rem; top: .3125rem; z-index: 1; max-width: calc(100% - .625rem); box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; padding: .1875rem .375rem; border-radius: var(--small, 3px); background: rgba(0, 0, 0, .8); color: #fff; font: 600 .6875rem/1.2 var(--font); letter-spacing: 0; text-transform: none; } .cover > .prog.done { background: #1c7a43; }
+.box > .score { flex-direction: column; justify-content: center; gap: .1875rem; padding: .3125rem 0; } .box > .score + .score { border-left: 1px solid var(--line); }
+.cover > .prog { position: absolute; z-index: 1; box-sizing: border-box; } .cover > .prog.done { top: .3125rem; right: .3125rem; padding: .1875rem .375rem; border-radius: var(--small, 3px); background: #1c7a43; color: #fff; font: 600 .6875rem/1.2 var(--font); letter-spacing: 0; text-transform: none; }
+.prog:not(.done) { display: inline-block; width: .875rem; height: .875rem; border: 2px solid rgba(0, 0, 0, .75); border-radius: 50%; background: var(--dot); box-shadow: 0 0 0 1px rgba(255, 255, 255, .55); } .cover > .prog:not(.done) { left: .4375rem; bottom: .4375rem; }
+.prog.now { --dot: #3d9bff; } .prog.todo { --dot: #ffb31a; } .prog.paused { --dot: #b06bff; } .prog.dropped { --dot: #f0454b; } .dots { display: flex; flex-wrap: wrap; gap: .375rem 1rem; } .dots > span { display: inline-flex; align-items: center; gap: .375rem; }
 .line-t .line-s { display: flex; flex-wrap: wrap; gap: 0 .625rem; margin-top: .125rem; } .line-s .mine { font-style: normal; color: var(--gold, #b07810); font-weight: 600; }
-.scores { display: flex; flex-wrap: wrap; gap: .375rem 1rem; min-height: 1.75rem; align-items: center; font-size: .875rem; } .scores .mk { font-size: .6875rem; } .scores .mk .i { width: 1.125rem; height: 1.125rem; }
+.scores { display: flex; flex-wrap: wrap; gap: .375rem 1rem; min-height: 1.75rem; align-items: center; font-size: .875rem; } .scores .mk { width: 2.1875rem; height: 1.171875rem; }
 .marks-set { flex-wrap: wrap; gap: .375rem; } .marks-set .btn[aria-pressed="false"] { opacity: .6; text-decoration: line-through; }
 
 /* ---- Pick for me: the strip of covers, and the one it stops on. The tier colours say how long something has been waiting ---- */

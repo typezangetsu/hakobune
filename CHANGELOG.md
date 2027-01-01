@@ -15,10 +15,10 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 ### Changed
 - Licensed under AGPL-3.0-or-later, with an exception for app stores. Versions up to 0.22.1 stay available under GPL-3.0.
 - Every download carries its license and the notices of the libraries in it.
-- The mark next to Rotten Tomatoes scores is a ticket.
+- The mark next to Rotten Tomatoes scores is a red RT.
 - Sumi, Yoru and Tsubaki have new colours, close to the ones before.
-- Grid: the scores and your rating stand in a box under the title, with a cell for each. The status is a word in the cover's
-  top right corner, such as Playing or Backlog, in place of a symbol.
+- Grid: the scores and your rating stand in a box under the title, with a cell for each. Finished is a tick in the
+  cover's top right corner; playing, backlog, paused and dropped are a dot in their own colour at the bottom left.
 - The collection tabs have no numbers in front of their names.
 
 ## 0.22.1 pre-alpha (2026-12-31)
