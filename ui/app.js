@@ -3647,7 +3647,7 @@ function rankBars(title, rows, fmt, signedCls) {
 const Box = { w: 340, ww: 1200, h: 150, span: 1, drawn: "" };     // the space inside a chart's box, set by renderStats
 new ResizeObserver(() => requestAnimationFrame(() => { const m = $("main"); if (ui.view === "stats" && Box.drawn !== m.clientWidth + "x" + m.clientHeight) renderStats(); })).observe($("main"));
 function renderStats() {
-  const gone = ui.shelf === "sold", sales = lib[ui.col].filter(isSold), col = COLLECTIONS[ui.col], all = gone ? sales : owned(ui.col), cur = ui.money.cur, m = n => money(n, cur);
+  const gone = ui.shelf === "sold", sales = lib[ui.col].filter(isSold), col = COLLECTIONS[ui.col], all = gone ? sales : owned(ui.col), cur = ui.money.cur, m = n => money(n, cur), ms = n => (n > 0 ? "+" : n < 0 ? "−" : "") + m(Math.abs(n));
   const count = f => { const mp = new Map(); for (const i of all) { const k = f(i) || "Not set"; mp.set(k, (mp.get(k) || 0) + 1); } return [...mp].sort((a, b) => (a[0] === "Not set") - (b[0] === "Not set") || b[1] - a[1]); };
   const sumIn = k => all.reduce((s, i) => s + (amountIn(i, k, cur) || 0), 0);
   const withBoth = all.filter(i => profitOf(i) !== undefined), profit = withBoth.reduce((s, i) => s + profitOf(i), 0);
@@ -3690,8 +3690,8 @@ function renderStats() {
     scatter(all, cur),
     columns("Bought or added, by year", years),
     rankBars("Most valuable", byValue.slice(0, 10).map(i => [i.title, amountIn(i, "value", cur)]), m),
-    rankBars("Biggest gains", gains.filter(i => profitOf(i) > 0).slice(0, 8).map(i => [i.title, profitOf(i)]), n => signed(n), true),
-    rankBars("Biggest losses", gains.filter(i => profitOf(i) < 0).slice(-8).reverse().map(i => [i.title, profitOf(i)]), n => signed(n), true)].filter(Boolean);
+    rankBars("Biggest gains", gains.filter(i => profitOf(i) > 0).slice(0, 8).map(i => [i.title, profitOf(i)]), ms, true),
+    rankBars("Biggest losses", gains.filter(i => profitOf(i) < 0).slice(-8).reverse().map(i => [i.title, profitOf(i)]), ms, true)].filter(Boolean);
   const main = $("main"), rem = parseFloat(getComputedStyle(document.documentElement).fontSize), pad = getComputedStyle(main), gap = .75 * rem;
   const wide = main.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight), cols = Math.max(1, Math.min(6, Math.floor((wide + gap) / (23 * rem + gap))));
   Box.span = 1; const list = charts(), first = list[0]?.includes("st-time") ? 1 : 0, rest = list.length - first;
@@ -3702,7 +3702,7 @@ function renderStats() {
   $("stats").style.cssText = `--st-cols:${cols};--st-row:${high.toFixed(1)}px;--st-span:${Box.span}`; Box.drawn = main.clientWidth + "x" + main.clientHeight;
   const madeTile = tile(total >= 0 ? "Profit made" : "Loss made", (total >= 0 ? "+" : "−") + m(Math.abs(total)), "", total >= 0 ? "pos" : "neg");
   if (gone) { $("stats").innerHTML = `<div class="st-tiles">${tile("Sold", String(all.length), sales.length ? `${owned0(ui.col)} still in the collection` : "")}${tile("Sales", m(sumIn("soldFor")), "")}${tile("Selling costs", m(sumIn("soldCosts")), "")}${madeTile}</div><div class="st-grid">${charts().join("")}</div><div class="st-tip" id="st-tip" hidden></div>`; return; }
-  $("stats").innerHTML = `<div class="st-tiles">${tile(col.label, String(all.length), [wish.length && `${wish.length} on the wishlist${hit ? `, ${hit} at target` : ""}`, all.filter(isLent).length && `${all.filter(isLent).length} lent out`].filter(Boolean).join(" · "))}${tile("Spent", m(sumIn("price")), "")}${tile("Worth now", m(sumIn("value")), "")}${tile(profit >= 0 ? "Profit" : "Loss", (profit >= 0 ? "+" : "−") + m(Math.abs(profit)), made.length && ui.list === "all" ? `sold: ${signed(roundIn(total, cur))}` : "", profit >= 0 ? "pos" : "neg")}</div>
+  $("stats").innerHTML = `<div class="st-tiles">${tile(col.label, String(all.length), [wish.length && `${wish.length} on the wishlist${hit ? `, ${hit} at target` : ""}`, all.filter(isLent).length && `${all.filter(isLent).length} lent out`].filter(Boolean).join(" · "))}${tile("Spent", m(sumIn("price")), "")}${tile("Worth now", m(sumIn("value")), "")}${tile(profit >= 0 ? "Profit" : "Loss", (profit >= 0 ? "+" : "−") + m(Math.abs(profit)), made.length && ui.list === "all" ? `sold: ${ms(total)}` : "", profit >= 0 ? "pos" : "neg")}</div>
     <div class="st-grid">${charts().join("")}</div>
     <div class="st-tip" id="st-tip" hidden></div>`;
 }

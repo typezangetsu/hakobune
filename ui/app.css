@@ -509,14 +509,14 @@ body.view-wall.panel-open main { padding-right: 0; }
 /* ---- wishlist and stats. Chart colours: a validated categorical order (blue, orange, aqua, yellow, magenta, green,
    violet), grey for "Other" / "Not set", and blue ↔ red for gains and losses; each theme has its own steps. ---- */
 .field .note.good, .list td.gain { color: #1a7f37; }
-#stats { --c1: var(--chart-1, #2a78d6); --c2: var(--chart-2, #eb6834); --c3: var(--chart-3, #1baf7a); --c4: var(--chart-4, #eda100); --c5: var(--chart-5, #e87ba4); --c6: #008300; --c7: #6250d6; --c-other: #b9b8b3; --c-pos: #2a78d6; --c-neg: #e34948; --st-surface: var(--surface); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not([data-theme="vhs"]) #stats { --c1: var(--chart-1, #3987e5); --c2: var(--chart-2, #d95926); --c3: var(--chart-3, #199e70); --c4: var(--chart-4, #c98500); --c5: var(--chart-5, #d55181); --c6: #008300; --c7: #9085e9; --c-other: #5c5b57; --c-pos: #3987e5; --c-neg: #e66767; } }
-:root[data-theme="dark"] #stats { --c1: var(--chart-1, #3987e5); --c2: var(--chart-2, #d95926); --c3: var(--chart-3, #199e70); --c4: var(--chart-4, #c98500); --c5: var(--chart-5, #d55181); --c6: #008300; --c7: #9085e9; --c-other: #5c5b57; --c-pos: #3987e5; --c-neg: #e66767; }
+#stats { --c1: var(--chart-1, #2a78d6); --c2: var(--chart-2, #eb6834); --c3: var(--chart-3, #1baf7a); --c4: var(--chart-4, #eda100); --c5: var(--chart-5, #e87ba4); --c6: color-mix(in oklab, var(--c3) 50%, var(--c4)); --c7: #6250d6; --c-other: #b9b8b3; --c-pos: #2a78d6; --c-neg: #e34948; --st-surface: var(--surface); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not([data-theme="vhs"]) #stats { --c1: var(--chart-1, #3987e5); --c2: var(--chart-2, #d95926); --c3: var(--chart-3, #199e70); --c4: var(--chart-4, #c98500); --c5: var(--chart-5, #d55181); --c6: color-mix(in oklab, var(--c3) 50%, var(--c4)); --c7: #9085e9; --c-other: #5c5b57; --c-pos: #3987e5; --c-neg: #e66767; } }
+:root[data-theme="dark"] #stats { --c1: var(--chart-1, #3987e5); --c2: var(--chart-2, #d95926); --c3: var(--chart-3, #199e70); --c4: var(--chart-4, #c98500); --c5: var(--chart-5, #d55181); --c6: color-mix(in oklab, var(--c3) 50%, var(--c4)); --c7: #9085e9; --c-other: #5c5b57; --c-pos: #3987e5; --c-neg: #e66767; }
 .stats { position: relative; display: grid; gap: .75rem; }
 .st-empty { color: var(--ink2); }
 .st-tiles { display: grid; grid-auto-rows: 1fr; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
 @media (max-width: 48rem) { .st-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.st-tile { display: grid; gap: .125rem; padding: .875rem 1rem; border-radius: var(--radius); background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.st-tile { display: grid; align-content: start; gap: .125rem; padding: .875rem 1rem; border-radius: var(--radius); background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
 .st-tk { font-size: .75rem; color: var(--ink2); font-weight: 500; }
 .st-tile b { font-size: 1.625rem; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .st-tile.pos b { color: var(--c-pos); } .st-tile.neg b { color: var(--c-neg); }

@@ -16,6 +16,7 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 - Licensed under AGPL-3.0-or-later, with an exception for app stores. Versions up to 0.22.1 stay available under GPL-3.0.
 - Every download carries its license and the notices of the libraries in it.
 - The mark next to Rotten Tomatoes scores is a red RT.
+- Stats: gains, losses and what sales made carry their currency, and the numbers in the top boxes stand in line.
 - Backlog: the lists stand under each other when there's little room, titles take up to two lines, and the button that marks
   something as started says Start in place of a play symbol.
 - Sumi, Yoru and Tsubaki have new colours, close to the ones before.
