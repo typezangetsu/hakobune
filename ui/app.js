@@ -390,8 +390,8 @@ ui.updates = { on: true, checkedOn: "", latest: "", note: "", said: "", ...(pref
 ui.marks = { imdb: true, rt: true, tmdb: true, mine: true, prog: true, ...(pref.marks || {}) };      // what posters and Backlog show
 ui.pickSound = pref.pickSound !== false; ui.welcomed = !!pref.welcomed;
 ui.picked = new Set(); ui.list = "all"; ui.goal = null;
-ui.side = pref.side; ui.saved = pref.saved || {}; ui.group = pref.group || {}; ui.offCols = pref.offCols || {}; ui.onCols = pref.onCols || {};      // sidebar open, filters kept under a name, how the list is grouped and which columns it leaves out, or shows while they are empty
-const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, themes: ui.themes, tab: ui.tab, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan, updates: ui.updates, marks: ui.marks, pickSound: ui.pickSound, welcomed: ui.welcomed, side: ui.side, saved: ui.saved, group: ui.group, offCols: ui.offCols, onCols: ui.onCols })); } catch (e) {} };
+ui.stats = pref.stats || {}; ui.side = pref.side; ui.saved = pref.saved || {}; ui.group = pref.group || {}; ui.offCols = pref.offCols || {}; ui.onCols = pref.onCols || {};      // sidebar open, filters kept under a name, how the list is grouped and which columns it leaves out, or shows while they are empty
+const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, themes: ui.themes, tab: ui.tab, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan, updates: ui.updates, marks: ui.marks, pickSound: ui.pickSound, welcomed: ui.welcomed, side: ui.side, saved: ui.saved, group: ui.group, offCols: ui.offCols, stats: ui.stats, onCols: ui.onCols })); } catch (e) {} };
 // the open collection's items: the ones owned, the wishlist (items marked wish: true) or the ones sold (sold: true)
 const isWish = i => !!i.wish, isSold = i => !!i.sold, isBorrowed = i => !!i.borrowed, isOwned = i => !i.wish && !i.sold && !i.borrowed, isLent = i => !!i.lentTo && isOwned(i), onLoan = i => isBorrowed(i) || isLent(i);
 const items = () => lib[ui.col].filter(i => ui.shelf === "wish" ? isWish(i) : ui.shelf === "loans" ? onLoan(i) : ui.shelf === "sold" ? isSold(i) : isOwned(i) && inList(i));
@@ -2041,7 +2041,7 @@ $("settings-btn").addEventListener("click", () => { Themes.cancel(); openSetting
 /* New versions: once a day the app reads one small public file with the newest version number and a line about it. Nothing
    is sent along, and nothing is downloaded or installed. */
 const Updates = (() => {
-  const FILE = "https://zangetsu.space/hako/latest.json"; let have = "";
+  const FILE = "https://zangetsu.dev/hako/latest.json"; let have = "";
   const parts = v => v.split(".").map(Number), newer = (a, b) => { const x = parts(a), y = parts(b); for (let k = 0; k < 3; k++) if (x[k] !== y[k]) return x[k] > y[k]; return false; };
   const out = () => have && ui.updates.latest && newer(ui.updates.latest, have);
   function draw(say) {
@@ -2395,7 +2395,7 @@ const Account = (() => {
   };
 })();
 
-/* ---------- the welcome page: shown once, when there's no library yet, and again from Settings → About. Every step
+/* ---------- the welcome page: shown once, when there's no library yet, and again from Settings → Library. Every step
    changes the real settings at once, so leaving at any point keeps what was chosen. ---------- */
 const Welcome = (() => {
   const dlg = $("welcome"), body = $("welcome-body"), behind = () => document.querySelectorAll("body > header, body > main, body > aside, body > footer"); let at = 0;
@@ -2463,7 +2463,7 @@ const Welcome = (() => {
       ["check", "Collection, Wishlist, Loans, Sold", "What you own, what you're after and at which price, what's lent out or borrowed, and what's gone."],
       ["board", "Backlog", "Line up what to play, watch or read next by dragging. “Pick for me” decides when you can't."],
       ["stats", "Prices", "Note what you paid. With a PriceCharting import, current values and profit show next to it."],
-      ["gear", "Settings", "Keys for sharper film posters and ratings, barcode services, export, and this page again under About."]];
+      ["gear", "Settings", "Keys for sharper film posters and ratings, barcode services, export, and this setup again under Library."]];
     return ["Good to know", h("ul", { className: "tour" }, ...list.map(card)),
       h("p", { className: "hint", textContent: H ? "A copy of the library is kept every day in the Backups folder on the server." : "A copy of the library is kept every day in the Backups folder, next to the library itself." })];
   };
@@ -3553,7 +3553,7 @@ function announceTargets() {
   toast(hits.length === 1 ? `✓ ${hits[0].title} is at or below your target price` : `✓ ${hits.length} wishlist items are at or below your target price`);
 }
 
-/* ---------- stats: one collection at a time (owned items only). Headline tiles, then charts drawn as inline SVG:
+/* ---------- stats: one collection at a time. What's owned has its own page in stats.js; this is the page of what was sold, and the charts both use, drawn as inline SVG:
    donuts for what the collection is made of (8 colours in a fixed order, the rest folded into "Other"), histograms
    of what was paid, what it's worth and the profit on each item, the collection's value over time, paid against
    worth item by item, and purchases by year. Every mark has a tooltip; colours come from CSS tokens per theme. ---------- */
@@ -3595,27 +3595,6 @@ function histogram(title, values, fmt, diverging) {
   const zero = diverging && start < 0 && start + nb * step > 0 ? `<line class="st-zero" x1="${L + (-start / step) * bw}" x2="${L + (-start / step) * bw}" y1="6" y2="${H - B}"/>` : "";
   return `<section class="st-card"><h3>${esc(title)}</h3><svg viewBox="0 0 ${W} ${H}" class="st-svg" role="img" aria-label="${esc(title)}">${grid}${bars}${zero}${ticks}</svg></section>`;
 }
-function valueOverTime(all, cur) {
-  // month by month: what had been spent so far, and what the items owned by then are worth now
-  const dated = all.filter(i => /^\d{4}-\d\d/.test(i.boughtOn || i.added || "")).map(i => ({ m: (i.boughtOn || i.added).slice(0, 7), p: amountIn(i, "price", cur) || 0, v: amountIn(i, "value", cur) || 0 }));
-  if (dated.length < 3) return "";
-  const months = [...new Set(dated.map(d => d.m))].sort(); const first = months[0], last = months[months.length - 1];
-  const seq = []; for (let [y, m] = first.split("-").map(Number); `${y}-${String(m).padStart(2, "0")}` <= last; m === 12 ? (y++, m = 1) : m++) seq.push(`${y}-${String(m).padStart(2, "0")}`);
-  let sp = 0, wv = 0; const pts = seq.map(m => { for (const d of dated) if (d.m === m) { sp += d.p; wv += d.v; } return { m, sp, wv }; });
-  const W = Box.ww, H = Box.h - 24, L = 64, B = 24, T = 12, max = Math.max(...pts.map(p => Math.max(p.sp, p.wv))) || 1, n = pts.length;
-  const x = k => L + (n === 1 ? 0 : k / (n - 1) * (W - L - 8)), y = v => H - B - v / max * (H - B - T);
-  const line = key => pts.map((p, k) => `${k ? "L" : "M"}${x(k).toFixed(1)},${y(p[key]).toFixed(1)}`).join("");
-  const yStep = niceStep(max, 4); let grid = "";
-  for (let v = 0; v <= max; v += yStep) grid += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="st-grid-l"/><text x="${L - 6}" y="${y(v) + 3}" class="st-ax" text-anchor="end">${esc(money(v, cur).replace(/[.,]00$/, ""))}</text>`;
-  const jan = seq.map((m, k) => [m, k]).filter(([m]) => m.endsWith("-01")), skip = Math.ceil(jan.length / Math.max(1, (W - L) / 42));
-  const years = jan.filter((_, k) => k % skip === 0).map(([m, k]) => `<text x="${x(k)}" y="${H - 6}" class="st-ax" text-anchor="middle">${m.slice(0, 4)}</text>`).join("");
-  const area = `${line("wv")}L${x(n - 1)},${H - B}L${x(0)},${H - B}Z`;
-  const hit = pts.map((p, k) => `<rect class="st-hit" x="${(x(k) - (W - L) / n / 2).toFixed(1)}" y="${T}" width="${Math.max(2, (W - L) / n).toFixed(1)}" height="${H - B - T}" data-x="${x(k).toFixed(1)}" data-tip="${p.m}: spent ${esc(money(p.sp, cur))} · worth now ${esc(money(p.wv, cur))}"/>`).join("");
-  const lp = pts[n - 1];
-  return `<section class="st-card st-time"><h3>Value over time</h3><ul class="st-legend st-legend-row"><li><i class="c1"></i><span>Worth now, of what you owned by then</span></li><li><i class="c2"></i><span>Spent so far</span></li></ul>
-    <svg viewBox="0 0 ${W} ${H}" class="st-svg" role="img" aria-label="Value over time">${grid}<path class="st-area" d="${area}"/><path class="st-line l1" d="${line("wv")}"/><path class="st-line l2" d="${line("sp")}"/>
-    <circle class="st-dot c1" cx="${x(n - 1)}" cy="${y(lp.wv)}" r="4"/><circle class="st-dot c2" cx="${x(n - 1)}" cy="${y(lp.sp)}" r="4"/>${years}<line class="st-cross" x1="0" x2="0" y1="${T}" y2="${H - B}" visibility="hidden"/>${hit}</svg></section>`;
-}
 function scatter(all, cur) {
   const pts = all.map(i => [i, amountIn(i, "price", cur), amountIn(i, "value", cur)]).filter(p => p[1] !== undefined && p[2] !== undefined);
   if (pts.length < 3) return "";
@@ -3644,69 +3623,41 @@ function rankBars(title, rows, fmt, signedCls) {
   const top = Math.max(...rows.map(r => Math.abs(r[1]))) || 1;
   return `<section class="st-card"><h3>${esc(title)}</h3><div class="st-bars">${rows.map(([k, n]) => `<div class="st-row" data-tip="${esc(k)}: ${esc(fmt(n))}"><span class="st-k">${esc(k)}</span><span class="st-bar"><i class="${signedCls ? (n < 0 ? "c-neg" : "c-pos") : "c1"}" style="width:${Math.max(2, Math.abs(n) / top * 100)}%"></i></span><span class="st-n">${esc(fmt(n))}</span></div>`).join("")}</div></section>`;
 }
-const Box = { w: 340, ww: 1200, h: 150, span: 1, drawn: "" };     // the space inside a chart's box, set by renderStats
+const Box = { w: 340, h: 150, drawn: "" };     // the space inside a chart's box, set by whoever draws the page
 new ResizeObserver(() => requestAnimationFrame(() => { const m = $("main"); if (ui.view === "stats" && Box.drawn !== m.clientWidth + "x" + m.clientHeight) renderStats(); })).observe($("main"));
 function renderStats() {
   const gone = ui.shelf === "sold", sales = lib[ui.col].filter(isSold), col = COLLECTIONS[ui.col], all = gone ? sales : owned(ui.col), cur = ui.money.cur, m = n => money(n, cur), ms = n => (n > 0 ? "+" : n < 0 ? "−" : "") + m(Math.abs(n));
   const count = f => { const mp = new Map(); for (const i of all) { const k = f(i) || "Not set"; mp.set(k, (mp.get(k) || 0) + 1); } return [...mp].sort((a, b) => (a[0] === "Not set") - (b[0] === "Not set") || b[1] - a[1]); };
   const sumIn = k => all.reduce((s, i) => s + (amountIn(i, k, cur) || 0), 0);
-  const withBoth = all.filter(i => profitOf(i) !== undefined), profit = withBoth.reduce((s, i) => s + profitOf(i), 0);
-  const wish = lib[ui.col].filter(isWish), hit = wish.filter(reached).length;
   const tile = (k, v, sub, cls = "") => `<div class="st-tile ${cls}"><span class="st-tk">${esc(k)}</span><b>${esc(v)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>`;
   const groupKey = { games: "platform", consoles: "manufacturer", movies: "format", music: "format", books: "format", comics: "kind" }[ui.col];
-  const byValue = all.filter(i => amountIn(i, "value", cur) !== undefined).sort((a, b) => amountIn(b, "value", cur) - amountIn(a, "value", cur));
-  const gains = withBoth.slice().sort((a, b) => profitOf(b) - profitOf(a));
-  const years = count(i => (i.boughtOn || i.added || "").slice(0, 4)).filter(([y]) => /^\d{4}$/.test(y)).sort((a, b) => a[0].localeCompare(b[0]));
-  const has = k => col.fields.some(f => f.k === k);
   const short = n => money(n, cur).replace(/[.,]00(?=\D*$)/, "");
   if (!all.length) { $("stats").innerHTML = `<p class="st-empty">${gone ? "Sales show here once something is marked as sold." : ""}${gone ? "" : "Stats appear once  " + esc(col.many || col.label.toLowerCase()) + " are in the collection."}</p>`; return; }
+  if (!gone) { Stats.render(); return; }
   // The page is filled edge to edge with equal boxes: as many columns as fit, every row the same height (stretched to the
-  // bottom of the window when there's room), and Value over time takes the cells that would be left over.
+  // bottom of the window when there's room).
   const made = sales.map(i => [i, madeIn(i, cur)]).filter(x => x[1] !== undefined), total = made.reduce((s, x) => s + x[1], 0), best = made.slice().sort((a, b) => b[1] - a[1]);
   const perYear = new Map(); for (const [i, v] of made) { const y = (i.soldOn || "").slice(0, 4); if (y) perYear.set(y, (perYear.get(y) || 0) + v); }
-  const charts = () => gone ? [
-    rankBars("Profit by year", [...perYear].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 10), n => signed(roundIn(n, cur)), true),
+  const charts = () => [
+    rankBars("Profit by year", [...perYear].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 10), ms, true),
     columns("Sold, by year", count(i => (i.soldOn || "").slice(0, 4)).filter(([y]) => /^\d{4}$/.test(y)).sort((a, b) => a[0].localeCompare(b[0]))),
     donut("Sold to", count(i => i.soldTo)),
     donut(label(ui.col, groupKey), count(i => i[groupKey])),
     histogram("What they sold for", all.map(i => amountIn(i, "soldFor", cur)).filter(v => v !== undefined), short),
     histogram("Profit per sale", made.map(x => x[1]), n => (n > 0 ? "+" : "") + short(n), true),
-    rankBars("Best sales", best.filter(x => x[1] > 0).slice(0, 8).map(([i, v]) => [i.title, v]), n => signed(n), true),
-    rankBars("Sold at a loss", best.filter(x => x[1] < 0).slice(-8).reverse().map(([i, v]) => [i.title, v]), n => signed(n), true)].filter(Boolean) : [
-    valueOverTime(all, cur),
-    donut(label(ui.col, groupKey), count(i => i[groupKey])),
-    has("status") && all.some(i => i.status) ? donut("Status", count(i => i.status)) : "",
-    all.some(i => known(i.rating)) ? columns("My ratings", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => [`${n / 2}`, all.filter(i => i.rating === n / 2).length])) : "",
-    has("genre") && all.some(i => i.genre) ? donut("Genre", count(i => (i.genre || "").split(",")[0].trim())) : "",
-    has("region") ? donut("Region", count(i => i.region)) : "",
-    has("condition") ? donut("Condition", count(i => i.condition)) : "",
-    has("completeness") ? donut("Completeness", count(i => i.completeness)) : "",
-    ui.col === "movies" ? donut("Type", count(i => i.kind)) : "",
-    ui.col === "books" || ui.col === "comics" ? donut("Language", count(i => i.language)) : "",
-    ui.col === "music" ? donut("Artist", count(i => i.artist)) : "", ui.col === "comics" ? donut("Series", count(i => i.series)) : "", ui.col === "comics" ? donut("Publisher", count(i => i.publisher)) : "",
-    histogram("What you paid", all.map(i => amountIn(i, "price", cur)).filter(v => v !== undefined), short),
-    histogram("What it's worth now", all.map(i => amountIn(i, "value", cur)).filter(v => v !== undefined), short),
-    histogram("Profit per item", withBoth.map(profitOf), n => (n > 0 ? "+" : "") + short(n), true),
-    scatter(all, cur),
-    columns("Bought or added, by year", years),
-    rankBars("Most valuable", byValue.slice(0, 10).map(i => [i.title, amountIn(i, "value", cur)]), m),
-    rankBars("Biggest gains", gains.filter(i => profitOf(i) > 0).slice(0, 8).map(i => [i.title, profitOf(i)]), ms, true),
-    rankBars("Biggest losses", gains.filter(i => profitOf(i) < 0).slice(-8).reverse().map(i => [i.title, profitOf(i)]), ms, true)].filter(Boolean);
+    rankBars("Best sales", best.filter(x => x[1] > 0).slice(0, 8).map(([i, v]) => [i.title, v]), ms, true),
+    rankBars("Sold at a loss", best.filter(x => x[1] < 0).slice(-8).reverse().map(([i, v]) => [i.title, v]), ms, true)].filter(Boolean);
   const main = $("main"), rem = parseFloat(getComputedStyle(document.documentElement).fontSize), pad = getComputedStyle(main), gap = .75 * rem;
   const wide = main.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight), cols = Math.max(1, Math.min(6, Math.floor((wide + gap) / (23 * rem + gap))));
-  Box.span = 1; const list = charts(), first = list[0]?.includes("st-time") ? 1 : 0, rest = list.length - first;
-  Box.span = first ? cols - rest % cols : 1; const rows = Math.ceil((rest + (first ? Box.span : 0)) / cols);
+  const rows = Math.ceil(charts().length / cols);
   const tiles = wide < 46 * rem ? 2 : 1, free = main.clientHeight - parseFloat(pad.paddingTop) * 2 - tiles * 6.75 * rem - (tiles + rows) * gap;
   const high = Math.max(20 * rem, Math.min(34 * rem, free / rows)), cell = (wide - (cols - 1) * gap) / cols;
-  Box.w = (cell - 2.25 * rem) / 1.15; Box.ww = (cell * Box.span + (Box.span - 1) * gap - 2.25 * rem) / 1.15; Box.h = (high - 4.25 * rem) / 1.15;
-  $("stats").style.cssText = `--st-cols:${cols};--st-row:${high.toFixed(1)}px;--st-span:${Box.span}`; Box.drawn = main.clientWidth + "x" + main.clientHeight;
+  Box.w = (cell - 2.25 * rem) / 1.15; Box.h = (high - 4.25 * rem) / 1.15;
+  $("stats").style.cssText = `--st-cols:${cols};--st-row:${high.toFixed(1)}px`; Box.drawn = main.clientWidth + "x" + main.clientHeight;
   const madeTile = tile(total >= 0 ? "Profit made" : "Loss made", (total >= 0 ? "+" : "−") + m(Math.abs(total)), "", total >= 0 ? "pos" : "neg");
-  if (gone) { $("stats").innerHTML = `<div class="st-tiles">${tile("Sold", String(all.length), sales.length ? `${owned0(ui.col)} still in the collection` : "")}${tile("Sales", m(sumIn("soldFor")), "")}${tile("Selling costs", m(sumIn("soldCosts")), "")}${madeTile}</div><div class="st-grid">${charts().join("")}</div><div class="st-tip" id="st-tip" hidden></div>`; return; }
-  $("stats").innerHTML = `<div class="st-tiles">${tile(col.label, String(all.length), [wish.length && `${wish.length} on the wishlist${hit ? `, ${hit} at target` : ""}`, all.filter(isLent).length && `${all.filter(isLent).length} lent out`].filter(Boolean).join(" · "))}${tile("Spent", m(sumIn("price")), "")}${tile("Worth now", m(sumIn("value")), "")}${tile(profit >= 0 ? "Profit" : "Loss", (profit >= 0 ? "+" : "−") + m(Math.abs(profit)), made.length && ui.list === "all" ? `sold: ${ms(total)}` : "", profit >= 0 ? "pos" : "neg")}</div>
-    <div class="st-grid">${charts().join("")}</div>
-    <div class="st-tip" id="st-tip" hidden></div>`;
+  $("stats").innerHTML = `<div class="st-tiles">${tile("Sold", String(all.length), sales.length ? `${owned0(ui.col)} still in the collection` : "")}${tile("Sales", m(sumIn("soldFor")), "")}${tile("Selling costs", m(sumIn("soldCosts")), "")}${madeTile}</div><div class="st-grid">${charts().join("")}</div><div class="st-tip" id="st-tip" hidden></div>`;
 }
-// one tooltip for every chart: follows the pointer over anything with data-tip; the value-over-time chart also
+// one tooltip for every chart: follows the pointer over anything with data-tip; the chart of worth over time also
 // draws a crosshair at the hovered month
 $("stats").addEventListener("pointermove", e => {
   const tip = $("st-tip"); if (!tip) return;

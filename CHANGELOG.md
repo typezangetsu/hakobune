@@ -16,7 +16,11 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 - Licensed under AGPL-3.0-or-later, with an exception for app stores. Versions up to 0.22.1 stay available under GPL-3.0.
 - Every download carries its license and the notices of the libraries in it.
 - The mark next to Rotten Tomatoes scores is a red RT.
-- Stats: gains, losses and what sales made carry their currency, and the numbers in the top boxes stand in line.
+- Stats is a new page: smooth lines for your five biggest platforms or formats with what you spent mirrored below, by month or
+  in total, and covers for what's most valuable, gained most, came in last or is rated best. Arrange lets you move, resize, hide
+  and add boxes, for each tab on its own. There are 28 to choose from.
+- The check for a new version reads zangetsu.dev.
+- The setup from the first start can be run again from Settings, Library. It was called the welcome page and sat in About.
 - Backlog: the lists stand under each other when there's little room, titles take up to two lines, and the button that marks
   something as started says Start in place of a play symbol.
 - Sumi, Yoru and Tsubaki have new colours, close to the ones before.

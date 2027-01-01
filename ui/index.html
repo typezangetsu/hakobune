@@ -310,6 +310,9 @@
         <div class="row marks-set" role="group" aria-labelledby="marks-h"><button type="button" class="btn small" data-mark="imdb">IMDb</button><button type="button" class="btn small" data-mark="rt">Rotten Tomatoes</button><button type="button" class="btn small" data-mark="tmdb">TMDB</button><button type="button" class="btn small" data-mark="mine">My rating</button><button type="button" class="btn small" data-mark="prog">Status</button></div>
         <p class="hint dots"><span><i class="prog todo"></i>Backlog</span><span><i class="prog now"></i>Playing</span><span><i class="prog paused"></i>Paused</span><span><i class="prog dropped"></i>Dropped</span></p>
         <p class="hint">Click one to show or hide it. The side panel always shows them all.</p>
+        <h3>Setup</h3>
+        <p class="hint">The steps from the first start: tabs, currency, theme, other devices and bringing in a list. Your library stays as it is.</p>
+        <div class="row"><button type="button" class="btn small" id="welcome-again">Run setup again</button></div>
       </section>
       <section role="tabpanel" id="sp-prices" aria-labelledby="st-prices" hidden>
         <h3>Currency</h3>
@@ -378,10 +381,9 @@
         <p class="hint">Copyright (C) 2026 zangetsu. Hakobune is free software under the GNU AGPL, version 3 or later, with an exception for app stores: you may use, study, change and share it. It comes without any warranty.</p>
         <div class="row"><button type="button" class="btn small" id="source-code">Source code</button><button type="button" class="btn small quiet" id="licenses-btn" aria-expanded="false" aria-controls="licenses">Licenses</button></div>
         <pre class="licenses" id="licenses" tabindex="0" aria-label="Licenses" hidden></pre>
-        <div class="row"><button type="button" class="btn small" id="welcome-again">Open the welcome page</button></div>
         <h4>New versions</h4>
         <div class="opts"><label class="check"><input type="checkbox" id="updates-on"> Tell me when there's a new version</label></div>
-        <p class="hint">Once a day Hakobune reads the newest version number from zangetsu.space. Nothing about you or your library is sent, and nothing installs by itself.</p>
+        <p class="hint">Once a day Hakobune reads the newest version number from zangetsu.dev. Nothing about you or your library is sent, and nothing installs by itself.</p>
         <div class="row"><button type="button" class="btn small" id="update-now">Check now</button><span class="hint" id="update-note" aria-live="polite"></span></div>
       </section>
       </div>
@@ -398,6 +400,7 @@
 <script src="holo.js"></script>
 <script src="passport.js"></script>
 <script src="copy.js"></script>
+<script src="stats.js"></script>
 <script src="app.js"></script>
 
 </body>

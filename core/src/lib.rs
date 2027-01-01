@@ -383,7 +383,7 @@ pub fn fetch_text(url: &str, auth: Option<&str>, body: Option<&str>) -> Result<S
         "api.barcodelookup.com",
         "www.googleapis.com",
         // the newest version number, see Updates in app.js
-        "zangetsu.space",
+        "zangetsu.dev",
     ];
     let host = host_of(url);
     if !HOSTS.contains(&host) {

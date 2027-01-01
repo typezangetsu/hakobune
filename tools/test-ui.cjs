@@ -30,7 +30,7 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   await ev(() => document.querySelectorAll("dialog:modal").forEach(d => d.close())); await p.click("#welcome-next"); await p.click("#welcome-next");
   ok("its choices are kept", await ev(() => !$("welcome").open && !$("main").inert && ui.theme === "washi" && ui.money.cur === "JPY" && ui.hiddenCols.join() === "music"), await ev(() => [ui.theme, ui.money.cur, ui.hiddenCols]));
   await ev(() => localStorage.removeItem("ma-library")); await p.reload(); await wait(300);
-  ok("it doesn't come back by itself", await ev(() => !$("welcome").open)); await ev(() => { openSettings("about"); $("welcome-again").click(); });
+  ok("it doesn't come back by itself", await ev(() => !$("welcome").open)); await ev(() => { openSettings("library"); $("welcome-again").click(); });
   await p.evaluate(async () => { lib.games.push({ id: "g1", title: "Ico", platform: "PlayStation 2" }); render(); Welcome.close(); }); await wait(500);
   ok("the globe comes in with a wave", await ev(() => $("wall").classList.contains("waving") && $("wall").classList.contains("globe"))); await wait(2400);
   ok("and nothing of the wave stays", await ev(() => !document.querySelector(".wave") && !$("wall").classList.contains("waving") && +document.querySelector(".tile.center").style.opacity > .9), await ev(() => document.querySelector(".tile.center")?.style.opacity));
@@ -139,6 +139,18 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
     ui.view = "grid"; render(); const press = k => document.querySelector(`[data-mark="${k}"]`).click(); press("imdb"); press("prog"); out.push(card("fct").querySelector(".marks").textContent); press("imdb"); press("prog"); out.push(document.querySelectorAll('[data-mark][aria-pressed="true"]').length, !document.querySelector(".cover .marks"), getComputedStyle(document.querySelector(".tabs button"), "::before").content); [lib.movies, ui.keys, ask] = keep; ui.col = "games"; ui.view = "list"; render(); return out;
   });
   ok("scores are facts, on posters and in Backlog", JSON.stringify(facts) === '["4.5IMDb6.8RT73%TMDB66%","To watch",1,"★ 3",0,"IMDb6.8RT73%TMDB66%","8.1,91,78","IMDb7.0","4.5RT91%TMDB78%",5,true,"none"]', facts);
+
+  // Stats: boxes move, change width, hide and come back, kept per tab; rows stay full
+  const st = await ev(() => {
+    const was = [lib.games, ui.stats], out = [], ids = () => [...document.querySelectorAll("[data-box]")].map(e => e.dataset.box), box = id => document.querySelector(`[data-box="${id}"]`), press = (id, how) => box(id).querySelector(`[data-how="${how}"]`).click(), saved = () => JSON.parse(localStorage.getItem("ma-ui")).stats;
+    lib.games = Array.from({ length: 8 }, (_, k) => ({ id: "st" + k, title: "Stat " + k, platform: k % 2 ? "Wii" : "NES", status: "Finished", rating: 4, genre: "Action", year: 1990 + k, region: "PAL", price: 10, priceCur: "EUR", value: 12 + k, valueCur: "EUR", boughtOn: `2024-0${k + 1}-10` })); ui.stats = {};
+    Object.assign(ui, { col: "games", view: "stats", shelf: "owned", list: "all" }); render(); out.push(ids()[0], document.querySelectorAll(".st-flow").length, document.querySelectorAll(".st-tools").length); $("st-arrange").click();
+    const before = ids(), [a, b] = before.slice(3, 5); box(b).querySelector(".st-grip").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })); out.push(ids()[3] === b && ids()[4] === a, saved().games.length >= before.length);
+    press(b, "more"); out.push(saved().games.find(o => o.id === b).w); press(b, "hide"); out.push(ids().includes(b)); document.querySelector(`[data-add="${b}"]`).click(); out.push(ids().at(-1) === b);
+    const cols = +$("stats").querySelector(".st-wall").style.gridTemplateColumns.match(/\d+/)[0]; let left = 0, gaps = 0; for (const e of document.querySelectorAll("[data-box]")) { const n = +e.style.gridColumn.match(/\d+/)[0]; if (!left) left = cols; if (n > left) { gaps++; left = cols; } left -= n; } out.push(gaps + left);
+    $("st-reset").click(); out.push(ids().join() === before.join(), saved().games === undefined); $("st-arrange").click(); [lib.games, ui.stats] = was; ui.view = "list"; render(); return out;
+  });
+  ok("Stats can be arranged", JSON.stringify(st) === '["worth",2,0,true,true,3,false,true,0,true,true]', st);
 
   // an edit swaps its own card and leaves every other one where it was; a new order still moves them
   const swap = await ev(() => {
