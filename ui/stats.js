@@ -133,16 +133,23 @@ const Stats = (() => {
   const filled = id => { const b = BOXES[id]; if (b.items) return b.items().length > 0; Box.w = 300; return !!b.draw(600); };
   // rows are always full: what's left of a row goes to its narrowest boxes
   function rows(l, cols) {
-    const out = []; let row = [], left = cols; const close = () => { while (row.length && left > 0) { row.reduce((a, b) => b.span < a.span ? b : a).span++; left--; } out.push(...row); row = []; left = cols; };
+    const out = []; let row = [], left = cols; const close = () => { while (row.length && left > 0) { row.reduce((a, b) => b.span < a.span ? b : a).span++; left--; } if (row.length > 1 && row.some(o => o.id === "worth")) for (const o of row) o.tall = 2; else if (row.some(o => !BOXES[o.id].items)) for (const o of row) o.tall = 1; out.push(...row); row = []; left = cols; };
     for (const o of l) { const min = BOXES[o.id].min || 2, span = cols === 1 ? 1 : cols === 2 ? (o.w >= 4 ? 2 : 1) : Math.max(min, o.w); if (span > left) close(); row.push({ ...o, span }); left -= span; if (!left) close(); }
     close(); return out;
   }
   function box(o, unit) {
     const b = BOXES[o.id], w = o.span * unit + (o.span - 1) * 12; Box.w = Math.max(200, w - 36) / 1.15; Box.h = 210; let el;
     if (b.items) {
-      const ratio = parseFloat(getComputedStyle($("main")).getPropertyValue("--ratio")) || .75, n = Math.max(3, Math.min(SHOWN(Math.round(w / 180)), Math.floor(w / 78))), size = k => Math.max(1, 1.75 - .25 * k);
-      el = h("section", { className: "st-card st-covers" }, h("h3", { textContent: b.t() }), h("div", { className: "st-row-c" }, ...b.items().slice(0, n).map((i, k) => { const e = h("button", { type: "button", className: "st-it " + (b.cls || ""), title: i.title, dataset: { open: i.id } }, coverEl(i, true), h("b", { textContent: b.say(i) }), h("span", { textContent: i.title })); e.style.setProperty("--f", (i.shape || ratio) * size(k)); e.firstChild.load?.(); return e; })));
-      for (let k = Math.min(n, b.items().length); k < 3; k++) { const e = h("i"); e.style.flex = `${ratio} 1 0`; el.lastChild.append(e); }      // one or two covers don't fill the whole box
+      const ratio = parseFloat(getComputedStyle($("main")).getPropertyValue("--ratio")) || .75, n = Math.max(3, Math.min(SHOWN(Math.round(w / 180)), Math.floor(w / 78))), size = k => Math.max(1, 1.75 - .25 * k), shape = i => i.shape || ratio, all = b.items();
+      const line = (l, f) => { const r = h("div", { className: "st-row-c" }, ...l.map((i, k) => { const e = h("button", { type: "button", className: "st-it " + (b.cls || ""), title: i.title, dataset: { open: i.id } }, coverEl(i, true), h("b", { textContent: b.say(i) }), h("span", { textContent: i.title })); e.style.setProperty("--f", shape(i) * f(k)); e.firstChild.load?.(); return e; })); for (let k = l.length; k < 3; k++) { const e = h("i"); e.style.flex = `${ratio} 1 0`; r.append(e); } return r; };      // one or two covers don't fill the whole box
+      el = h("section", { className: "st-card st-covers" }, h("h3", { textContent: b.t() }));
+      // next to a chart its height is given: as many covers as make them about this high, and next to the big graph two or three rows
+      if (!o.tall) el.append(line(all.slice(0, n), size));
+      else {
+        el.classList.toggle("tall", o.tall === 2); const room = w - 36; let at = 0;
+        const row = (high, f) => { const l = []; let sum = 0; while (at < all.length && l.length < 14) { l.push(all[at++]); sum += shape(l.at(-1)) * f(l.length - 1); if (l.length > 2 && (room - 12 * (l.length - 1)) / sum * f(0) <= high) break; } return l; };
+        const wide = room >= 420, first = row(o.tall === 1 ? 185 : wide ? 210 : 130, size); el.append(line(first, size)); for (let k = o.tall === 1 ? 0 : wide ? 1 : 2; k > 0 && at < all.length; k--) { const was = at, l = row(wide ? 150 : 110, () => 1); if (l.length < 3) { at = was; break; } el.append(line(l, () => 1)); }
+      }
     } else { const t = document.createElement("template"); t.innerHTML = b.draw(w); el = t.content.firstElementChild; }
     for (const e of el.querySelectorAll(".st-pin")) { const cv = coverEl(lib[ui.col].find(i => i.id === e.dataset.open)); e.append(cv); cv.load?.(); }
     el.dataset.box = o.id; el.style.gridColumn = `span ${o.span}`; if (held === o.id) el.classList.add("held");

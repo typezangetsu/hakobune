@@ -17,8 +17,9 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 - Every download carries its license and the notices of the libraries in it.
 - The mark next to Rotten Tomatoes scores is a red RT.
 - Stats is a new page. On top, three graphs to swipe through: smooth lines for your five biggest platforms or formats, by month or
-  in total; a row for each of them, to see your phases; and your most valuable covers on the day you bought them. Below, covers for what's most valuable, gained most, came in last or is rated best. Arrange lets you move, resize, hide
-  and add boxes, for each tab on its own. There are 28 to choose from.
+  in total; a row for each of them, to see your phases; and your most valuable covers on the day you bought them. Below, covers
+  for what's most valuable, gained most, came in last or is rated best. Arrange lets you move, resize, hide and add boxes, for
+  each tab on its own. There are 28 to choose from.
 - The check for a new version reads zangetsu.dev.
 - The setup from the first start can be run again from Settings, Library. It was called the welcome page and sat in About.
 - Backlog: the lists stand under each other when there's little room, titles take up to two lines, and the button that marks
@@ -27,6 +28,9 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 - Grid: the scores and your rating stand in a box under the title, with a cell for each. Finished is a tick in the
   cover's top right corner; playing, backlog, paused and dropped are a dot in their own colour at the bottom left.
 - The collection tabs have no numbers in front of their names.
+
+### Fixed
+- VHS theme: an open sidebar or item panel no longer covers the page.
 
 ## 0.22.1 pre-alpha (2026-12-31)
 
