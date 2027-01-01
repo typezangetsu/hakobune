@@ -144,13 +144,14 @@ let bad = 0; const ok = (name, yes, got) => { if (!yes) bad++; console.log(yes ?
   const st = await ev(() => {
     const was = [lib.games, ui.stats], out = [], ids = () => [...document.querySelectorAll("[data-box]")].map(e => e.dataset.box), box = id => document.querySelector(`[data-box="${id}"]`), press = (id, how) => box(id).querySelector(`[data-how="${how}"]`).click(), saved = () => JSON.parse(localStorage.getItem("ma-ui")).stats;
     lib.games = Array.from({ length: 8 }, (_, k) => ({ id: "st" + k, title: "Stat " + k, platform: k % 2 ? "Wii" : "NES", status: "Finished", rating: 4, genre: "Action", year: 1990 + k, region: "PAL", price: 10, priceCur: "EUR", value: 12 + k, valueCur: "EUR", boughtOn: `2024-0${k + 1}-10` })); ui.stats = {};
-    Object.assign(ui, { col: "games", view: "stats", shelf: "owned", list: "all" }); render(); out.push(ids()[0], document.querySelectorAll(".st-flow").length, document.querySelectorAll(".st-tools").length); $("st-arrange").click();
+    Object.assign(ui, { col: "games", view: "stats", shelf: "owned", list: "all" }); render(); out.push(ids()[0], document.querySelectorAll(".st-slide:not([inert]) .st-flow").length, document.querySelectorAll(".st-tools").length); $("st-arrange").click();
     const before = ids(), [a, b] = before.slice(3, 5); box(b).querySelector(".st-grip").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })); out.push(ids()[3] === b && ids()[4] === a, saved().games.length >= before.length);
     press(b, "more"); out.push(saved().games.find(o => o.id === b).w); press(b, "hide"); out.push(ids().includes(b)); document.querySelector(`[data-add="${b}"]`).click(); out.push(ids().at(-1) === b);
     const cols = +$("stats").querySelector(".st-wall").style.gridTemplateColumns.match(/\d+/)[0]; let left = 0, gaps = 0; for (const e of document.querySelectorAll("[data-box]")) { const n = +e.style.gridColumn.match(/\d+/)[0]; if (!left) left = cols; if (n > left) { gaps++; left = cols; } left -= n; } out.push(gaps + left);
+    document.querySelector("[data-graph=Phases]").click(); out.push(ui.stats.graph === "Phases" && document.querySelector(".st-slide:not([inert])").dataset.t === "Phases" && document.querySelector(".st-sub").hidden); render(); out.push(document.querySelector(".st-slide:not([inert])").dataset.t); document.querySelector("[data-graph=Lines]").click();
     $("st-reset").click(); out.push(ids().join() === before.join(), saved().games === undefined); $("st-arrange").click(); [lib.games, ui.stats] = was; ui.view = "list"; render(); return out;
   });
-  ok("Stats can be arranged", JSON.stringify(st) === '["worth",2,0,true,true,3,false,true,0,true,true]', st);
+  ok("Stats can be arranged", JSON.stringify(st) === '["worth",2,0,true,true,3,false,true,0,true,"Phases",true,true]', st);
 
   // an edit swaps its own card and leaves every other one where it was; a new order still moves them
   const swap = await ev(() => {
