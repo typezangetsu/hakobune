@@ -50,71 +50,71 @@ const BUILT_THEMES = [
 ` },
   { id: "sumi", css: `/* @name: Sumi */
 :root {
-  --background: #111112;
-  --foreground: #e8e8ea;
-  --card: #19191b;
-  --sidebar: #111112;
-  --primary: #8fb4ff;
-  --primary-foreground: #0b0f18;
-  --muted: rgba(255, 255, 255, .06);
-  --muted-foreground: #a8a8ae;
-  --accent: rgba(255, 255, 255, .1);
-  --border: rgba(255, 255, 255, .15);
-  --destructive: #ff8078;
-  --success: #5fd68a;
-  --chart-1: #b79cff;
-  --chart-2: #8fb4ff;
-  --chart-3: #5fd68a;
-  --chart-4: #f0b04a;
-  --chart-5: #ff8078;
+  --background: #0c0d10;
+  --foreground: #ece9e2;
+  --card: #16181c;
+  --sidebar: #0c0d10;
+  --primary: #7fa6f2;
+  --primary-foreground: #080d1a;
+  --muted: rgba(236, 233, 226, .06);
+  --muted-foreground: #aca9a1;
+  --accent: rgba(236, 233, 226, .1);
+  --border: rgba(236, 233, 226, .16);
+  --destructive: #f4776b;
+  --success: #6bcb7f;
+  --chart-1: #a98ff0;
+  --chart-2: #7fa6f2;
+  --chart-3: #6bcb7f;
+  --chart-4: #e3a53c;
+  --chart-5: #f4776b;
   --radius: .375rem;
-  --iris: linear-gradient(115deg, #8fb4ff, #c4d6ff, #eceff6, #c4d6ff, #8fb4ff, #c4d6ff, #eceff6, #c4d6ff, #8fb4ff);
+  --iris: linear-gradient(115deg, #7fa6f2, #b5caf7, #ece9e2, #b5caf7, #7fa6f2, #b5caf7, #ece9e2, #b5caf7, #7fa6f2);
 }
 ` },
   { id: "yoru", css: `/* @name: Yoru */
 :root {
-  --background: #2a2f39;
-  --foreground: #e4eaf3;
-  --card: #323843;
-  --sidebar: #2a2f39;
-  --primary: #8ab6ff;
-  --primary-foreground: #111827;
-  --muted: rgba(150, 180, 230, .09);
-  --muted-foreground: #adb9cb;
-  --accent: rgba(150, 180, 230, .16);
-  --border: rgba(150, 180, 230, .28);
-  --destructive: #ff8b85;
-  --success: #6fdc98;
-  --chart-1: #c39bff;
-  --chart-2: #8ab6ff;
-  --chart-3: #6fdc98;
-  --chart-4: #f3c14e;
-  --chart-5: #ff8b85;
+  --background: #232b3b;
+  --foreground: #e9eef8;
+  --card: #2d374a;
+  --sidebar: #232b3b;
+  --primary: #7dabfa;
+  --primary-foreground: #0b1528;
+  --muted: rgba(140, 172, 236, .09);
+  --muted-foreground: #a9b8d1;
+  --accent: rgba(140, 172, 236, .16);
+  --border: rgba(140, 172, 236, .28);
+  --destructive: #ff7f8e;
+  --success: #63d6a4;
+  --chart-1: #b592ff;
+  --chart-2: #7dabfa;
+  --chart-3: #63d6a4;
+  --chart-4: #efb95a;
+  --chart-5: #ff7f8e;
   --radius: .375rem;
-  --iris: linear-gradient(115deg, #8ab6ff, #8ce0e6, #a4ecc4, #c7b4ff, #8ab6ff, #8ce0e6, #a4ecc4, #c7b4ff, #8ab6ff);
+  --iris: linear-gradient(115deg, #7dabfa, #79d8ea, #98e6c0, #b9a6ff, #7dabfa, #79d8ea, #98e6c0, #b9a6ff, #7dabfa);
 }
 ` },
   { id: "tsubaki", css: `/* @name: Tsubaki */
 :root {
-  --background: #0e1a24;
-  --foreground: #f4f6f9;
-  --card: #17203a;
-  --sidebar: #0e1a24;
-  --primary: #ff7ab5;
-  --primary-foreground: #1c0714;
-  --muted: rgba(255, 140, 190, .08);
-  --muted-foreground: #c3ccd6;
-  --accent: rgba(255, 122, 181, .16);
-  --border: rgba(255, 150, 200, .27);
-  --destructive: #ff6b6b;
-  --success: #5fd08a;
-  --chart-1: #ff7ab5;
-  --chart-2: #4cc3e6;
-  --chart-3: #b06be0;
-  --chart-4: #ffc2dc;
-  --chart-5: #d5dbe2;
+  --background: #11152a;
+  --foreground: #f8f1f4;
+  --card: #1b2040;
+  --sidebar: #11152a;
+  --primary: #ff6d9f;
+  --primary-foreground: #22060f;
+  --muted: rgba(255, 128, 170, .08);
+  --muted-foreground: #c9c1d2;
+  --accent: rgba(255, 109, 159, .16);
+  --border: rgba(255, 138, 178, .27);
+  --destructive: #ff7358;
+  --success: #55c996;
+  --chart-1: #ff6d9f;
+  --chart-2: #57b6ee;
+  --chart-3: #a277ea;
+  --chart-4: #ffb6cc;
+  --chart-5: #cdc6dc;
   --radius: .375rem;
-  --iris: linear-gradient(115deg, #ff7ab5, #ffb3d3, #c9a6ff, #6fd0f0, #ff7ab5, #ffb3d3, #c9a6ff, #6fd0f0, #ff7ab5);
+  --iris: linear-gradient(115deg, #ff6d9f, #ffa6c2, #bb9bff, #62c4f4, #ff6d9f, #ffa6c2, #bb9bff, #62c4f4, #ff6d9f);
 }
 ` },
   { id: "cyberpunk", css: `/* @name: Cyberpunk */

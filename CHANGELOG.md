@@ -16,6 +16,7 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 - Licensed under AGPL-3.0-or-later, with an exception for app stores. Versions up to 0.22.1 stay available under GPL-3.0.
 - Every download carries its license and the notices of the libraries in it.
 - The mark next to Rotten Tomatoes scores is a ticket.
+- Sumi, Yoru and Tsubaki have new colours, close to the ones before.
 - Grid: your rating, the status and the scores stand on a line under the title, so the whole cover shows.
 - The collection tabs have no numbers in front of their names.
 
