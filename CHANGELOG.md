@@ -17,7 +17,8 @@ packaging). Every build handed out has its own version and the git tag `vX.Y.Z`.
 - Every download carries its license and the notices of the libraries in it.
 - The mark next to Rotten Tomatoes scores is a ticket.
 - Sumi, Yoru and Tsubaki have new colours, close to the ones before.
-- Grid: your rating, the status and the scores stand on a line under the title, so the whole cover shows.
+- Grid: the scores and your rating stand in a box under the title, with a cell for each. The status is a word in the cover's
+  top right corner, such as Playing or Backlog, in place of a symbol.
 - The collection tabs have no numbers in front of their names.
 
 ## 0.22.1 pre-alpha (2026-12-31)

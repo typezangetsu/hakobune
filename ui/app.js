@@ -854,11 +854,16 @@ const scoreEls = (i, ks = SCORES) => ks.filter(k => known(i[k])).map(k => {
 function progressEl(i, colKey) {                 // done, under way, stopped or still to do; nothing without a status
   const F = FLOW[colKey]; if (!F || !i.status || !isOwned(i)) return null;
   const full = i.status === "Completed 100%", k = full || i.status === F.done ? "done" : i.status === F.now ? "now" : i.status === F.paused ? "paused" : i.status === F.wait ? "todo" : "dropped";
-  return h("span", { className: `prog ${k}`, title: i.status, role: "img", ariaLabel: i.status }, { done: full ? "✓ 100%" : "✓", now: "▶", paused: "❚❚", todo: "", dropped: "✕" }[k]);
+  // in words: a play symbol looks like a button that starts something
+  return h("span", { className: `prog ${k}`, title: i.status, textContent: k === "done" ? (full ? "✓ 100%" : "✓") : i.status, ...(k === "done" && { role: "img", ariaLabel: i.status }) });
 }
-function marksEl(i, colKey) {                    // the line under a card's title: your rating, how far you got, scores of others
-  const stars = ui.marks.mine && known(i.rating) && !i.sold && h("span", { className: "mine", title: `My rating: ${i.rating} of 5`, textContent: starsText(i.rating) }), prog = ui.marks.prog && !i.sold && progressEl(i, colKey), scores = scoreEls(i, SCORES.filter(k => ui.marks[k]));
-  return (stars || prog || scores.length > 0) && h("span", { className: "marks" }, stars, prog, ...scores);
+function withStatus(cover, i, colKey) {          // in the cover's corner; the same cover element moves along between redraws, so it's renewed
+  cover.querySelector(".prog")?.remove(); const prog = ui.marks.prog && !i.sold && progressEl(i, colKey); if (prog) cover.append(prog); return cover;
+}
+function marksEl(i) {                            // under a card's title: scores of others and your rating, in one box with a cell for each; your rating alone needs no box
+  const mine = ui.marks.mine && known(i.rating) && !i.sold, scores = scoreEls(i, SCORES.filter(k => ui.marks[k])), title = `My rating: ${i.rating} of 5`; if (!mine && !scores.length) return null;
+  if (!scores.length) return h("span", { className: "marks" }, h("span", { className: "mine", title, textContent: starsText(i.rating) }));
+  return h("span", { className: "marks box" }, mine && h("span", { className: "score mine", title }, h("b", { className: "mk", textContent: "★" }), String(i.rating)), ...scores);
 }
 const GROUPS = ["platform", "manufacturer", "format", "author", "artist", "status", "region", "condition", "completeness", "rarity", "edition", "genre"], groupsOf = () => COLLECTIONS[ui.col].fields.filter(f => GROUPS.includes(f.k) && (ui.shelf === "owned" || !f.owned)), groupNow = () => groupsOf().find(f => f.k === ui.group[ui.col])?.k || "";
 const groupOf = (i, k) => facetValues(i, k)[0];
@@ -959,7 +964,7 @@ function render() {
       const sold = i.sold && known(i.soldFor) ? "Sold for " + money(amountIn(i, "soldFor", shownCur(i)) ?? i.soldFor, shownCur(i)) : "";
       const loan = loanText(i);
       return keep("card", i, [t, sub, sold, loan, isLate(i), i.rating, i.status, ...SCORES.map(k => i[k]), marksOn(), i.cover, i.check, !!i.sold].join("\n"), old => h("button", { type: "button", className: "card", dataset: { id: i.id } },
-        h("span", { className: "stand" }, coverAgain(i, old)), h("span", { className: "t", textContent: t }), h("span", { className: "s", textContent: sub, title: i.check ? CHECK_TEXT[i.check] : "" }), marksEl(i, ui.col),
+        h("span", { className: "stand" }, withStatus(coverAgain(i, old), i, ui.col)), h("span", { className: "t", textContent: t }), h("span", { className: "s", textContent: sub, title: i.check ? CHECK_TEXT[i.check] : "" }), marksEl(i),
         sold && h("span", { className: "s r", textContent: sold }), loan && h("span", { className: "s r loan" + (isLate(i) ? " late" : ""), textContent: loan, title: loan })));
     }));
   } else if (view === "list") {
