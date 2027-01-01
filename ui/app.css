@@ -873,7 +873,11 @@ body.view-wall.panel-open main { padding-right: 0; }
 .line.drag { position: absolute; opacity: 0; pointer-events: none; } .line-gap { box-sizing: border-box; border: 1px dashed var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .line.ghost { position: fixed; z-index: 50; left: 0; top: 0; box-sizing: border-box; margin: 0; pointer-events: none; border: 0; background: linear-gradient(var(--fill2), var(--fill2)), var(--bg); box-shadow: 0 0 0 1px var(--accent), 0 .75rem 2rem rgba(0, 0, 0, .45); content-visibility: visible; } .lane.over { box-shadow: inset 0 0 0 1px var(--accent); } .lane.over .lane-none { display: none; } body.dragging, body.dragging * { cursor: grabbing !important; user-select: none; }
 @media (hover: hover) { .line:hover { background: var(--fill); } } .line[aria-current="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); }
-@media (max-width: 52rem) { .board { grid-template-columns: minmax(0, 1fr); height: auto; } .lane { max-height: 70vh; } }
+.board-box { container: board / inline-size; height: 100%; } .board-box:has(> [hidden]) { display: none; } .lane { container: lane / inline-size; }
+.line-t b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+@container board (max-width: 42rem) { .board { grid-template-columns: minmax(0, 1fr); height: auto; } .lane { max-height: 70vh; } }   /* by the room there is, not the window: the sidebar and the panel take some too */
+@container lane (max-width: 23rem) { .line:has(.score) { flex-wrap: wrap; } .line:has(.score) .line-t { flex: 1 0 calc(100% - 6.5rem); } .line:has(.score) .line-t + [data-do] { margin-left: auto; } }   /* scores need the whole width to stay on one row */
+@container lane (max-width: 18rem) { .line { flex-wrap: wrap; } .line-t { flex: 1 0 calc(100% - 6.5rem); } .line-t + [data-do] { margin-left: auto; } }   /* the buttons go under the title */
 .pick-head { display: flex; align-items: center; } .pick-head h2 { flex: 1; } .pick-dlg { width: min(46rem, calc(100vw - 1.5rem)); }
 .pick-dlg .row { display: flex; gap: .5rem; }
 .about { display: flex; gap: .875rem; align-items: center; } .about > div { display: grid; gap: .125rem; } .about h3 { font-size: 1rem; } .about-name { margin: 0; color: var(--ink2); } .kanji { display: inline-block; height: 1.125em; width: 2.25em; vertical-align: -.2em; fill: currentColor; }
